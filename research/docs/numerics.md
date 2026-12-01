@@ -624,7 +624,8 @@ won the fast shot, and on the grainy film it won where `standard` made structure
 Measured on 2026-11-22 to 24 on the 96 GB card (impl-box-12, impl-box-13): seedvr2x at 5c21219
 with its defaults (the sharp 7B, `split`), ×2 from the d1 input, at seeds 42, 43 and 1234: the
 8 [clips](#clips) of 1080p at `standard`, `deghost` and `maximum`, the 17 of 4K at `standard`
-and `deghost`. Each level is paired with `standard` at the same seed, frame by frame, the three
+and `deghost`, and at `maximum` from 2026-11-25 to 12-01 (impl-box-14 to impl-box-16, the same
+code). Each level is paired with `standard` at the same seed, frame by frame, the three
 seeds' differences in one interval ([Metrics and verdicts](#metrics-and-verdicts)), better or
 worse beyond `standard`'s own spread between its three seeds on the clip. Each clip is scored
 whole, its bars included. The verdicts, + better, − worse, = within, in the order PSNR-Y,
@@ -640,23 +641,23 @@ SSIM-Y, LPIPS, DISTS, VMAF, ΔE00 lf, T-err lf, T-err:
 | cartoon-bright | + + + + + + + + | + + + + + + + + |
 | live-slow | = − + + + + + + | + + + + + + + + |
 | live-vfx | = − + + + + + + | + + + + + + + + |
-| sollevante-painted | = + = − + + + + | |
-| sollevante-line | + + + + + + + + | |
-| sollevante-action | + + + − + + + + | |
-| sollevante-dark | − − − − − = + + | |
-| cel4k-detail | + − − − + + + + | |
-| cel4k-motion | + + = − + + + + | |
-| cel4k-night | + + − − + + + + | |
-| cel4k-flat | − − − − − = + = | |
-| ouatia-face | − − − = − − − − | |
-| ouatia-dark | + − − + + + + + | |
-| ouatia-street | = − − + = − = − | |
-| ouatia-motion | − − + + + = + − | |
-| digital-sunrise | − − = + + − + − | |
-| digital-cockpit | − − − − + + + + | |
-| digital-space | − − − − − − − − | |
-| digital-jet | + − + + + + + + | |
-| digital-dogfight | = − − = + + + + | |
+| sollevante-painted | = + = − + + + + | + + + + + + + + |
+| sollevante-line | + + + + + + + + | + + + + + + + + |
+| sollevante-action | + + + − + + + + | + + + + + + + + |
+| sollevante-dark | − − − − − = + + | = = + + = + + + |
+| cel4k-detail | + − − − + + + + | + + = = = + + + |
+| cel4k-motion | + + = − + + + + | + + + + + + + + |
+| cel4k-night | + + − − + + + + | + + + + + + + + |
+| cel4k-flat | − − − − − = + = | + = − = + + + + |
+| ouatia-face | − − − = − − − − | = = = = + = + = |
+| ouatia-dark | + − − + + + + + | + + + + + + + + |
+| ouatia-street | = − − + = − = − | = = = + = + + = |
+| ouatia-motion | − − + + + = + − | + + + + + + + + |
+| digital-sunrise | − − = + + − + − | = − = + + − + + |
+| digital-cockpit | − − − − + + + + | + + + + + + + + |
+| digital-space | − − − − − − − − | = = = = = = − = |
+| digital-jet | + − + + + + + + | + + + + + + + + |
+| digital-dogfight | = − − = + + + + | + + + = + + + + |
 
 Clips better / within / worse:
 
@@ -668,6 +669,8 @@ Clips better / within / worse:
 | `deghost`, 4K live action (9) | 2/2/5 | 0/0/9 | 2/1/6 | 5/2/2 | 6/1/2 | 4/1/4 | 6/1/2 | 4/0/5 |
 | `maximum`, 1080p animation (6) | 4/2/0 | 3/3/0 | 4/2/0 | 5/1/0 | 6/0/0 | 5/1/0 | 6/0/0 | 5/1/0 |
 | `maximum`, 1080p live action (2) | 2/0/0 | 2/0/0 | 2/0/0 | 2/0/0 | 2/0/0 | 2/0/0 | 2/0/0 | 2/0/0 |
+| `maximum`, 4K animation (8) | 7/1/0 | 6/2/0 | 6/1/1 | 6/2/0 | 6/2/0 | 8/0/0 | 8/0/0 | 8/0/0 |
+| `maximum`, 4K live action (9) | 5/4/0 | 5/3/1 | 5/4/0 | 6/3/0 | 7/2/0 | 6/2/1 | 8/0/1 | 6/3/0 |
 
 - **`deghost` follows the ground truth from frame to frame:** its low-frequency temporal error
   is lower than `standard`'s on all 14 animation clips and on 8 of the 11 live-action ones, the
@@ -683,7 +686,14 @@ Clips better / within / worse:
 - **`maximum`** at 1080p is closer than `standard` on 3 to 6 of the 6 animation clips by each
   measure and on both live-action clips by all 8, further on none: the composite's gain
   measured on numz ([above](#four-runs-with-the-grid-shifted)) holds on seedvr2x itself. At 4K
-  it is to run.
+  it is closer on 103 of the 17 clips' 136 measures, within on 29, further on 4. On animation
+  55, 8 and 1: closer by all 8 on 5 of the 8 clips; `sollevante-dark` and `cel4k-detail`
+  closer by 5 and within by 3; the cel scan's flat wall further by LPIPS. On live action 48,
+  21 and 3: closer by all 8 on 4 of the 9; the grainy film's close-up and street closer by 2
+  and 3, within by the rest; `digital-sunrise` further by SSIM-Y and ΔE00 lf, the earth from
+  near space by T-err lf and within by its other 7. The largest gains: by PSNR-Y
+  `sollevante-action` +2.91 dB, `cel4k-motion` +2.31 and `sollevante-line` +2.10; by VMAF
+  `sollevante-painted` +19.15, `cel4k-motion` +17.23 and `sollevante-action` +16.21.
 - **Time**, the units alone: `deghost` about 2.1 times `standard`'s at both sizes, `maximum` 3.9
   times at 1080p.
 
