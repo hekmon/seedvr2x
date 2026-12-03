@@ -293,6 +293,73 @@ def test_the_calibration_is_told_where_the_jobs_plan_is_a_frames(
     assert [each["alone"] for each in told] == [plan or level == "deghost"]
 
 
+def marked(tmp_path: Path, lengths: list[int], quality: str, marks: dict[int, str]) -> Any:
+    """A job's manifest (test_units.job's) of shots of `lengths` frames at `quality`, the shots
+    starting at each frame of `marks` marked with its level (manifest.MARKS)."""
+    from itertools import accumulate
+
+    from test_units import job
+
+    from job import QUALITY, OutputSegment, shot_runs
+    from manifest import MARKS, Manifest
+    from seedvr2x.shotruns import shot_levels
+    from seedvr2x.shots import Shot, shot_layout
+
+    ends = list(accumulate(lengths))
+    shots = [Shot(end - length, end) for end, length in zip(ends, lengths, strict=True)]
+    base = job(tmp_path, shots, [OutputSegment("a", 0, ends[-1])], quality=quality)
+    settings = {**base.settings, MARKS: [[start, level] for start, level in marks.items()]}
+    levels = shot_levels(shots, quality, marks)
+    layouts = [
+        shot_layout(each.frames, 5)
+        for shot, level in zip(shots, levels, strict=True)
+        for each in shot_runs(shot, QUALITY[level])
+    ]
+    return Manifest(
+        *(base.path, settings, base.environment, base.source, shots, layouts),
+        *(base.segments, base.files, base.output, base.plan),
+    )
+
+
+@pytest.mark.parametrize(
+    ("lengths", "quality", "marks", "frames"),
+    [
+        # Marks that mix levels, a packed shot longer than a frame among them: a packed shot of
+        # one frame takes the plan's own, as in a job of packed shots, the frames of the shot
+        # marked `deghost` the frames' (design, 2026-12-02: by the plan and the run's level,
+        # never by a run's length alone).
+        ([1, 8, 4], "standard", {9: "deghost"}, [False, False, True]),
+        ([1, 8, 4], "standard", {}, [False, False, False]),
+        # A run of one frame of a longer shot (from frame 3 of a shot of 4 at `maximum`).
+        ([4], "maximum", {}, [False, False, False, False]),
+        # A plan that is a frame's, every shot it is made for of one frame: every run takes the
+        # frames', a packed shot of one frame's too.
+        ([1, 1], "standard", {}, [True, True]),
+        ([1, 4], "standard", {1: "deghost"}, [True, True]),
+        ([3, 4], "deghost", {}, [True, True]),
+    ],
+)
+def test_a_runs_tiles_are_the_frames_by_the_plan_and_its_level(
+    tmp_path: Path, lengths: list[int], quality: str, marks: dict[int, str], frames: list[bool]
+) -> None:
+    # run._passes: the frames' tiles (Plan.frame_tiles) or the plan's own for each run; a plan
+    # without the frames' tiles gives every run its own (run._decode_frames and
+    # run._sample_frames take Plan.frame_encode_tiles and frame_decode_tiles, the plan's own
+    # there).
+    from dataclasses import replace
+
+    from seedvr2x.passes import FrameTiles, Plan, Tiles
+
+    plan = Plan(9, Tiles(512), Tiles(256), frame_tiles=FrameTiles(None, Tiles(1024)))
+    manifest = marked(tmp_path, lengths, quality, marks)
+    passes = run._passes  # pyright: ignore[reportPrivateUsage]
+    assert len(manifest.runs) == len(frames)
+    for index, framed in enumerate(frames):
+        own = (Tiles(512), Tiles(256))
+        assert passes(manifest, plan, index) == ((None, Tiles(1024)) if framed else own), index
+        assert passes(manifest, replace(plan, frame_tiles=None), index) == own
+
+
 def test_a_frames_window_files_are_named_past_9999() -> None:
     # A shot of each frame alone has a window a frame: past 9,999 frames, 5 digits, a unit file
     # still (resume.UNIT_FILE), as the latents of 6 digits and more are.

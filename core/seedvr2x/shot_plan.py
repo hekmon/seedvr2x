@@ -60,7 +60,7 @@ from seedvr2x.errors import (
 )
 from seedvr2x.frames import check_target, output_size, padded_length, padded_size
 from seedvr2x.memory import Reading
-from seedvr2x.passes import Phase, Plan, Tiles
+from seedvr2x.passes import FrameTiles, Phase, Plan, Tiles
 from seedvr2x.peaks import MARGIN, VAE_ROOM
 from seedvr2x.shots import SHARED, Shot, window_layout
 from seedvr2x.weights import Architecture
@@ -376,6 +376,12 @@ class _Job:
     # the floor of a VAE pass's reserve (peaks.reserve's `vae_floor`), None: the rule's own.
     tail: bool = False
     vae_floor: int | None = None
+    # The frames' tiles of a resume planned again (plan's `frame_tiles`), each kept where a frame
+    # alone's pass in it still fits beside the new place (_alone); None: chosen as a new job's.
+    kept: FrameTiles | None = None
+    # Its shot of one frame is the frames alone of shots at another level (plan's `alone`, or
+    # frames' tiles kept), not a packed shot of one frame: _alone plans their tiles.
+    alone: bool = False
 
     @property
     def margin(self) -> int:
@@ -423,6 +429,8 @@ def plan(
     in_memory: bool = False,
     tail_frames: bool | None = None,
     rungs: bool = True,
+    frame_tiles: FrameTiles | None = None,
+    alone: bool = False,
 ) -> tuple[Plan, Peaks]:
     """The plan of a job of `shots` resized to target (frames.target_size), in the GPU memory it may
     count on, less its margin, and what it is predicted to take; refused (PlanError) when a pin
@@ -468,6 +476,18 @@ def plan(
        design's decision of 2026-10-13); the plan's lines say which tiles the card alone gives
        and why smaller ones are taken (Peaks.shrunk). Never a pinned pass's tiles, nor a
        recorded plan's, which shape the output.
+    Then, for a job whose plan is a frame's (every shot of one frame: each frame alone, or a
+    source of one frame) or, `alone`, whose shot of one frame is the frames alone of shots at
+    another level beside it (shotruns.planned_shots at mixed levels), its VAE not compiled, a
+    frame alone's tiles (Plan.frame_tiles; _alone): the largest that fit each VAE phase by one
+    frame's figures beside the place so made, never smaller than the plan's own, which the
+    calibration's passes and the job's longer shots take (DESIGN.md, Each frame on its own, "Its
+    VAE plan, a frame's", decided on 2026-12-01, narrowed by design's review of impl-fix-6 the
+    same day). A job of packed shots, one of one frame among them, plans as before: its shot of
+    one frame is a packed shot. A recorded plan keeps its frames' tiles, its place planned around
+    both; one recorded without them gives its frames its own. `frame_tiles`: those of a resume
+    planned again (planner.plan_again), each kept where a frame alone's pass in it still fits
+    beside the new place, else chosen as a new job's.
     Then the system memory: what the run holds there of a shot at the moment it holds the most
     (_shot_held), counted with the pinned copies, and what a tiled shot's scratch may take of
     what host_available has left once both are counted (_allowance).
@@ -577,7 +597,11 @@ def plan(
                     in_memory=in_memory,
                 ),
             ) from None
-    job = _job(free, target, shots, split, compile_vae, dit_model, held, in_memory)
+    job = replace(
+        _job(free, target, shots, split, compile_vae, dit_model, held, in_memory),
+        kept=frame_tiles,
+        alone=alone or frame_tiles is not None,
+    )
     if pins.swap_blocks is not None and pins.swap_blocks > peaks.BLOCKS:
         swap = Setting("swap_blocks", str(pins.swap_blocks))
         raise PinRefused(
@@ -999,6 +1023,10 @@ def _planned(
             instead=window,
             shortfall=shortfall,
         )
+    if recorded is None:
+        # The frames alone's tiles, chosen beside the place made, which fits them (_alone); a
+        # recorded plan keeps its own, its place made around them (_around).
+        made = replace(made, frame_tiles=_alone(job, made, pins))
     return made, replace(_peaks(job, made), shortened=shortened, shrunk=shrunk)
 
 
@@ -1160,35 +1188,49 @@ def _check_tiles(padded: tuple[int, int], recorded: Plan) -> None:
     or an overlap that isn't a multiple of 8 px), which no plan of the planner's has: that record
     was edited, and its pass has no peak (_fit). PROVISIONAL (implementation, 2026-10-12):
     DESIGN.md doesn't say what such a record gets; refused here, in tilegrid.grid's own words,
-    which the tiled passes would raise for it."""
+    which the tiled passes would raise for it. The frames' tiles alike (Plan.frame_tiles); and a
+    compiled plan holds none (_alone)."""
     height, width = padded
-    passes: tuple[tuple[Phase, Tiles | None], ...] = (
-        ("encode", recorded.encode_tiles),
-        ("decode", recorded.decode_tiles),
-    )
-    for phase, tiles in passes:
+    passes: list[tuple[str, Phase, Tiles | None]] = [
+        ("encode_tiles", "encode", recorded.encode_tiles),
+        ("decode_tiles", "decode", recorded.decode_tiles),
+    ]
+    if recorded.frame_tiles is not None:
+        passes.extend(
+            [
+                ("frame_encode_tiles", "encode", recorded.frame_tiles.encode),
+                ("frame_decode_tiles", "decode", recorded.frame_tiles.decode),
+            ]
+        )
+    for name, phase, tiles in passes:
         if tiles is None:
             continue
         try:
             tilegrid.latent_tiles(tiles)
         except ValueError as error:
             raise PinRefused(
-                f"not a plan as seedvr2x records one: its {phase}_tiles: {error}",
+                f"not a plan as seedvr2x records one: its {name}: {error}",
                 why="recorded",
             ) from None
         if peaks.covers(padded, tiles):
             raise PinRefused(
-                f"not a plan as seedvr2x records one: its {phase}_tiles, of {tiles.size} px, with"
+                f"not a plan as seedvr2x records one: its {name}, of {tiles.size} px, with"
                 f" frames padded to {width}x{height}: a tile that covers the whole frame is no"
                 f" tiling, and an untiled {phase} records none",
                 why="recorded",
             )
+    if recorded.compile_vae and recorded.frame_tiles is not None:
+        raise PinRefused(
+            "not a plan as seedvr2x records one: its compile_vae is true and it has frames' tiles,"
+            " which a compiled plan takes none of",
+            why="recorded",
+        )
     if recorded.compile_vae:
         # A plan the planner makes with the VAE compiled has no pass beyond the shapes measured
         # (in_compile_range): a record that has one was edited, and its peaks are no one's.
         # PROVISIONAL (impl-v010, 2026-10-29: DESIGN.md doesn't say what such a record gets):
         # refused as the covering tile is, in the same words.
-        for phase, tiles in passes:
+        for _, phase, tiles in passes:
             if not peaks.in_compile_range(padded, phase, tiles):
                 raise PinRefused(
                     f"not a plan as seedvr2x records one: its compile_vae is true and its"
@@ -1361,11 +1403,13 @@ def _around(job: _Job, recorded: Plan, pins: Pins) -> Plan:
             # The pin's doing, not the memory's: the recorded shape still fits with more blocks.
             # PROVISIONAL (implementation, 2026-10-10): refused as the pin is on a new job.
             raise _swap_refused(job, swapped, cap, "the recorded plan's", fewest[0])
+    # The frames' tiles recorded, kept as they are, a frame alone's pass in them fitting too.
+    alone = recorded.frame_tiles
     return replace(
         recorded,
         swapped=swapped,
-        resident_encode=_resident(job, "encode", recorded.encode_tiles, swapped),
-        resident_decode=_resident(job, "decode", recorded.decode_tiles, swapped),
+        resident_encode=_resident(job, "encode", recorded.encode_tiles, swapped, alone),
+        resident_decode=_resident(job, "decode", recorded.decode_tiles, swapped, alone),
         vae_in_dit=vae_in_dit,
         tail_frames=job.tail,
         vae_floor=job.vae_floor,
@@ -1530,8 +1574,8 @@ def _vae_kept(job: _Job, plan: Plan, host_available: int | None) -> Plan | None:
     kept = replace(
         plan,
         swapped=swapped,
-        resident_encode=_resident(job, "encode", plan.encode_tiles, swapped),
-        resident_decode=_resident(job, "decode", plan.decode_tiles, swapped),
+        resident_encode=_resident(job, "encode", plan.encode_tiles, swapped, plan.frame_tiles),
+        resident_decode=_resident(job, "decode", plan.decode_tiles, swapped, plan.frame_tiles),
         vae_in_dit=True,
     )
     return replace(kept, scratch_allowance=_allowance(job, kept, host_available))
@@ -1664,26 +1708,127 @@ def _tile_sizes(padded: tuple[int, int]) -> range:
 
 
 def _vae_peak(
-    job: _Job, phase: Phase, tiles: Tiles | None, resident: int | None, swapped: int
+    job: _Job,
+    phase: Phase,
+    tiles: Tiles | None,
+    resident: int | None,
+    swapped: int,
+    frames: FrameTiles | None = None,
 ) -> int:
     """The predicted peak of the job's encode or decode (encode_peak, decode_peak), whatever
-    its shots' lengths: no VAE pass keeps anything of the shot on the GPU."""
+    its shots' lengths: no VAE pass keeps anything of the shot on the GPU. With the frames'
+    tiles (Plan.frame_tiles), the larger of that and a frame alone's pass in them
+    (_frame_peak): the phase runs both, the calibration's and the longer shots' passes in
+    `tiles`, the frames alone in theirs. Where the frames' are the plan's own `tiles` (a pin's,
+    or where nothing larger fits), the slice's figure alone, as before the frames' tiles: past
+    the measured sides a frame's figure is the slice's own and ignores the decoder's tail, so
+    a 4K frame plan at `deghost` pinned to 2112-px tiles with the tail rung, 64 GiB free on a
+    driver that refuses, was planned at 77.98 GiB against its 63.40 and its resume refused on
+    the same card (design's second review of impl-fix-6, R2-M1, 2026-12-02); within them the
+    frame's figure is the larger in none of 13,356 such phases (its sweep)."""
     if phase == "encode":
-        return peaks.encode_peak(
+        peak = peaks.encode_peak(
             job.padded, tiles, resident, swapped, job.compile_vae, job.dit_model
         )
-    return peaks.decode_peak(
-        job.padded,
-        job.output,
-        tiles,
-        resident,
-        swapped,
-        job.split,
-        job.compile_vae,
-        job.dit_model,
-        frames=peaks.SLICE,
-        tail=job.tail,
+    else:
+        peak = peaks.decode_peak(
+            job.padded,
+            job.output,
+            tiles,
+            resident,
+            swapped,
+            job.split,
+            job.compile_vae,
+            job.dit_model,
+            frames=peaks.SLICE,
+            tail=job.tail,
+        )
+    if frames is None:
+        return peak
+    alone = frames.encode if phase == "encode" else frames.decode
+    if alone == tiles:
+        return peak
+    return max(peak, _frame_peak(job, phase, alone, resident, swapped))
+
+
+def _frame_peak(
+    job: _Job, phase: Phase, tiles: Tiles | None, resident: int | None, swapped: int
+) -> int:
+    """The predicted peak of a frame alone's encode or decode in `tiles` (frame_encode_peak,
+    frame_decode_peak): one frame's figures, a picture's pass (DESIGN.md, Each frame on its own,
+    "Its VAE plan, a frame's", decided on 2026-12-01). The decoder's tail lowers nothing of it."""
+    if phase == "encode":
+        return peaks.frame_encode_peak(job.padded, tiles, resident, swapped, job.dit_model)
+    return peaks.frame_decode_peak(
+        job.padded, job.output, tiles, resident, swapped, job.split, job.dit_model
     )
+
+
+def _alone(job: _Job, plan: Plan, pins: Pins) -> FrameTiles | None:
+    """The tiles of the job's frames alone (Plan.frame_tiles), where its plan is a frame's (every
+    shot of one frame) or its shot of one frame is the frames alone beside shots at another level
+    (_Job.alone), and its VAE isn't compiled (a compiled pass of one frame is not measured); a
+    job of packed shots, one of one frame among them, has none: each pass's the largest that fit
+    its phase's budget by one frame's figures (_frame_peak and its reserve at the rule's own
+    floor, _frame_need) beside the place the plan made for its own tiles (its swapped blocks and
+    what of the DiT the phase keeps), never smaller than the plan's own, which a pin, a frame's
+    too, keeps as it is; None otherwise, a frame then taking the plan's own. The plan's place, its
+    rungs, its scratch and the calibration's passes are the video slice's, as for any job: a
+    frame's place planned by one frame's figures put the calibration's passes over 5 and 13
+    frames over the card (design's review of impl-fix-6, 2026-12-01). A resume planned again
+    keeps each of its frames' tiles (_Job.kept) where a frame alone's pass in it still fits by
+    the same need, so that it keeps or drops them as a new job would choose them."""
+    framed = job.lengths == (1,) or (job.lengths[0] == 1 and job.alone)
+    if not framed or job.compile_vae:
+        return None
+    passes: tuple[tuple[Phase, Tiles | None, int | None, int | None], ...] = (
+        ("encode", plan.encode_tiles, pins.encode_tile, plan.resident_encode),
+        ("decode", plan.decode_tiles, pins.decode_tile, plan.resident_decode),
+    )
+    chosen: list[Tiles | None] = []
+    for phase, tiles, pin, resident in passes:
+        if job.kept is not None:
+            kept = job.kept.encode if phase == "encode" else job.kept.decode
+            if _frame_need(job, phase, kept, resident, plan.swapped) <= job.budget:
+                chosen.append(kept)
+                continue
+        chosen.append(_alone_pass(job, phase, tiles, pin, resident, plan.swapped))
+    return FrameTiles(*chosen)
+
+
+def _alone_pass(
+    job: _Job,
+    phase: Phase,
+    tiles: Tiles | None,
+    pin: int | None,
+    resident: int | None,
+    swapped: int,
+) -> Tiles | None:
+    """A frame alone's tiles of the job's encode or decode (_alone): untiled, then tiled from the
+    largest tiles down, the first whose need (_frame_need) fits the budget with `resident` of the
+    DiT there, down to the plan's own `tiles`, which a pinned pass keeps."""
+    if pin is not None or tiles is None:
+        return tiles
+    for option in (None, *(Tiles(size) for size in _tile_sizes(job.padded))):
+        if option is not None and option.size <= tiles.size:
+            break
+        if _frame_need(job, phase, option, resident, swapped) <= job.budget:
+            return option
+    return tiles
+
+
+def _frame_need(
+    job: _Job, phase: Phase, tiles: Tiles | None, resident: int | None, swapped: int
+) -> int:
+    """What the planner judges a frame alone's encode or decode in `tiles` by against the
+    budget, in bytes: its peak (_frame_peak) and its reserve (_vae_reserve), as _vae_need judges
+    the plan's own passes, at the rule's own floor whatever the plan's rungs: the room rung's
+    lowered floor (Plan.vae_floor) is for a pass that fits no other way, and a frame alone's
+    tiles chosen against it packed the frame to it by choice, 1088/768 where the rule's floor
+    gives 1024/768 at 1440p, 5.60 GiB counted (design's second review of impl-fix-6, R2-L6,
+    2026-12-02); the plan's own where nothing larger fits there (_alone_pass)."""
+    peak = _frame_peak(job, phase, tiles, resident, swapped)
+    return peak + _vae_reserve(replace(job, vae_floor=None), phase, peak, resident, swapped)
 
 
 def _vae_reserve(job: _Job, phase: Phase, peak: int, resident: int | None, swapped: int) -> int:
@@ -1696,13 +1841,19 @@ def _vae_reserve(job: _Job, phase: Phase, peak: int, resident: int | None, swapp
 
 
 def _vae_need(
-    job: _Job, phase: Phase, tiles: Tiles | None, resident: int | None, swapped: int
+    job: _Job,
+    phase: Phase,
+    tiles: Tiles | None,
+    resident: int | None,
+    swapped: int,
+    frames: FrameTiles | None = None,
 ) -> int:
     """What the planner judges the job's encode or decode by against the budget, in bytes: its
     predicted peak and its reserve (_vae_reserve), wherever it decides whether a pass fits and
-    what of the DiT stays there, as _unfit judges the plan made. The plan records the peak alone
-    (_peaks)."""
-    peak = _vae_peak(job, phase, tiles, resident, swapped)
+    what of the DiT stays there, as _unfit judges the plan made; with the frames' tiles, of the
+    larger pass (_vae_peak), a reserve never falling as its pass grows. The plan records the
+    peak alone (_peaks)."""
+    peak = _vae_peak(job, phase, tiles, resident, swapped, frames)
     return peak + _vae_reserve(job, phase, peak, resident, swapped)
 
 
@@ -1826,22 +1977,25 @@ def _reserve_fact(job: _Job, reserve: int) -> int | None:
     return memory.RESERVE if job.reading.allocator == memory.PLAIN else reserve
 
 
-def _resident(job: _Job, phase: Phase, tiles: Tiles | None, swapped: int) -> int | None:
+def _resident(
+    job: _Job, phase: Phase, tiles: Tiles | None, swapped: int, frames: FrameTiles | None = None
+) -> int | None:
     """What of the DiT is left on the GPU in the job's encode or decode, in `tiles`
     (Plan.resident_encode, Plan.resident_decode; dit_on_gpu): None, the DiT staying as its own
     phase has it, when that fits, nothing then moving between the phases; else as many of the
     blocks that aren't swapped as fit, with its other parameters, from all of them down, the
     slots freed (with no block swapped, all of them is what None has there, which didn't fit);
     0, nothing of it, when one block and the other parameters don't fit. What fits leaves the
-    pass its room (_vae_need).
+    pass its room (_vae_need), and with the frames' tiles a frame alone's pass in them too (a
+    resumed plan's, Plan.frame_tiles; a new plan's are chosen beside this place, _alone).
 
     The most that fits is the least to bring back for the DiT's phase, each block one copy from
     its pinned memory, the whole DiT 0.29 s (milestone 3, 2026-10-11), and the fewest blocks
     pinned (_leaving)."""
-    if _vae_need(job, phase, tiles, None, swapped) <= job.budget:
+    if _vae_need(job, phase, tiles, None, swapped, frames) <= job.budget:
         return None
     for resident in range(peaks.BLOCKS - swapped, 0, -1):
-        if _vae_need(job, phase, tiles, resident, swapped) <= job.budget:
+        if _vae_need(job, phase, tiles, resident, swapped, frames) <= job.budget:
             return resident
     return 0
 
@@ -2023,8 +2177,14 @@ def _peaks(job: _Job, plan: Plan) -> Peaks:
     cache its mapping works in."""
     latents = _longest(job.lengths, plan.window)
     held_by_shot, moment, holder = _shot_held(job, plan)
-    encode = _vae_peak(job, "encode", plan.encode_tiles, plan.resident_encode, plan.swapped)
-    decode = _vae_peak(job, "decode", plan.decode_tiles, plan.resident_decode, plan.swapped)
+    # Each VAE phase's peak its largest pass's: with the frames' tiles, the larger of the plan's
+    # own pass and a frame alone's (_vae_peak).
+    encode = _vae_peak(
+        job, "encode", plan.encode_tiles, plan.resident_encode, plan.swapped, plan.frame_tiles
+    )
+    decode = _vae_peak(
+        job, "decode", plan.decode_tiles, plan.resident_decode, plan.swapped, plan.frame_tiles
+    )
     reserves: dict[Phase, int] = {
         "encode": _vae_reserve(job, "encode", encode, plan.resident_encode, plan.swapped),
         "dit": _dit_reserve(job, plan.window),

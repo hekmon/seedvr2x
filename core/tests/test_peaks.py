@@ -1236,6 +1236,97 @@ def test_the_video_figures_are_unmoved_by_the_pictures() -> None:
     assert peaks.picture_decode_peak(padded, output, None, 0, 0, True) != 38_216_325_239 - moved
 
 
+# ---- A shot of one frame (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's", decided on
+# 2026-12-01) ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("padded", "tiles"),
+    [
+        (OURS_1080, None),
+        (OURS_1080, Tiles(832)),
+        (OURS_4K, None),
+        (OURS_4K, Tiles(1024)),
+        (OURS_4K, Tiles(1792)),
+        ((4352, 7680), None),
+        ((4352, 7680), Tiles(512)),
+    ],
+)
+def test_a_frame_alones_encode_is_a_pictures(padded: tuple[int, int], tiles: Tiles | None) -> None:
+    # The same pass over one frame: one frame's share of the slice's figure, the frame through the
+    # encoder's transform beside it at 6 bytes a pixel, no ENCODE_EXTRA; past the frame measured
+    # (8K untiled) the slice's own figure, as a picture's. Under the slice's figure every time.
+    for resident, swapped in ((0, 0), (None, 10), (3, 20)):
+        frame = peaks.frame_encode_peak(padded, tiles, resident, swapped)
+        assert frame == peaks.picture_encode_peak(padded, tiles, resident, swapped)
+        models = peaks.VAE_WEIGHTS + peaks.dit_on_gpu(resident, swapped)
+        ratio = peaks.one_frame_ratio(tiles, 0, padded)
+        fit = peaks._fit(padded, tiles, 0)  # pyright: ignore[reportPrivateUsage]
+        assert frame == round(ratio * fit) + 6 * padded[0] * padded[1] + models
+        assert frame < peaks.encode_peak(padded, tiles, resident, swapped)
+
+
+def test_a_frame_alones_decode_untiled_holds_its_correction_beside_the_pass() -> None:
+    # Untiled, the decode is streamed and open while its one slice is corrected (shot_pass._correct
+    # inside _slices), where a picture's decode is closed first: the pass and the correction of
+    # one frame together. Without split, the pass alone, a picture's.
+    models = peaks.VAE_WEIGHTS + peaks.dit_on_gpu(0, 0)
+    for padded, output in ((OURS_1080, (1080, 1920)), (OURS_4K, (2160, 3840))):
+        fit = peaks._fit(padded, None, 1)  # pyright: ignore[reportPrivateUsage]
+        pass_ = round(peaks.one_frame_ratio(None, 1, padded) * fit)
+        term = peaks.colour_one_frame(padded, output)
+        corrected = peaks.frame_decode_peak(padded, output, None, 0, 0, split=True)
+        assert corrected == pass_ + term + models
+        assert corrected > peaks.picture_decode_peak(padded, output, None, 0, 0, split=True)
+        plain = peaks.frame_decode_peak(padded, output, None, 0, 0)
+        assert plain == pass_ + models == peaks.picture_decode_peak(padded, output, None, 0, 0)
+    # 1080p: 0.21 of the fit, 7.33 GiB, and the correction of one frame, 0.21 GiB: 7.54 GiB above
+    # the models, against the slice's 35.63 (the correction of 5 frames, 0.70 GiB, beside it).
+    above = peaks.frame_decode_peak(OURS_1080, (1080, 1920), None, 0, 0, split=True) - models
+    assert round(above / GIB, 2) == 7.54
+    slice_ = peaks.decode_peak(OURS_1080, (1080, 1920), None, 0, 0, split=True) - models
+    assert round(slice_ / GIB, 2) == 35.63
+
+
+def test_a_frame_alones_decode_tiled_takes_the_larger_of_the_pass_and_its_correction() -> None:
+    # Tiled, the tiles' working memory is gone before the first slice is handed on: the larger, as
+    # a picture's and as a video's tiled decode count it (8K in 512-px tiles: the correction).
+    padded, output = (4352, 7680), (4320, 7680)
+    models = peaks.VAE_WEIGHTS + peaks.dit_on_gpu(0, 0)
+    for tiles in (Tiles(512), Tiles(1024), Tiles(2048)):
+        frame = peaks.frame_decode_peak(padded, output, tiles, 0, 0, split=True)
+        assert frame == peaks.picture_decode_peak(padded, output, tiles, 0, 0, split=True)
+        pass_ = peaks.frame_decode_peak(padded, output, tiles, 0, 0)
+        assert frame == max(pass_ - models, peaks.colour_one_frame(padded, output)) + models
+    assert peaks.frame_decode_peak(padded, output, Tiles(512), 0, 0, split=True) == (
+        peaks.colour_one_frame(padded, output) + models
+    )
+
+
+def test_a_frame_alones_decode_is_under_the_slices_figure_and_past_the_measured_its_fit() -> None:
+    # Every tile side the planner makes, at 1080p and 4K, with the correction: under the slice's
+    # figure (the slice's ratio being 1 and its correction five frames'). Past the frame measured
+    # (8K untiled) and past the largest side, the slice's own fit, the correction one frame's.
+    for padded, output in ((OURS_1080, (1080, 1920)), (OURS_4K, (2160, 3840))):
+        largest = min(peaks.TILE_MAX, (max(padded) - 1) // 64 * 64)
+        for tiles in (None, *(Tiles(side) for side in range(512, largest + 1, 64))):
+            for split in (False, True):
+                frame = peaks.frame_decode_peak(padded, output, tiles, 0, 0, split)
+                assert frame < peaks.decode_peak(padded, output, tiles, 0, 0, split), (
+                    padded,
+                    tiles,
+                )
+    eight_k, output = (4352, 7680), (4320, 7680)
+    models = peaks.VAE_WEIGHTS + peaks.dit_on_gpu(0, 0)
+    fit = peaks._fit(eight_k, None, 1)  # pyright: ignore[reportPrivateUsage]
+    assert peaks.frame_decode_peak(eight_k, output, None, 0, 0, split=True) == (
+        round(fit) + peaks.colour_one_frame(eight_k, output) + models
+    )
+    pinned = Tiles(2304)
+    fit = peaks._fit(OURS_4K, pinned, 1)  # pyright: ignore[reportPrivateUsage]
+    assert peaks.frame_decode_peak(OURS_4K, (2160, 3840), pinned, 0, 0) == round(fit) + models
+
+
 # ---- The DiT's and the VAE's working set, and the reserve by the step (DESIGN.md, Allocator, Small
 # cards, decided 2026-11-06) ------------------------------------------------------------------
 

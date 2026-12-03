@@ -45,7 +45,7 @@ import torch
 from seedvr2x import model, sampling, yuv
 from seedvr2x.files import reserve
 from seedvr2x.model import COMPUTE_DTYPE, Models
-from seedvr2x.passes import Tiles
+from seedvr2x.passes import FrameTiles, Tiles
 from seedvr2x.shot_pass import decode_shot, encode_shot, finite, merge_windows, sample_windows
 from seedvr2x.shotruns import QUALITY, each_frame, kept_bytes, shot_runs, taken_from
 from seedvr2x.shots import Shot, shot_layout
@@ -119,7 +119,9 @@ def disk_bytes(
     for each in shots:
         copy = each.frames * source[0] * source[1] * 3 * 2 if again and not alone else 0
         kept = kept_bytes(each, level, (output[1], output[0]))
-        tiled = passes.encode_tiles is not None or passes.decode_tiles is not None
+        # A frame alone, or a shot of one frame, in the frames' tiles (Passes.one_frame).
+        own = passes.one_frame() if alone or each.frames == 1 else passes
+        tiled = own.encode_tiles is not None or own.decode_tiles is not None
         passed = 1 if alone else each.frames
         scratch = max(0, scratch_bytes(passed, padded) - passes.allowance) if tiled else 0
         working = max(working, copy + kept + scratch)
@@ -523,13 +525,24 @@ Preview = Callable[[int, int, npt.NDArray[np.float32] | None], None]
 @dataclass(frozen=True)
 class Passes:
     """The plan's choices for the passes (passes.Plan's): the window cap in latents, the tiles of
-    each VAE pass, the decoder's tail a frame at a time, and the scratch's allowance in bytes."""
+    each VAE pass, the decoder's tail a frame at a time, the scratch's allowance in bytes, and
+    the frames' tiles (Plan.frame_tiles), a frame alone's and a shot of one frame's, None giving
+    them the plan's own."""
 
     window: int | None
     encode_tiles: Tiles | None
     decode_tiles: Tiles | None
     tail_frames: bool
     allowance: int
+    frame_tiles: FrameTiles | None = None
+
+    def one_frame(self) -> "Passes":
+        """The passes of a shot of one frame, a frame alone's: in the frames' tiles."""
+        if self.frame_tiles is None:
+            return self
+        return replace(
+            self, encode_tiles=self.frame_tiles.encode, decode_tiles=self.frame_tiles.decode
+        )
 
 
 @torch.no_grad()
@@ -566,6 +579,9 @@ def upscale_shot(
     runs = shot_runs(Shot(0, count), level)
     taken = taken_from(count, level)
     shot_seed = shot.seed(seed)
+    if count == 1:
+        # A shot of one frame is a frame alone's pass: in the frames' tiles.
+        passes = passes.one_frame()
     order = Order(workspace.path(f"order-{shot.start}"), count, _output(target), writer)
     try:
         with model.marking(models.device):
@@ -617,7 +633,7 @@ def _frames_alone(
     held in memory (InMemory), and given to `order` at its place in the shot. `start` is the
     shot's first frame in the clip."""
     read = frames.first()
-    alone = replace(passes, window=None)
+    alone = replace(passes.one_frame(), window=None)
     for frame in range(count):
         if step is not None:
             step("frame", frame + 1, count)

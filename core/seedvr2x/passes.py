@@ -98,6 +98,25 @@ class ModelPlan:
 HELD = ModelPlan(swapped=0, resident_encode=0, resident_decode=0, vae_in_dit=False)
 
 
+# The keys of a plan's record that hold its frames' tiles (Plan.frame_tiles), the encode's then
+# the decode's.
+FRAME_TILES = ("frame_encode_tiles", "frame_decode_tiles")
+
+
+@dataclass(frozen=True)
+class FrameTiles:
+    """The tiles of a frame alone's encode and decode, each None untiled (Plan.frame_tiles): a
+    frame at `deghost` and a packed level's shot of one frame, the shots of one frame of a job
+    planned by one frame's figures where its place, its calibration's passes and its other shots
+    are planned by the video slice's (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's",
+    decided on 2026-12-01; a frame's plan's calibration ran its passes over 5 and 13 frames at
+    tiles sized for one frame, 40.95 GiB for a 1080p decode on a 16 GB card, design's review of
+    impl-fix-6, 2026-12-01)."""
+
+    encode: Tiles | None
+    decode: Tiles | None
+
+
 @dataclass(frozen=True)
 class Plan:
     """A job's plan. Its first part shapes the output, where a long shot's joins fall and where
@@ -145,9 +164,31 @@ class Plan:
     # the rule's own. Recorded under `memory` only when set, planned again on a resume.
     vae_floor: int | None = field(default=None, repr=False)
 
+    # What shapes the output of a job's shots of one frame (FrameTiles): the tiles a frame alone
+    # takes, the largest that fit each VAE phase by one frame's figures beside the place the
+    # plan's own tiles (encode_tiles, decode_tiles) were planned with, never smaller than them;
+    # those the calibration's passes over 5 and 13 frames and the job's longer shots take; a
+    # pinned tile is the frames' too. None: a frame alone takes the plan's own, in a job without
+    # a shot of one frame, compiled (a compiled pass of one frame is not measured), or begun
+    # before the frames' tiles (2026-12-01), whose record holds one pair. A resume takes them as
+    # recorded; the record holds their keys only when they are set, so that every other plan's
+    # record is as before.
+    frame_tiles: FrameTiles | None = field(default=None, repr=False)
+
+    @property
+    def frame_encode_tiles(self) -> Tiles | None:
+        """The tiles a frame alone's encode takes: the frames' (frame_tiles), else the plan's."""
+        return self.encode_tiles if self.frame_tiles is None else self.frame_tiles.encode
+
+    @property
+    def frame_decode_tiles(self) -> Tiles | None:
+        """The tiles a frame alone's decode takes: the frames' (frame_tiles), else the plan's."""
+        return self.decode_tiles if self.frame_tiles is None else self.frame_tiles.decode
+
     def __repr__(self) -> str:
-        """The dataclass's own repr, but for the two rungs, shown only when taken: every plan
-        without one prints as it did before them (the plan matrix compares the texts)."""
+        """The dataclass's own repr, but for the two rungs and the frames' tiles, shown only when
+        set: every plan without them prints as it did before them (the plan matrix compares the
+        texts)."""
         shown = [
             f"{each.name}={getattr(self, each.name)!r}"
             for each in fields(self)
@@ -202,6 +243,14 @@ class Plan:
         tail: Any = fields.get("tail_frames", False)
         if not isinstance(tail, bool):
             raise JobError(f"not a plan as seedvr2x records one: its tail_frames, {tail!r}")
+        # Both keys, or neither: a record made before them, or of a plan without them.
+        alone = [name for name in FRAME_TILES if name in fields]
+        if alone and len(alone) < len(FRAME_TILES):
+            raise JobError(
+                f"not a plan as seedvr2x records one: its {alone[0]} without"
+                f" {next(name for name in FRAME_TILES if name not in fields)}"
+            )
+        frame_tiles = FrameTiles(*(tiles(name) for name in FRAME_TILES)) if alone else None
         return cls(
             window,
             tiles("encode_tiles"),
@@ -209,6 +258,7 @@ class Plan:
             compile_dit=flags[0],
             compile_vae=flags[1],
             tail_frames=tail,
+            frame_tiles=frame_tiles,
         )
 
     def record(self) -> dict[str, Any]:
@@ -235,6 +285,10 @@ class Plan:
         # Only the plans that took a rung hold its key: every other plan's record is as it was.
         if self.tail_frames:
             record["tail_frames"] = True
+        # Likewise the frames' tiles: only a plan with a shot of one frame holds them.
+        if self.frame_tiles is not None:
+            record["frame_encode_tiles"] = tiles(self.frame_tiles.encode)
+            record["frame_decode_tiles"] = tiles(self.frame_tiles.decode)
         if self.vae_floor is not None:
             record["memory"]["vae_floor"] = self.vae_floor
         return record

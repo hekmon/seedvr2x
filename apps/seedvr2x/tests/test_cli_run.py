@@ -9519,3 +9519,60 @@ def test_a_tiled_plan_is_the_records_tiles_and_a_compiled_one_its_flag() -> None
     content["plan"]["window"] = 3
     held = dict(cli._job_record(content).tags())  # pyright: ignore[reportPrivateUsage]
     assert held["seedvr2x_replanned"] == "true" and held["seedvr2x_window"] == "3"
+
+
+@pytest.mark.parametrize(
+    ("quality", "lengths", "marks", "frames"),
+    [
+        ("deghost", [4, 9], [], True),
+        # Every shot marked deghost at a packed level: the plan a frame's.
+        ("standard", [4, 9], [[0, "deghost"], [4, "deghost"]], True),
+        # A source of one frame, and a cut list whose every shot is one frame, at a packed level.
+        ("standard", [1], [], True),
+        ("maximum", [1, 1, 1], [], True),
+        # Marks that mix levels, a packed shot longer than a frame among them: the plan's own,
+        # the frames' pair staying in the manifest's plan.
+        ("standard", [1, 8, 4], [[9, "deghost"]], False),
+    ],
+)
+def test_the_records_tiles_are_the_frames_where_the_plan_is_a_frames(
+    quality: str, lengths: list[int], marks: list[list[Any]], frames: bool
+) -> None:
+    # main._job_record: where every shot the plan is made for is of one frame
+    # (shotruns.planned_shots), every frame made in the frames' tiles (Plan.frame_tiles,
+    # run._passes), the record names those; elsewhere the plan's own (design's second review of
+    # impl-fix-6, R2-L1, 2026-12-02). The stand-in's frames are untiled either way, so the
+    # manifest's content is made here.
+    ends = list(accumulate(lengths))
+    settings: dict[str, Any] = {
+        "dit_model": {"name": "d.safetensors", "sha256": "1" * 64},
+        "vae_model": {"name": "v.safetensors", "sha256": "2" * 64},
+        "seed": 7,
+        "resolution": 1080,
+        "color_correction": "split",
+        "quality": quality,
+        "cuts": ends[:-1],
+    }
+    if marks:
+        settings["cut_levels"] = marks
+    content: dict[str, Any] = {
+        "settings": settings,
+        "plan": {
+            "window": 1,
+            "encode_tiles": {"size": 768},
+            "decode_tiles": {"size": 640},
+            "frame_encode_tiles": None,
+            "frame_decode_tiles": {"size": 1024},
+            "compile_vae": False,
+        },
+        "input": {"size": [960, 540], "sample_aspect": "1"},
+        "output": {"size": [1920, 1080]},
+        "environment": {"attention": "sdpa"},
+        "environment_changes": [],
+        "shots": [
+            {"start": end - length, "end": end} for end, length in zip(ends, lengths, strict=True)
+        ],
+    }
+    held = dict(cli._job_record(content).tags())  # pyright: ignore[reportPrivateUsage]
+    tiles = ("0", "1024") if frames else ("768", "640")
+    assert (held["seedvr2x_encode_tile"], held["seedvr2x_decode_tile"]) == tiles

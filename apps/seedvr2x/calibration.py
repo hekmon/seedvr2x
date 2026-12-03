@@ -321,8 +321,10 @@ def calibrate(
             frame of the copy through one reader of it (run.Following), and written, the first
             timed from before the reader's start, as a run's decode is. The changes into the DiT's
             phase and the decode's, a unit's terms, are not timed, nor counted among the terms
-            (enter's `counted`), whose medians stay those of the steps before. Returns the
-            latents, and the seconds of each frame's encode, window and decode."""
+            (enter's `counted`), whose medians stay those of the steps before. Each pass in the
+            frames' tiles (Plan.frame_encode_tiles, frame_decode_tiles), as the run's frames
+            alone take them, where the steps above take the plan's own. Returns the latents, and
+            the seconds of each frame's encode, window and decode."""
             if after is not None:
                 enter("dit", counted=False)
                 finite(next(run.sample_windows(models, after, [(0, 1)], 0)), "the calibration")
@@ -337,9 +339,9 @@ def calibrate(
                 for _ in range(count):
                     latent = run.encode_shot(
                         *(models, read, 1, target, 0),
-                        tiles=plan.encode_tiles,
+                        tiles=plan.frame_encode_tiles,
                         store=None
-                        if plan.encode_tiles is None
+                        if plan.frame_encode_tiles is None
                         else Scratch(where, plan.scratch_allowance),
                     )
                     finite(latent, "the calibration's encode of a frame alone")
@@ -378,9 +380,9 @@ def calibrate(
                     reference = None if follow is None else run.Following(follow, width, height)
                     run.decode_shot(
                         *(models, latent, 1, target, write, "the calibration", 0, reference),
-                        tiles=plan.decode_tiles,
+                        tiles=plan.frame_decode_tiles,
                         store=None
-                        if plan.decode_tiles is None
+                        if plan.frame_decode_tiles is None
                         else Scratch(where, plan.scratch_allowance),
                         tail_frames=plan.tail_frames,
                     )

@@ -1109,6 +1109,58 @@ def picture_decode_peak(
     return above + VAE_WEIGHTS + dit_on_gpu(resident, swapped, dit_model)
 
 
+# ---- A shot of one frame (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's", decided
+# on 2026-12-01): every frame at `deghost` (shotruns.planned_shots' shot of one frame), and a
+# packed level's shot of one frame, which is the same pass. Its encode and decode, read in each
+# unit's own phase on emulated cards of 8 to 16 GB (impl-box-16, 2026-12-01), peaked at 0.35 to
+# 0.50 of the video slice's figures the plan gave them, the resident weights counted.
+
+
+def frame_encode_peak(
+    padded: tuple[int, int],
+    tiles: Tiles | None = None,
+    resident: int | None = None,
+    swapped: int = 0,
+    dit_model: weights.Architecture = FP16,
+) -> int:
+    """The predicted peak of the encode of a shot of one frame (shot_pass.encode_shot over one
+    frame), in bytes: a picture's encode (picture_encode_peak), the same pass. The shot's one
+    slice of one frame (encoder_inputs), the frame through the encoder's transform in bfloat16 at
+    the padded size, is the picture's frame (ONE_FRAME_INPUT), counted beside the pass, which
+    the video path makes inside the pass and a tiled encode stores in system memory before its
+    tiles (tiling.encode_tiled), where the picture's frame stays on the GPU through them; its
+    transform's own copies come before the encoder's first layer, the slice's figure counting
+    none either. The pass at one frame's share of the slice's figure (one_frame_ratio), the
+    measures holding what seedvr2x's encode holds over the fit: no ENCODE_EXTRA."""
+    return picture_encode_peak(padded, tiles, resident, swapped, dit_model)
+
+
+def frame_decode_peak(
+    padded: tuple[int, int],
+    output: tuple[int, int],
+    tiles: Tiles | None = None,
+    resident: int | None = None,
+    swapped: int = 0,
+    split: bool = False,
+    dit_model: weights.Architecture = FP16,
+) -> int:
+    """The predicted peak of the decode of a shot of one frame (shot_pass.decode_shot over one
+    frame), in bytes: one frame's pass (one_frame_ratio of the slice's _fit, as
+    picture_decode_peak counts it) and, with split, the colour correction of one frame
+    (colour_one_frame: split's term at the output's size, the decoded frame, the float32
+    reference and cuBLAS's workspace), counted as a video's decode counts its correction
+    (decode_peak): untiled, the two together, the decode streamed and open while its slice is
+    corrected (shot_pass._correct inside _slices: its causal memory held), where a picture's
+    decode is closed first; tiled, the larger, the tiles' working memory gone before the first
+    slice is handed on. Then the VAE's weights and what of the DiT stays on the GPU. The
+    decoder's tail a frame at a time (decode_peak's `tail`) lowers nothing here: its ratios were
+    measured on a video's slices, one frame's pass being already one frame's."""
+    pass_ = round(one_frame_ratio(tiles, 1, padded) * _fit(padded, tiles, 1))
+    corrected = colour_one_frame(padded, output) if split else 0
+    above = pass_ + corrected if tiles is None else max(pass_, corrected)
+    return above + VAE_WEIGHTS + dit_on_gpu(resident, swapped, dit_model)
+
+
 # The VAE's fits by MEASURED's columns, the encode's then the decode's: each untiled, of a tile
 # from REFITTED pixels, and of one below.
 _FITS = (

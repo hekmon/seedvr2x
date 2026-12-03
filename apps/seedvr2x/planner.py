@@ -150,8 +150,14 @@ def scratch_file(plan: Plan, target: tuple[int, int], frames: int) -> int:
     memory-mapped file in the shot's unit directory (scratch.Scratch) where the plan tiles a pass
     and the scratch is over the plan's allowance, as scratch.Scratch.where decides; 0 where no pass
     is tiled or the scratch is held in system memory. The encode's and the decode's are the same
-    store, one at a time (scratch); a shot's first run is its longest (job.shot_runs)."""
-    if plan.encode_tiles is None and plan.decode_tiles is None:
+    store, one at a time (scratch); a shot's first run is its longest (job.shot_runs). A shot of
+    one frame, a frame alone's pass, by the frames' tiles (Plan.frame_encode_tiles)."""
+    tiles = (
+        (plan.frame_encode_tiles, plan.frame_decode_tiles)
+        if frames == 1
+        else (plan.encode_tiles, plan.decode_tiles)
+    )
+    if tiles == (None, None):
         return 0
     size = peaks.scratch(padded_size(target), frames)
     return size if size > plan.scratch_allowance else 0
@@ -359,9 +365,16 @@ def plan_again(
     job's.
 
     The result is a plan whose parts are the recorded ones or the planner's own (Plan.window,
-    Plan.encode_tiles, Plan.decode_tiles): the caller compares them. The planning is plan's, the
-    reserves and the tight reserve included, so that what is refused here is refused as any new job
-    is."""
+    Plan.encode_tiles, Plan.decode_tiles, and a frame alone's, Plan.frame_encode_tiles and
+    Plan.frame_decode_tiles: the recorded frames' tiles kept where they still fit, plan's
+    `frame_tiles`): the caller compares them. A record without the frames' tiles, made before
+    them, is planned as plan makes it: a frame's plan's frames take the recorded pair where its
+    pass stays pinned and tiles chosen anew by one frame's figures where it is released, a job
+    whose marks mix levels gets none (plan's `alone` is inferred from a record's frames' tiles
+    alone); the command line reaches neither, a job begun before the frames' tiles being another
+    job by its settings' code hash (resume.FIRST_PASS_SETTINGS, "code"; design's second review of
+    impl-fix-6, R2-L5, 2026-12-02). The planning is plan's, the reserves and the tight reserve
+    included, so that what is refused here is refused as any new job is."""
     held = Pins(
         pins.window if pins.window is not None else recorded.window,
         pins.encode_tile if pins.encode_tile is not None else _tile_pin(recorded.encode_tiles),
@@ -395,6 +408,7 @@ def plan_again(
                 # What shapes the output stays as recorded: the decoder's tail a frame at a time
                 # on or off, the room (a rung that changes no bit) free to be taken again.
                 tail_frames=recorded.tail_frames,
+                frame_tiles=recorded.frame_tiles,
             )
         except PlanError as again:
             error = again
@@ -694,6 +708,10 @@ def said(
         shot for shot, level in zip(shots, shot_levels, strict=True) if not each_frame(level)
     ]
     alone = len(shots) - len(windowed)
+    # Whether the plan is a frame's, every shot it is made for of one frame (each shot at
+    # deghost, and any packed shot of one frame): every frame then in the frames' tiles
+    # (run._passes), the plan's own the calibration's alone.
+    framed = all(shot.frames == 1 for shot in planned)
     job = _job(
         *(predicted.reading, target, planned, False),
         plan.compile_vae,
@@ -775,11 +793,13 @@ def said(
         f"system memory: {in_all / 100:.2f} GiB in all; {copies}; {held / 100:.2f} GiB for"
         f" {whose}, {_MOMENT_SHORT[predicted.moment]}"
     )
-    for phase, tiles, pin in (
-        ("encode", plan.encode_tiles, pins.encode_tile),
-        ("decode", plan.decode_tiles, pins.decode_tile),
+    for phase, tiles, pin, frame in (
+        ("encode", plan.encode_tiles, pins.encode_tile, plan.frame_encode_tiles),
+        ("decode", plan.decode_tiles, pins.decode_tile, plan.frame_decode_tiles),
     ):
         lines.append(_vae_pass_said(job, phase, tiles, pin, recorded, predicted.shrunk))
+        if plan.frame_tiles is not None:
+            lines.append(_frame_pass_said(job, phase, tiles, frame, pin, recorded, framed))
     room = VAE_ROOM if plan.vae_floor is None else plan.vae_floor
     if predicted.reading.allocator in (memory.SEGMENTS, memory.POOL):
         # The reserve by step (the card line) replaces the flat room there: this is its floor
@@ -803,7 +823,8 @@ def said(
             for count, number in windowed_frames.items()
             if peaks.scratch(job.padded, count) > allowed
         )
-        if alone and peaks.scratch(job.padded, 1) > allowed:
+        frames_tiled = plan.frame_encode_tiles is not None or plan.frame_decode_tiles is not None
+        if alone and frames_tiled and peaks.scratch(job.padded, 1) > allowed:
             over += alone  # each frame's pass of the shots that take each frame alone
         where = (
             f"over it, the scratch of {over} of {_count(len(shots), 'shot')} goes whole to a"
@@ -812,17 +833,22 @@ def said(
             else "which holds every shot's"
         )
         whose = "the longest tiled shot"
-        if alone and not each:
+        if alone and not each and frames_tiled:
             whose = "the longest tiled shot, or a frame where each frame's pass goes alone"
-        if each:
+        if framed:
             # Each frame's pass is a shot of one frame's (shotruns.planned_shots).
-            whose = "a frame, each frame's pass alone"
+            whose = "a frame, each frame's pass alone" if each else "a frame, each shot's one"
             where = "over it, it goes whole to a memory-mapped file" if over else "which holds it"
-        lines.append(
-            "scratch: what a tiled pass keeps of the shot's frames between its tiles:"
-            f" {_gib(predicted.scratch)} GiB for {whose}; in system memory up to an"
-            f" allowance of {allowance / 100:.2f} GiB, {where}"
-        )
+        if framed and not frames_tiled:
+            # Both frames' passes untiled keep none: the scratch counted is the plan's own
+            # tiles', the calibration's alone (design's second review of impl-fix-6, R2-L3).
+            lines.append("scratch: none, each frame's encode and decode untiled")
+        else:
+            lines.append(
+                "scratch: what a tiled pass keeps of the shot's frames between its tiles:"
+                f" {_gib(predicted.scratch)} GiB for {whose}; in system memory up to an"
+                f" allowance of {allowance / 100:.2f} GiB, {where}"
+            )
     if disk is not None:
         lines.append(disk)
     names = {"encode": "encode", "dit": "DiT's phase", "decode": "decode"}
@@ -1034,6 +1060,43 @@ def _vae_pass_said(
         f"{phase}: tiles of {tiles.size} px overlapping by {tiles.overlap}, {columns} across,"
         f" {rows} down, {why}: a slight colour drift, which split corrects; {option} PX"
     )
+
+
+def _frame_pass_said(
+    job: _Job,
+    phase: str,
+    tiles: Tiles | None,
+    frame: Tiles | None,
+    pin: int | None,
+    recorded: bool,
+    framed: bool,
+) -> str:
+    """The plan's line of a frame alone's encode or decode (said), where the plan has the
+    frames' tiles (Plan.frame_tiles): untiled, or its tiles and grid; why: pinned, kept from the
+    record, the whole frame or the largest tiles that fit by one frame's figures beside the same
+    place, or the plan's own `tiles` where none larger fits (DESIGN.md, Each frame on its own,
+    "Its VAE plan, a frame's"); and whose the plan's own tiles are: the calibration's passes',
+    and the packed shots' unless the plan is a frame's (`framed`: every shot it is made for of
+    one frame, all in the frames' tiles, run._passes)."""
+    if frame is None:
+        said = "untiled"
+    else:
+        rows, columns = peaks.grid_shapes(job.padded, frame)
+        said = f"tiles of {frame.size} px, {columns} across, {rows} down"
+    if pin is not None:
+        why = f"pinned by --{phase}-tile"
+    elif recorded:
+        why = _KEPT
+    elif frame is None:
+        why = "the whole frame fitting by one frame's figures, beside the same place of the DiT"
+    elif frame == tiles:
+        why = "the plan's own, none larger fitting by one frame's figures"
+    else:
+        why = "the largest that fit by one frame's figures, beside the same place of the DiT"
+    whose = (
+        "the calibration's passes" if framed else "the calibration's passes and the packed shots"
+    )
+    return f"{phase} of a frame alone: {said}, {why}; the {phase} above is {whose}'"
 
 
 def beyond_measured(plan: Plan) -> list[str]:

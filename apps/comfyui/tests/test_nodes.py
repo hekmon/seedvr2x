@@ -428,6 +428,7 @@ def libraries_clip(
             decode_tiles=made.decode_tiles,
             correct=True,
             quality=quality,
+            frame_tiles=made.frame_tiles,
         )
         for each in cuts
     ]
@@ -861,3 +862,31 @@ def test_a_folded_seed_gives_the_clip_of_the_seed_used(
     same, _ = run_shots(machine, tmp_path, frames, cuts, seed=used, window=5)
     assert out.tobytes() == same.tobytes()
     assert f"seed: {used} ({given} given, taken modulo 4,293,967,296)" in plan
+
+
+@pytest.mark.parametrize("quality", ["standard", "deghost"])
+@pytest.mark.parametrize("framed", [True, False])
+def test_the_records_tiles_are_the_frames_where_the_plan_has_them(
+    quality: str, framed: bool
+) -> None:
+    # nodes._record: the frames' tiles (Plan.frame_tiles) where the plan has them, every shot
+    # planned of one frame (at deghost, or a VIDEO whose shots are each one frame at a packed
+    # level), every frame made in them; the plan's own elsewhere, at any level (design's second
+    # review of impl-fix-6, R2-L1, 2026-12-02).
+    from types import SimpleNamespace
+
+    from seedvr2x.passes import FrameTiles, Plan, Tiles
+
+    frames = FrameTiles(None, Tiles(1024)) if framed else None
+    made = Plan(1, Tiles(768), Tiles(640), frame_tiles=frames)
+    files = SimpleNamespace(
+        hashes=SimpleNamespace(sha256=lambda path: "1" * 64),
+        dit=SimpleNamespace(path="d"),
+        vae=SimpleNamespace(path="v"),
+    )
+    handle: Any = SimpleNamespace(dit="d.safetensors")
+    record = nodes._record(  # pyright: ignore[reportPrivateUsage]
+        *(files, handle, plans.Settings(), made, quality, (Shot(0, 1),)),
+        *((960, 540), (1920, 1080), 1080),
+    )
+    assert (record.encode_tile, record.decode_tile) == ((0, 1024) if framed else (768, 640))

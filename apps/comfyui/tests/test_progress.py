@@ -36,7 +36,7 @@ from test_still import TILES
 
 from seedvr2x import clip, model, pull, still
 from seedvr2x.clock import wall
-from seedvr2x.passes import Tiles
+from seedvr2x.passes import FrameTiles, Tiles
 from seedvr2x.shots import Shot
 
 
@@ -368,6 +368,23 @@ def test_a_shot_whose_frames_go_alone_is_one_pass_of_a_frames_units() -> None:
     assert one.label == "Frames 1 to 480" and one.of == 1
     # Its first rates a frame alone's: a picture's (progress.ALONE).
     assert progress.ALONE is progress.PICTURE
+
+
+def test_a_frame_alone_and_a_shot_of_one_frame_count_the_frames_tiles() -> None:
+    # The plan's frames' tiles (Plan.frame_tiles), each frame alone's and a shot of one frame's:
+    # the bar counts their units, the longer shots' the plan's own.
+    frames = FrameTiles(None, TILES)
+    (alone,) = progress.clip_passes(
+        [Shot(0, 9)], TARGET, 5, TILES, None, alone=True, frame_tiles=frames
+    )
+    expected = progress.make_pass("frame", 1, TARGET, None, None, TILES)
+    assert [unit.weight for unit in alone.units] == [unit.weight for unit in expected.units]
+    one, longer = progress.clip_passes(
+        [Shot(0, 1), Shot(1, 10)], TARGET, 5, TILES, None, frame_tiles=frames
+    )
+    assert [unit.weight for unit in one.units] == [unit.weight for unit in expected.units]
+    own = progress.make_pass("x", 9, TARGET, 5, TILES, None)
+    assert [unit.weight for unit in longer.units] == [unit.weight for unit in own.units]
 
 
 def test_the_status_of_a_frame_alone_and_the_unit_its_waits_are_named_for(
@@ -934,7 +951,8 @@ def test_the_scan_of_the_cuts_node_moves_its_bar_by_frames_and_honours_cancel() 
 
 def tiled_plans(monkeypatch: pytest.MonkeyPatch) -> None:
     """The nodes' planners giving the stand-in size's tiles (the planner takes none that small):
-    4 tiles to each VAE pass, as the library's own tests of the tiles use."""
+    4 tiles to each VAE pass, as the library's own tests of the tiles use; a frame alone's too
+    where the plan has the frames' tiles (Plan.frame_tiles)."""
     clip_planner, picture_planner = nodes.clip_planner, nodes.picture_planner
 
     def clips(*arguments: Any) -> Any:
@@ -944,6 +962,8 @@ def tiled_plans(monkeypatch: pytest.MonkeyPatch) -> None:
             planned = planner(*rest)
             made, expected = planned.plan
             both = dataclasses.replace(made, encode_tiles=TILES, decode_tiles=TILES)
+            if made.frame_tiles is not None:
+                both = dataclasses.replace(both, frame_tiles=FrameTiles(TILES, TILES))
             return dataclasses.replace(planned, plan=(both, expected))
 
         return tiled

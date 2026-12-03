@@ -303,6 +303,29 @@ def test_a_shape_planned_again_decides_each_run_s_windows(tmp_path: Path) -> Non
     )
 
 
+def test_a_shape_planned_again_names_a_frame_alones_tiles() -> None:
+    # A plan with the frames' tiles (Plan.frame_tiles): a change of them is a part of the shape,
+    # each pair by the tiles its passes take, a plan without them giving its frames its own (a
+    # job begun before them, planned again: its frames ran in the recorded pair).
+    import resume
+    from seedvr2x.passes import FrameTiles, Tiles
+
+    recorded = {"segments": [], "shots": []}
+    counts = resume.Reshaped()
+    before = Plan(1, Tiles(512), Tiles(512))
+    after = Plan(1, Tiles(512), Tiles(512), frame_tiles=FrameTiles(Tiles(1152), Tiles(512)))
+    change = resume.shape_change(recorded, before, after, counts)
+    tiles = {"size": 512, "overlap": 64}
+    assert change["before"] == {"plan": {"frame_encode_tiles": tiles}}
+    assert change["after"] == {"plan": {"frame_encode_tiles": {"size": 1152, "overlap": 64}}}
+    # The same frames' tiles as the pair it had: no part changed.
+    same = Plan(1, Tiles(512), Tiles(512), frame_tiles=FrameTiles(Tiles(512), Tiles(512)))
+    assert resume.shape_change(recorded, before, same, counts)["after"] == {"plan": {}}
+    # Without the frames' tiles on either side, the parts of before alone.
+    change = resume.shape_change(recorded, before, Plan(1, Tiles(768), Tiles(512)), counts)
+    assert change["after"] == {"plan": {"encode_tiles": {"size": 768, "overlap": 64}}}
+
+
 def test_a_shape_planned_again_reads_each_run_of_a_shot(tmp_path: Path) -> None:
     # With more than one run a shot (DESIGN.md, Several runs of a shot) each run is decided on its
     # own, a later run's record under the shot's `runs`: here the second run, whose windows are

@@ -21,6 +21,7 @@ from torch import Tensor
 
 from seedvr2x import clip, model, sampling, shot_plan, shotruns, tiling
 from seedvr2x.frames import output_size
+from seedvr2x.passes import FrameTiles
 from seedvr2x.peaks import FP16, GIB
 from seedvr2x.shot_plan import Pins, PlanError
 from seedvr2x.shots import Shot, shot_layout
@@ -825,6 +826,47 @@ def test_deghost_is_each_frame_as_a_clip_of_one_frame_seeded_by_the_clips_seed(
         own = dict(options, start=12)
         alone = clip.upscale(models, frames[1:2], TARGET, SEED, window=None, **own)
         assert out[1].tobytes() != alone[0].tobytes()
+
+
+@pytest.mark.parametrize("quality", ["deghost", "standard"])
+def test_a_frame_alone_takes_the_frames_tiles(
+    models: model.Models, monkeypatch: pytest.MonkeyPatch, quality: str
+) -> None:
+    # The plan's frames' tiles (Plan.frame_tiles; DESIGN.md, Each frame on its own, "Its VAE
+    # plan, a frame's"): each frame alone at deghost, and a clip of one frame at a packed level,
+    # in them, a longer clip's runs in the plan's own.
+    stand_in_dit(monkeypatch)
+    frames = clip_of(SHORT, 7)
+    frames_tiles = FrameTiles(TILES, None)
+    options: dict[str, Any] = {"window": 5, "correct": True, "quality": quality}
+    framed = clip.upscale(
+        *(models, frames, TARGET, SEED),
+        encode_tiles=None,
+        decode_tiles=TILES,
+        frame_tiles=frames_tiles,
+        **options,
+    )
+    as_given = clip.upscale(
+        *(models, frames, TARGET, SEED),
+        **(
+            {"encode_tiles": TILES, "decode_tiles": None}
+            if quality == "deghost"
+            else {"encode_tiles": None, "decode_tiles": TILES}
+        ),
+        **options,
+    )
+    assert framed.tobytes() == as_given.tobytes()
+    one = clip.upscale(
+        *(models, frames[:1], TARGET, SEED),
+        encode_tiles=None,
+        decode_tiles=TILES,
+        frame_tiles=frames_tiles,
+        **options,
+    )
+    expected = clip.upscale(
+        *(models, frames[:1], TARGET, SEED), encode_tiles=TILES, decode_tiles=None, **options
+    )
+    assert one.tobytes() == expected.tobytes()
 
 
 def test_deghost_seeds_each_frame_with_the_clips_seed_and_draws_a_latents_noise(

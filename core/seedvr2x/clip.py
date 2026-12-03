@@ -35,7 +35,7 @@ from seedvr2x.errors import HostShort
 from seedvr2x.frames import output_size
 from seedvr2x.memory import Reading
 from seedvr2x.model import Models
-from seedvr2x.passes import Plan, Tiles
+from seedvr2x.passes import FrameTiles, Plan, Tiles
 from seedvr2x.shot_pass import (
     NonFinite,
     decode_shot,
@@ -204,6 +204,7 @@ def upscale(
     quality: str = "standard",
     tile: Tile | None = None,
     tail_frames: bool = False,
+    frame_tiles: FrameTiles | None = None,
 ) -> npt.NDArray[np.float32]:
     """The clip upscaled: (T, H', W', 3) float32 in [0, 1] on the CPU, (H', W') =
     frames.output_size(target), one array allocated once, or `output`.
@@ -217,7 +218,9 @@ def upscale(
     written into and returned, a slice of a longer clip's (ValueError for another shape): a clip
     of several shots is then one array, never a copy of each. window, encode_tiles and
     decode_tiles are the plan's (plan): the cap on the DiT windows in latents (None: one window)
-    and the VAE passes' tiles (None: one pass). correct runs the colour correction
+    and the VAE passes' tiles (None: one pass); frame_tiles the plan's too (Plan.frame_tiles),
+    the tiles of each frame alone at deghost and of a clip of one frame, None giving them
+    encode_tiles and decode_tiles. correct runs the colour correction
     (colour.split) against the clip's own frames. quality is a level of shotruns.QUALITY
     (ValueError for another): the clip is run 1, 2 or 4 times, a run from the clip's frame 0, 0
     and 2, or 0 to 3 (shotruns.shot_runs; a clip too short to have a run's first frame has no
@@ -262,11 +265,19 @@ def upscale(
     runs = shot_runs(Shot(0, count), level)
     # The run each frame is taken from, as the run's first frame in the clip.
     taken = np.asarray(taken_from(count, level))
+    # A frame alone's tiles, the frames' (Plan.frame_tiles), which a clip of one frame takes too:
+    # the same pass.
+    if frame_tiles is not None:
+        alone = (frame_tiles.encode, frame_tiles.decode)
+        if count == 1:
+            encode_tiles, decode_tiles = alone
+    else:
+        alone = (encode_tiles, decode_tiles)
     try:
         with model.marking(models.device):
             if each_frame(quality):
                 _frames_alone(
-                    *(models, frames, target, clip_seed, output, encode_tiles, decode_tiles),
+                    *(models, frames, target, clip_seed, output, *alone),
                     *(correct, step, start, tile, tail_frames),
                 )
             else:

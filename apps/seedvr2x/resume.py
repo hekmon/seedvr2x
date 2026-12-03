@@ -11,7 +11,7 @@ import os
 import re
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -37,7 +37,7 @@ from media.assembly import work_file
 from media.files import command_partial, partial_path
 from media.source import Source
 from seedvr2x.errors import JobError
-from seedvr2x.passes import Plan
+from seedvr2x.passes import FRAME_TILES, Plan
 from seedvr2x.pull import TIMES
 from seedvr2x.shots import Shot, window_layout
 from seedvr2x.tiling import SCRATCH
@@ -481,9 +481,14 @@ def shape_change(
     after (the window cap, the encode's tiles, the decode's), how far the job had gone, and what
     was kept and what made again of its windows (DESIGN.md, Pause and resume, Manifest:
     `environment_changes` says "when, each field that changed with its values before and after,
-    and how many segments, shots and windows were already made")."""
-    was, now = old.record(), new.record()
-    parts = [name for name in ("window", "encode_tiles", "decode_tiles") if was[name] != now[name]]
+    and how many segments, shots and windows were already made"); and a frame alone's tiles
+    where either plan has the frames' (Plan.frame_tiles), a plan without them giving its frames
+    its own, as they ran."""
+    was, now = _shape(old), _shape(new)
+    names = ["window", "encode_tiles", "decode_tiles"]
+    if old.frame_tiles is not None or new.frame_tiles is not None:
+        names += FRAME_TILES
+    parts = [name for name in names if was[name] != now[name]]
     return {
         "accepted": datetime.now().astimezone().isoformat(timespec="seconds"),
         "before": {"plan": {name: was[name] for name in parts}},
@@ -491,6 +496,19 @@ def shape_change(
         **_made(recorded),
         "windows_kept": counts.windows_kept,
         "windows_discarded": counts.windows_discarded,
+    }
+
+
+def _shape(plan: Plan) -> dict[str, Any]:
+    """A plan's record (Plan.record) with the tiles a frame alone takes under both names of
+    FRAME_TILES, its own where it has no frames' tiles (Plan.frame_encode_tiles)."""
+    frames = replace(
+        plan, encode_tiles=plan.frame_encode_tiles, decode_tiles=plan.frame_decode_tiles
+    ).record()
+    return {
+        **plan.record(),
+        FRAME_TILES[0]: frames["encode_tiles"],
+        FRAME_TILES[1]: frames["decode_tiles"],
     }
 
 

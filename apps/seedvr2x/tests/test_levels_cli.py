@@ -181,6 +181,10 @@ def test_the_settings_the_record_and_the_plan_of_a_job_with_marks(
     assert settings["cuts"] == [3, 4]
     assert settings["cut_levels"] == [[0, "deghost"], [4, "deghost"]]
     assert list(settings).index("cut_levels") == list(settings).index("cuts") + 1
+    # Its frames alone have their own tiles in the plan (shot_plan.plan's `alone`), the pins'
+    # here: a job of packed shots with a shot of one frame among them has none
+    # (tests/test_cli_run.py's JOB_SHOTS).
+    assert {"frame_encode_tiles", "frame_decode_tiles"} <= set(content["plan"])
     tags = stream_tags_of(tmp_path / "out" / "seg_000000.mkv")
     assert tags["SEEDVR2X_QUALITY"] == "maximum"
     assert tags["SEEDVR2X_MARKED_LEVELS"] == "deghost:2"

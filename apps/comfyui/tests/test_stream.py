@@ -154,6 +154,7 @@ def libraries(
             decode_tiles=made.decode_tiles,
             correct=settings.split,
             quality=quality,
+            frame_tiles=made.frame_tiles,
         )
         for each in cuts
     ]

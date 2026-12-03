@@ -51,7 +51,7 @@ from comfy.utils import ProgressBar
 from seedvr2x import frames as frame_sizes
 from seedvr2x import pull, waiting
 from seedvr2x.clock import spoken, wall
-from seedvr2x.passes import Tiles
+from seedvr2x.passes import FrameTiles, Tiles
 from seedvr2x.shotruns import shot_runs
 from seedvr2x.shots import Shot, shot_layout
 from seedvr2x.tilegrid import SCALE, grid, latent_size
@@ -302,6 +302,7 @@ def clip_passes(
     decode_tiles: Tiles | None,
     runs: int = 1,
     alone: bool = False,
+    frame_tiles: FrameTiles | None = None,
 ) -> list[Pass]:
     """The passes of a clip cut into `shots`, a pass a run of a shot (`runs` a shot, shotruns:
     1, 2 or 4; a shot too short for a run has no such run): a run is a pass over the shot from its
@@ -311,7 +312,13 @@ def clip_passes(
     from its first: "Shot 2 of 4, run 3 of 4 (frames 123 to 240)" and "Frames 3 to 480, run 2 of
     2". A shot of one run has no run part. With `alone` (deghost: shotruns.each_frame), a pass a
     shot whose units are one frame's (one window, its tiles), made for each of its frames (Pass.
-    alone), labelled as a shot of one run."""
+    alone), labelled as a shot of one run. A frame alone and a shot of one frame in the frames'
+    tiles (Plan.frame_tiles), `encode_tiles` and `decode_tiles` without them."""
+    one = (
+        (encode_tiles, decode_tiles)
+        if frame_tiles is None
+        else (frame_tiles.encode, frame_tiles.decode)
+    )
     passes: list[Pass] = []
     if alone:
         for number, shot in enumerate(shots, 1):
@@ -320,7 +327,7 @@ def clip_passes(
                 if len(shots) > 1
                 else f"Frames {shot.start + 1} to {shot.end}"
             )
-            made = make_pass(label, 1, target, None, encode_tiles, decode_tiles)
+            made = make_pass(label, 1, target, None, *one)
             made.frames, made.alone = shot.frames, True
             made.shot, made.of = number, len(shots)
             passes.append(made)
@@ -335,9 +342,8 @@ def clip_passes(
                 label = f"Shot {number} of {len(shots)}{part} (frames {first} to {shot.end})"
             else:
                 label = f"Frames {first} to {shot.end}{part}"
-            made = make_pass(
-                label, shot.frames - each.offset, target, window, encode_tiles, decode_tiles
-            )
+            tiles = one if shot.frames == 1 else (encode_tiles, decode_tiles)
+            made = make_pass(label, shot.frames - each.offset, target, window, *tiles)
             made.shot, made.run, made.of, made.runs = number, index, len(shots), len(each_run)
             passes.append(made)
     return passes

@@ -93,6 +93,30 @@ def test_the_frames_are_the_plain_decodes_bit_for_bit(models: model.Models, late
     assert torch.equal(tail, plain)
 
 
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_a_frame_alones_decode_is_the_same_with_the_tail_whatever_the_kernels(
+    cpu_models: model.Models,  # noqa: F811
+    dtype: torch.dtype,
+) -> None:
+    # A frame alone's decode, one latent of one frame (each frame at `deghost`, a shot of one
+    # frame): the tail's branch for one frame is the plain forward on the frame itself
+    # (attn_video_vae.py, Decoder3D._forward_tail, `frames = [sample]`), so the switch, which the
+    # plan's first rung turns on for its calibration's decodes and its longer shots', moves no
+    # bit of it, oneDNN's convolutions left as they are (the slices' test above holds them off).
+    made = pipeline_models(cpu_models)
+    runner: Any = made.runner
+    runner.vae = runner.vae.to(dtype)
+    latent = latent_of(made, 1)
+    plain = decode(made, latent)
+    model.tail_frames(runner.vae, True)
+    try:
+        tail = decode(made, latent)
+    finally:
+        model.tail_frames(runner.vae, False)
+    assert tail.shape == plain.shape and tail.shape[1] == 1
+    assert torch.equal(tail, plain)
+
+
 @pytest.mark.parametrize("models", DTYPES, indirect=True)
 def test_the_memory_left_after_each_slice_is_the_plain_decoders(models: model.Models) -> None:
     """Slice by slice, as slicing_decode steps (INITIALIZING then ACTIVE): every causal

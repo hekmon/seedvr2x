@@ -32,6 +32,7 @@ from seedvr2x import memory, peaks, shot_plan, weights
 from seedvr2x.errors import (
     CompileRefused,
     HostShort,
+    JobError,
     MemoryShort,
     PinRefused,
     PlanRefused,
@@ -39,9 +40,10 @@ from seedvr2x.errors import (
 )
 from seedvr2x.frames import output_size, padded_length, padded_size
 from seedvr2x.memory import Reading
-from seedvr2x.passes import Phase, Plan, Tiles
+from seedvr2x.passes import FrameTiles, Phase, Plan, Tiles
 from seedvr2x.peaks import BLOCK, GIB, MARGIN
 from seedvr2x.shot_plan import Pins, PlanError
+from seedvr2x.shotruns import planned_shots
 from seedvr2x.shots import Shot, shot_layout
 
 
@@ -1353,7 +1355,9 @@ def needs(made: Plan, target: tuple[int, int], film: list[Shot], split: bool) ->
     public functions and the run's own layout (shots.shot_layout) alone: a VAE pass its peak and
     its room; the DiT's phase the longest window a shot runs. A plan with the last rungs by their
     own figures: the decode's tail (peaks.decode_peak's `tail`), the room down to its floor
-    (Plan.vae_floor, peaks.VAE_ROOM_LEAST) in place of VAE_ROOM."""
+    (Plan.vae_floor, peaks.VAE_ROOM_LEAST) in place of VAE_ROOM. A plan with the frames' tiles
+    (Plan.frame_tiles): a VAE phase the larger of its pass and a frame alone's in them
+    (peaks.frame_encode_peak, frame_decode_peak)."""
     padded = padded_size(target)
     lengths = {(padded_length(shot.frames) - 1) // 4 + 1: shot.frames for shot in film}
     window = max(
@@ -1368,6 +1372,22 @@ def needs(made: Plan, target: tuple[int, int], film: list[Shot], split: bool) ->
         split,
         tail=made.tail_frames,
     )
+    if made.frame_tiles is not None:
+        # A job with a shot of one frame runs its frames alone in their own tiles, by one
+        # frame's figures, beside the same place: the phase needs the larger pass.
+        encode = max(
+            encode,
+            peaks.frame_encode_peak(
+                padded, made.frame_tiles.encode, made.resident_encode, made.swapped
+            ),
+        )
+        decode = max(
+            decode,
+            peaks.frame_decode_peak(
+                *(padded, output_size(target), made.frame_tiles.decode),
+                *(made.resident_decode, made.swapped, split),
+            ),
+        )
     room = peaks.VAE_ROOM if made.vae_floor is None else made.vae_floor
     return {"encode": encode + room, "dit": dit, "decode": decode + room}
 
@@ -3176,3 +3196,344 @@ def test_a_refusal_after_every_rung_is_the_last_rungs_and_says_what_it_counted()
     with pytest.raises(PlanError) as host:
         shot_plan.plan(segments_at(8.0), HD, shots(19), NO_PINS, 1 * GIB)
     assert host.value.phase == "host" and "least the plan takes" not in str(host.value)
+
+
+# ---- A shot of one frame: its frames' tiles by one frame's figures, beside the place the video
+# slice's figures make (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's", decided on
+# 2026-12-01, narrowed by design's review of impl-fix-6 the same day) -----------------------------
+
+# impl-box-14's emulated cards (2026-11-24), as their runs read them: a driver that refuses, 6.91,
+# 10.91 and 14.91 GiB free on cards of 8, 12 and 16 GB; the jobs of three shots, the longest of 87
+# frames, split on. At `deghost` their units peaked at 0.35 to 0.50 of the video slice's figures
+# (impl-box-16, 2026-12-01).
+EMULATED = {8: round(6.91 * GIB), 12: round(10.91 * GIB), 16: round(14.91 * GIB)}
+BOX_SHOTS = [Shot(0, 30), Shot(30, 117), Shot(117, 150)]
+# The RTX 5090's 1080p plan, held by WSL2's lending driver under the segments, 28.40 GiB counted.
+RTX_5090 = Reading(round(31.40 * GIB), None, round(28.40 * GIB), True, 3 * GIB, memory.SEGMENTS)
+# Each card a frame's plan is held on: the table's four, the RTX 5090's at 1080p, the 96 GB card's
+# at 4K. With 03 as first built, each one's calibration put a pass over 5 and 13 frames over its
+# budget, 40.95 GiB for a 1080p decode on 16 GB against 14.31, 50.03 at 4K (the review).
+CARDS: dict[str, tuple[int | Reading, tuple[int, int]]] = {
+    "8 GB 1080p": (EMULATED[8], HD),
+    "12 GB 1080p": (EMULATED[12], HD),
+    "16 GB 1080p": (EMULATED[16], HD),
+    "16 GB 4K": (EMULATED[16], UHD),
+    "RTX 5090 1080p": (RTX_5090, HD),
+    "96 GB 4K": (our_free(96), UHD),
+}
+
+
+def frame_plan(free: int | Reading, target: tuple[int, int], **options: Any) -> tuple[Plan, Any]:
+    """The plan of BOX_SHOTS at `deghost` (shotruns.planned_shots: a shot of one frame)."""
+    shots_ = planned_shots(BOX_SHOTS, "deghost")
+    assert shots_ == [Shot(0, 1)]
+    return shot_plan.plan(free, target, shots_, NO_PINS, None, split=True, **options)
+
+
+def calibration_needs(free: int | Reading, target: tuple[int, int], made: Plan) -> dict[str, int]:
+    """What each step of a calibration on `made` (calibration.calibrate) takes, as the planner
+    counts a pass (shot_plan._vae_need, _frame_need, _dit_need), in bytes, against the plan's
+    budget: the encodes of 13 frames (the warm-up), of 5 and of the second length, and the
+    decodes of 13 and 5, in the plan's own tiles, each a pass of the video's slices, its peak
+    the slice's whatever its frames (peaks.encode_peak, decode_peak); its windows, of a frame's
+    plan one latent long; and a frame alone's encode and decode, in the frames' tiles."""
+    job = shot_plan._job(free, target, [Shot(0, 1)], True)  # pyright: ignore[reportPrivateUsage]
+    job = replace(job, tail=made.tail_frames, vae_floor=made.vae_floor)
+    vae_need = shot_plan._vae_need  # pyright: ignore[reportPrivateUsage]
+    frame_need = shot_plan._frame_need  # pyright: ignore[reportPrivateUsage]
+    dit_need = shot_plan._dit_need  # pyright: ignore[reportPrivateUsage]
+    encode = vae_need(job, "encode", made.encode_tiles, made.resident_encode, made.swapped)
+    decode = vae_need(job, "decode", made.decode_tiles, made.resident_decode, made.swapped)
+    return {
+        "budget": job.budget,
+        "warm-up encode of 13 frames": encode,
+        "encode of 5 frames": encode,
+        "encode of the second length": encode,
+        "window": dit_need(job, made.window, made.swapped, made.vae_in_dit),
+        "decode of 13 frames": decode,
+        "decode of 5 frames": decode,
+        "encode of a frame alone": frame_need(
+            job, "encode", made.frame_encode_tiles, made.resident_encode, made.swapped
+        ),
+        "decode of a frame alone": frame_need(
+            job, "decode", made.frame_decode_tiles, made.resident_decode, made.swapped
+        ),
+    }
+
+
+def side(tiles: Tiles | None) -> float:
+    """A pass's tiles by their side, untiled the largest."""
+    return float("inf") if tiles is None else tiles.size
+
+
+@pytest.mark.parametrize(
+    ("card", "target", "place", "frames"),
+    [
+        # The place a frame's plan had before 03, the video slice's figures (its tiles the
+        # calibration's, its swapped blocks, what of the DiT the encode and the decode keep, the
+        # decoder's tail at 8 GB), kept; the frames' tiles, by one frame's figures beside it.
+        (8, HD, Plan(1, Tiles(512), Tiles(512), 25, 1, 0, vae_in_dit=False, tail_frames=True),
+         FrameTiles(Tiles(1024), Tiles(832))),
+        (12, HD, Plan(1, Tiles(768), Tiles(640), 16, 2, 0, vae_in_dit=False),
+         FrameTiles(None, None)),
+        (16, HD, Plan(1, Tiles(1088), Tiles(832), 6, 0, 0, vae_in_dit=False),
+         FrameTiles(None, None)),
+        (16, UHD, Plan(1, Tiles(1088), Tiles(832), 10, 0, 0, vae_in_dit=False),
+         FrameTiles(Tiles(2048), Tiles(1792))),
+    ],
+)  # fmt: skip
+def test_a_frames_plan_keeps_the_slices_place_its_frames_take_larger_tiles(
+    card: int, target: tuple[int, int], place: Plan, frames: FrameTiles
+) -> None:
+    made, _ = frame_plan(EMULATED[card], target)
+    assert replace(bare(made), frame_tiles=None) == place
+    assert made.frame_tiles == frames
+    assert side(frames.encode) >= side(place.encode_tiles)
+    assert side(frames.decode) >= side(place.decode_tiles)
+
+
+@pytest.mark.parametrize("card", CARDS)
+@pytest.mark.parametrize("job", ["deghost", "one-frame source", "begun before 03"])
+def test_every_calibration_step_of_a_frames_plan_fits_its_budget(card: str, job: str) -> None:
+    # A job at `deghost`, a source of one frame at a packed level (its plan a frame's too), and
+    # a job begun at `deghost` before the frames' tiles, resumed: its record's one pair, the
+    # slice's, its frames' and its calibration's, its place planned again as before 03 gives it.
+    free, target = CARDS[card]
+    if job == "one-frame source":
+        made, _ = shot_plan.plan(free, target, [Shot(0, 1)], NO_PINS, None, split=True)
+    elif job == "deghost":
+        made, _ = frame_plan(free, target)
+    else:
+        new, _ = frame_plan(free, target)
+        record = new.record()
+        for name in ("frame_encode_tiles", "frame_decode_tiles"):
+            record.pop(name)
+        recorded = Plan.recorded(record)
+        assert recorded.frame_tiles is None
+        made, _ = frame_plan(free, target, recorded=recorded)
+        assert made.frame_tiles is None
+        # Its frames take the recorded pair, the calibration's.
+        assert (made.frame_encode_tiles, made.frame_decode_tiles) == (
+            new.encode_tiles,
+            new.decode_tiles,
+        )
+    needs = calibration_needs(free, target, made)
+    budget = needs.pop("budget")
+    over = {step: need / GIB for step, need in needs.items() if need > budget}
+    assert not over, (budget / GIB, over)
+
+
+@pytest.mark.parametrize("card", CARDS)
+def test_a_frames_plan_and_a_one_frame_source_plan_alike(card: str) -> None:
+    # The same pass: a clip of one frame at `standard` is planned as a frame at `deghost`.
+    free, target = CARDS[card]
+    alone = shot_plan.plan(free, target, [Shot(0, 1)], NO_PINS, None, split=True)
+    assert alone == frame_plan(free, target)
+
+
+def test_a_phases_peak_is_its_larger_pass() -> None:
+    # Each VAE phase's peak the larger of the plan's own pass (the calibration's) and a frame
+    # alone's in the frames' tiles, its need within the budget.
+    for free, target in CARDS.values():
+        made, predicted = frame_plan(free, target)
+        assert made.frame_tiles is not None
+        padded, output = padded_size(target), output_size(target)
+        assert predicted.encode == max(
+            peaks.encode_peak(padded, made.encode_tiles, made.resident_encode, made.swapped),
+            peaks.frame_encode_peak(
+                padded, made.frame_tiles.encode, made.resident_encode, made.swapped
+            ),
+        )
+        assert predicted.decode == max(
+            peaks.decode_peak(
+                *(padded, output, made.decode_tiles, made.resident_decode, made.swapped, True),
+                tail=made.tail_frames,
+            ),
+            peaks.frame_decode_peak(
+                padded, output, made.frame_tiles.decode, made.resident_decode, made.swapped, True
+            ),
+        )
+        for phase in ("encode", "dit", "decode"):
+            assert predicted.need(phase) <= predicted.budget, phase
+
+
+def test_without_a_shot_of_one_frame_the_plan_is_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Shots of 2 frames and more, and packed shots with one of one frame among them (a cut a
+    # frame after another, at a packed level: no frame alone, its plan a packed job's): no frame's
+    # figure asked, no frames' tiles, the record as before (the plan matrix, whose shots hold no
+    # shot of one frame, unmoved).
+    def asked(*args: Any, **kwargs: Any) -> int:
+        raise AssertionError("a frame's figure asked")
+
+    monkeypatch.setattr(peaks, "frame_encode_peak", asked)
+    monkeypatch.setattr(peaks, "frame_decode_peak", asked)
+    one_among = [Shot(0, 30), Shot(30, 31), Shot(31, 150)]
+    for free in EMULATED.values():
+        for shots_ in ([Shot(0, 2)], BOX_SHOTS, [Shot(0, 5), Shot(5, 6 + 4)], one_among):
+            made, _ = shot_plan.plan(free, HD, shots_, NO_PINS, None, split=True)
+            assert made.frame_tiles is None
+            assert not {"frame_encode_tiles", "frame_decode_tiles"} & set(made.record())
+
+
+def test_a_job_of_both_kinds_takes_the_packed_shots_place_and_the_frames_tiles() -> None:
+    # A cut list marking a shot `deghost` among packed ones (shotruns.planned_shots: the packed
+    # shots and a shot of one frame, the frames alone, which the caller says: `alone`): the plan
+    # the packed shots' alone, the frames' tiles beside it, never smaller than its own.
+    for free in EMULATED.values():
+        shots_ = planned_shots(BOX_SHOTS, ["standard", "deghost", "standard"])
+        assert Shot(0, 1) in shots_ and len(shots_) > 1
+        mixed, _ = shot_plan.plan(free, HD, shots_, NO_PINS, None, split=True, alone=True)
+        packed, _ = shot_plan.plan(
+            free, HD, [shot for shot in shots_ if shot.frames > 1], NO_PINS, None, split=True
+        )
+        assert replace(mixed, frame_tiles=None) == packed
+        assert mixed.frame_tiles is not None
+        assert side(mixed.frame_tiles.encode) >= side(mixed.encode_tiles)
+        assert side(mixed.frame_tiles.decode) >= side(mixed.decode_tiles)
+
+
+def test_a_pinned_tile_is_the_frames_too() -> None:
+    made, _ = shot_plan.plan(
+        EMULATED[16], HD, [Shot(0, 1)], Pins(encode_tile=512), None, split=True
+    )
+    assert made.frame_tiles is not None
+    assert made.encode_tiles == made.frame_tiles.encode == Tiles(512)
+    assert side(made.frame_tiles.decode) >= side(made.decode_tiles)
+
+
+def test_a_compiled_vae_gives_its_frames_the_plans_tiles(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A compiled pass of one frame is not measured: no frames' tiles, a frame takes the plan's.
+    def asked(*args: Any, **kwargs: Any) -> int:
+        raise AssertionError("a frame's figure asked")
+
+    monkeypatch.setattr(peaks, "frame_encode_peak", asked)
+    monkeypatch.setattr(peaks, "frame_decode_peak", asked)
+    made, _ = frame_plan(round(40.0 * GIB), HD, compile_vae=True)
+    assert made.frame_tiles is None
+    assert (made.frame_encode_tiles, made.frame_decode_tiles) == (
+        made.encode_tiles,
+        made.decode_tiles,
+    )
+
+
+def test_a_record_with_the_frames_tiles_keeps_both_on_a_resume() -> None:
+    # The record names both pairs (Plan.record: the frames' under their own keys); a resume takes
+    # both as recorded, its place planned around both.
+    new, _ = frame_plan(EMULATED[12], HD)
+    record = new.record()
+    assert record["frame_encode_tiles"] == (
+        None
+        if new.frame_encode_tiles is None
+        else {"size": new.frame_encode_tiles.size, "overlap": 64}
+    )
+    recorded = Plan.recorded(record)
+    assert recorded.frame_tiles == new.frame_tiles
+    made, predicted = frame_plan(EMULATED[12], HD, recorded=recorded)
+    assert (made.encode_tiles, made.decode_tiles, made.frame_tiles) == (
+        new.encode_tiles,
+        new.decode_tiles,
+        new.frame_tiles,
+    )
+    for phase in ("encode", "dit", "decode"):
+        assert predicted.need(phase) <= predicted.budget, phase
+
+
+def held_at(reported: float) -> Reading:
+    """A held run under the segments with `reported` GiB free, 3 GiB of it outside torch's
+    limit (WSL2's lending driver)."""
+    counted = round((reported - 3) * GIB)
+    return Reading(round(reported * GIB), None, counted, True, 3 * GIB, memory.SEGMENTS)
+
+
+def test_a_resume_places_the_dit_around_the_frames_tiles_too() -> None:
+    # A 12 GB card's 4K frame plan, held under the segments (12 GiB reported, 9 counted), resumed
+    # at 11.9: the place planned around the recorded frames' tiles as well as the plan's own,
+    # the decode keeping one block of the DiT where the same record without the frames' pair
+    # keeps two (design's second review of impl-fix-6, R2-L4, 2026-12-02), both within the
+    # budget.
+    new, _ = frame_plan(held_at(12), UHD)
+    assert new.frame_tiles == FrameTiles(Tiles(1536), Tiles(1152))
+    assert (new.encode_tiles, new.decode_tiles) == (Tiles(704), Tiles(512))
+    record = new.record()
+    without = {name: value for name, value in record.items() if not name.startswith("frame_")}
+    kept: dict[str, tuple[Plan, Any]] = {
+        name: frame_plan(held_at(11.9), UHD, recorded=Plan.recorded(each))
+        for name, each in (("with", record), ("without", without))
+    }
+    assert kept["with"][0].frame_tiles == new.frame_tiles
+    assert kept["without"][0].frame_tiles is None
+    assert [kept[name][0].resident_decode for name in ("with", "without")] == [1, 2]
+    for _, predicted in kept.values():
+        for phase in ("encode", "dit", "decode"):
+            assert predicted.need(phase) <= predicted.budget, phase
+
+
+def test_frames_tiles_that_are_the_plans_own_count_the_slices_figure_alone() -> None:
+    # A 4K frame at `deghost` pinned to 2112-px tiles, 64 GiB free on a driver that refuses: the
+    # decode takes the tail rung, 7 blocks of the DiT kept, 63.36 GiB against 63.40, as before
+    # the frames' tiles (bb312df). The frames' tiles are the pins', and past the measured sides
+    # a frame's figure is the slice's own without the tail's saving: counted, the decode came to
+    # 77.98 GiB and its resume on the same card was refused (design's second review of
+    # impl-fix-6, R2-M1, 2026-12-02). The phase's figure is the slice's there.
+    pins = Pins(encode_tile=2112, decode_tile=2112)
+    shot = [Shot(0, 1)]
+    made, predicted = shot_plan.plan(round(64 * GIB), UHD, shot, pins, None, split=True)
+    assert made.frame_tiles == FrameTiles(Tiles(2112), Tiles(2112))
+    assert (made.tail_frames, made.resident_decode) == (True, 7)
+    padded, output = padded_size(UHD), output_size(UHD)
+    assert predicted.decode == peaks.decode_peak(
+        *(padded, output, made.decode_tiles, made.resident_decode, made.swapped, True), tail=True
+    )
+    assert round(predicted.need("decode") / GIB, 2) == 63.36
+    assert round(predicted.budget / GIB, 2) == 63.40
+    resumed, again = shot_plan.plan(
+        round(64 * GIB), UHD, shot, pins, None, split=True, recorded=Plan.recorded(made.record())
+    )
+    assert resumed == made
+    for phase in ("encode", "dit", "decode"):
+        assert again.need(phase) <= again.budget, phase
+
+
+def test_the_frames_tiles_are_chosen_at_the_reserves_own_floor() -> None:
+    # A 1440p frame plan held under the segments, 5.60 GiB counted: its passes fit only on the
+    # room rung (the VAE passes' reserve floor lowered to peaks.VAE_ROOM_LEAST). The frames'
+    # tiles are chosen at the rule's own floor, 1024/768, never packed to the rung's, which would
+    # give 1088/768 (design's second review of impl-fix-6, R2-L6, 2026-12-02).
+    made, predicted = frame_plan(segments_at(5.60 + 0.8), (1440, 2560))
+    assert made.vae_floor == peaks.VAE_ROOM_LEAST
+    assert made.frame_tiles == FrameTiles(Tiles(1024), Tiles(768))
+    job = shot_plan._job(  # pyright: ignore[reportPrivateUsage]
+        segments_at(5.60 + 0.8), (1440, 2560), [Shot(0, 1)], True
+    )
+    frame_peak = shot_plan._frame_peak  # pyright: ignore[reportPrivateUsage]
+    vae_reserve = shot_plan._vae_reserve  # pyright: ignore[reportPrivateUsage]
+    frame_need = shot_plan._frame_need  # pyright: ignore[reportPrivateUsage]
+    resident, swapped = made.resident_encode, made.swapped
+    peak = frame_peak(job, "encode", Tiles(1088), resident, swapped)
+    rung = replace(job, vae_floor=made.vae_floor)
+    assert peak + vae_reserve(rung, "encode", peak, resident, swapped) <= job.budget
+    assert frame_need(rung, "encode", Tiles(1088), resident, swapped) > job.budget
+    for phase in ("encode", "dit", "decode"):
+        assert predicted.need(phase) <= predicted.budget, phase
+
+
+def test_a_record_with_one_frames_key_is_no_plans() -> None:
+    record = frame_plan(EMULATED[12], HD)[0].record()
+    del record["frame_decode_tiles"]
+    with pytest.raises(JobError, match="frame_encode_tiles without frame_decode_tiles"):
+        Plan.recorded(record)
+
+
+def test_a_resume_planned_again_keeps_the_frames_tiles_that_still_fit() -> None:
+    # plan's `frame_tiles` (planner.plan_again): each kept where a frame alone's pass in it fits
+    # beside the new place, else chosen as a new job's.
+    new, _ = frame_plan(EMULATED[16], HD)
+    assert new.frame_tiles is not None
+    kept, _ = frame_plan(EMULATED[16], HD, frame_tiles=FrameTiles(Tiles(512), Tiles(512)))
+    assert kept.frame_tiles == FrameTiles(Tiles(512), Tiles(512))
+    # Kept tiles that no longer fit (a 1080p frame untiled on the 8 GB card): the new job's.
+    small, _ = frame_plan(EMULATED[8], HD, frame_tiles=FrameTiles(None, None))
+    fresh, _ = frame_plan(EMULATED[8], HD)
+    assert small.frame_tiles == fresh.frame_tiles != FrameTiles(None, None)

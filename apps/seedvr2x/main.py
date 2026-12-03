@@ -1146,6 +1146,20 @@ def _window_refused(args: argparse.Namespace, cuts: "Sequence[int]") -> None:
     )
 
 
+def _planned_for(
+    shots: "Sequence[Shot]", levels: list[str]
+) -> "tuple[list[Shot], dict[str, bool]]":
+    """The shots the plan is made for at each shot's level (shotruns.planned_shots), and the
+    planner's keyword where a shot takes each frame alone (shotruns.each_frame): the plan's shot
+    of one frame is then those frames, beside any packed shots, with tiles of their own
+    (shot_plan.plan's `alone`); a packed shot of one frame is none, and a job without frames
+    alone tells the planner nothing more than before."""
+    from seedvr2x.shotruns import planned_shots
+
+    alone = any(each_frame(level) for level in levels)
+    return planned_shots(shots, levels), {"alone": True} if alone else {}
+
+
 def _say_default_smaller(args: argparse.Namespace, given: bool, declared: "Declared") -> None:
     """Beside the output's size, in the run and in --plan: one line where --resolution was not
     given and its default makes the output smaller than the source as displayed, naming the value
@@ -1498,12 +1512,12 @@ def _run(args: argparse.Namespace) -> int:
         )
         _say_default_smaller(args, resolution_given, declared)
         import manifest
-        from seedvr2x.shotruns import planned_shots
 
         # The shots the plan is made for: the job's, or a shot of one frame where the level
-        # takes each frame alone (DESIGN.md, Each frame on its own), its plan a frame's.
+        # takes each frame alone (DESIGN.md, Each frame on its own), its plan a frame's, and
+        # whether that shot is the frames alone beside packed shots (_planned_for).
         levels = _levels(args, shots)
-        planned_for = planned_shots(shots, levels)
+        planned_for, alone = _planned_for(shots, levels)
 
         def recorded_as(plan_record: dict[str, Any] | None, window: int | None) -> "Manifest":
             """The job's record with the plan's record, its runs laid out under `window`, the
@@ -1636,6 +1650,7 @@ def _run(args: argparse.Namespace) -> int:
                     recorded=kept_plan,
                     compile_vae=args.compile,
                     dit_model=dit_model,
+                    **alone,
                     dit_file=dit.name,
                     model_dir=args.model_dir is not None,
                 )
@@ -1660,10 +1675,18 @@ def _run(args: argparse.Namespace) -> int:
                 except planner.PlanError as again:
                     logger.debug("%s", planner.worded(again))
                     raise JobError(_replan_refusal(again)) from None
-                if (plan.window, plan.encode_tiles, plan.decode_tiles) != (
+                if (
+                    plan.window,
+                    plan.encode_tiles,
+                    plan.decode_tiles,
+                    plan.frame_encode_tiles,
+                    plan.frame_decode_tiles,
+                ) != (
                     kept_plan.window,
                     kept_plan.encode_tiles,
                     kept_plan.decode_tiles,
+                    kept_plan.frame_encode_tiles,
+                    kept_plan.frame_decode_tiles,
                 ):
                     reshaped = kept_plan
             reserve = peaks.reserve_taken()
@@ -1698,6 +1721,7 @@ def _run(args: argparse.Namespace) -> int:
                         recorded=kept_plan,
                         compile_vae=args.compile,
                         dit_model=dit_model,
+                        **alone,
                     ),
                     dit.name,
                 ),
@@ -4668,7 +4692,8 @@ def _taken_differences(
         # A job with units made, its shape made again: what shapes the output alone (the
         # compile flags stay as recorded), and the layouts and caps of the runs.
         return reshaping and (
-            re.match(r"plan\.(?:window|encode_tiles|decode_tiles)\b", line) is not None
+            re.match(r"plan\.(?:window|(?:frame_)?encode_tiles|(?:frame_)?decode_tiles)\b", line)
+            is not None
             or re.match(r"shots\[\d+\](?:\.runs\[\d+\])?\.(?:windows|window_cap)\b", line)
             is not None
         )
@@ -5190,7 +5215,7 @@ def _reshape(record: "Manifest", prior: _Prior, old: "Plan", looking: bool = Fal
     # Smaller tiles drift in colour (DESIGN.md, Memory planner, A plan shapes the output a little);
     # a window cap alone changes the joins, which the sentence doesn't claim to correct.
     drift = "from here the output is not the uninterrupted run's bit for bit"
-    if "encode_tiles" in change["after"]["plan"] or "decode_tiles" in change["after"]["plan"]:
+    if any(name.endswith("_tiles") for name in change["after"]["plan"]):
         drift += (
             ": smaller tiles drift slightly in colour, which --color-correction split corrects"
             " for the most part"
@@ -5274,7 +5299,13 @@ def _plan_of(record: dict[str, Any]) -> "Plan":
 
 
 # The parts of a shape (Plan.record) as a log line names them.
-SHAPE_PARTS = {"window": "window cap", "encode_tiles": "encode", "decode_tiles": "decode"}
+SHAPE_PARTS = {
+    "window": "window cap",
+    "encode_tiles": "encode",
+    "decode_tiles": "decode",
+    "frame_encode_tiles": "a frame alone's encode",
+    "frame_decode_tiles": "a frame alone's decode",
+}
 
 
 def _part_said(value: Any) -> str:
@@ -5450,15 +5481,17 @@ def _job_record(content: dict[str, Any]) -> "Record":
     its sample aspect as used (input), the output's size (output); from the settings the
     resolution, the model files by the names given and their SHA-256, the seed, the colour
     correction, the level and the cuts (the threshold, or the list's SHA-256, its marks in it),
-    the levels the list marks shots with; from the plan the
-    tiles (0 untiled), the window cap (0: each shot in one window) and --compile; and whether a
-    resume planned it again (environment_changes: a change whose `after` holds a plan,
-    resume.shape_change). A job planned again holds the new plan's values: each unit's own stay in
-    the manifest (its runs' window_cap)."""
+    the levels the list marks shots with; from the plan the tiles (0 untiled; where the plan is
+    a frame's, the frames'), the window cap (0: each shot in one window) and
+    --compile; and whether a resume planned it again (environment_changes: a change whose `after`
+    holds a plan, resume.shape_change). A job planned again holds the new plan's values: each
+    unit's own stay in the manifest (its runs' window_cap)."""
     from fractions import Fraction
 
     from manifest import MARKS
     from seedvr2x.record import Model, Record, Video, cuts_sha256
+    from seedvr2x.shotruns import planned_shots
+    from seedvr2x.shots import Shot
 
     settings, plan, entry = content["settings"], content["plan"], content["input"]
 
@@ -5481,6 +5514,16 @@ def _job_record(content: dict[str, Any]) -> "Record":
         for level in QUALITY
         if (count := sum(1 for each in marks.values() if each == level))
     )
+    # The tiles the output's frames were made in: where the plan is a frame's, every shot it is
+    # made for of one frame (each shot at deghost, and any packed shot of one frame), the frames'
+    # (Plan.frame_tiles), which every run takes (run._passes), the plan's own being the
+    # calibration's alone; elsewhere the plan's own, a mixed job's frames' pair staying in the
+    # manifest's plan (design, 2026-12-02).
+    frames = ""
+    if "frame_encode_tiles" in plan:
+        shots = [Shot(each["start"], each["end"]) for each in content["shots"]]
+        planned = planned_shots(shots, shot_levels(shots, settings["quality"], marks))
+        frames = "frame_" if all(shot.frames == 1 for shot in planned) else ""
     return Record(
         app="seedvr2x",
         version=version("seedvr2x"),
@@ -5492,8 +5535,8 @@ def _job_record(content: dict[str, Any]) -> "Record":
         vae=model(settings["vae_model"]),
         seed=settings["seed"],
         color_correction=settings["color_correction"],
-        encode_tile=side(plan["encode_tiles"]),
-        decode_tile=side(plan["decode_tiles"]),
+        encode_tile=side(plan[f"{frames}encode_tiles"]),
+        decode_tile=side(plan[f"{frames}decode_tiles"]),
         video=Video(
             plan["window"] or 0,
             settings["quality"],

@@ -22,6 +22,7 @@ import torch
 import stop as stopping
 import timing
 from job import KEPT_SAMPLE_BYTES, OutputSegment, Run, run_of
+from manifest import Manifest
 from media.checksums import write_checksums
 from media.decode import to_float32
 from media.ffmpeg import MediaError
@@ -36,6 +37,7 @@ from seedvr2x.frames import output_size
 from seedvr2x.model import Models, synchronize
 from seedvr2x.passes import Phase, Plan, Tiles
 from seedvr2x.shot_pass import decode_shot, encode_shot, finite, merge_windows, sample_windows
+from seedvr2x.shotruns import planned_shots
 from seedvr2x.shots import Shot
 from shot import CopyError, Correction
 from stop import Stop
@@ -359,7 +361,7 @@ def _sample(
         counted = not (progress.first_encode and inputs.seeks(shot.start))
         progress.first_encode = False
         read = inputs.reader(shot)
-        tiles = plan.encode_tiles
+        tiles, _ = _passes(units.manifest, plan, index)
         store = _scratch(units, index, tiles, plan.scratch_allowance)
         # A held run warns where torch refused allocations during the pass (memory.watched).
         with memory.watched(models.device, f"{name}'s encode", "latent, and the frames from it,"):
@@ -479,7 +481,8 @@ def _sample_frames(
         counted = not (progress.first_encode and inputs.seeks(shot.start))
         progress.first_encode = False
         read = inputs.reader(shot)
-        tiles = plan.encode_tiles
+        # Each frame a shot of one frame, in the frames' tiles (Plan.frame_encode_tiles).
+        tiles = plan.frame_encode_tiles
 
         def encode_each(read: Callable[[int], npt.NDArray[np.float32]]) -> None:
             for frame in range(frames):
@@ -620,13 +623,14 @@ def _decode(
     if copies is not None:
         paths = (units.copy_path(index), units.checksums_path(index))
         correction = Correction(*paths, copies.width, copies.height, run.offset)
+    _, tiles = _passes(units.manifest, plan, index)
     try:
         # A held run warns where torch refused allocations during the pass (memory.watched).
         with memory.watched(models.device, f"{name}'s decode", "frames"):
             decode_shot(
                 *(models, merged, run.frames, target, write, name, run.start, correction),
-                tiles=plan.decode_tiles,
-                store=_scratch(units, index, plan.decode_tiles, plan.scratch_allowance),
+                tiles=tiles,
+                store=_scratch(units, index, tiles, plan.scratch_allowance),
                 tail_frames=plan.tail_frames,
             )
     except CopyError:
@@ -689,7 +693,9 @@ def _decode_frames(
     started = _started(models)
     entering, term = _enter(models, "decode", progress, key)
     _phase_entered(models)
-    store = _scratch(units, index, plan.decode_tiles, plan.scratch_allowance)
+    # Each frame a shot of one frame, in the frames' tiles (Plan.frame_decode_tiles).
+    tiles = plan.frame_decode_tiles
+    store = _scratch(units, index, tiles, plan.scratch_allowance)
 
     def decode_each(follow: Callable[[int], npt.NDArray[np.float32]] | None) -> None:
         for frame in range(frames):
@@ -699,7 +705,7 @@ def _decode_frames(
                 reference = Following(follow, copies.width, copies.height)
             decode_shot(
                 *(models, merged, 1, target, write, name, run.start + frame, reference),
-                tiles=plan.decode_tiles,
+                tiles=tiles,
                 store=store,
                 tail_frames=plan.tail_frames,
             )
@@ -915,6 +921,20 @@ class Kept:
             logger.warning("%s: the frames of the shot's runs, not removed: %s", self.path, failure)
         if error is None and self._next != len(self.frames):
             raise RuntimeError(f"{len(self.frames) - self._next} kept frames never written")
+
+
+def _passes(manifest: Manifest, plan: Plan, index: int) -> tuple[Tiles | None, Tiles | None]:
+    """The tiles of run `index`'s encode and decode, by the plan and the run's level, never by
+    the run's length alone (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's"; design,
+    2026-12-02): the frames' (Plan.frame_encode_tiles and frame_decode_tiles) where the plan is
+    a frame's, every shot it is made for of one frame (shotruns.planned_shots: each shot at
+    `deghost`, and any packed shot of one frame), every run's pass then a frame alone's; elsewhere
+    the frames' only where the run takes each frame alone (Manifest.alone), and a packed run the
+    plan's own, of one frame or not, as in a job of packed shots."""
+    planned = planned_shots(manifest.shots, manifest.levels)
+    if manifest.alone(index) or all(shot.frames == 1 for shot in planned):
+        return plan.frame_encode_tiles, plan.frame_decode_tiles
+    return plan.encode_tiles, plan.decode_tiles
 
 
 def _scratch(units: Units, index: int, tiles: Tiles | None, allowance: int) -> Scratch | None:

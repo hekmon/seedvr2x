@@ -1017,6 +1017,7 @@ class UpscaleVideo(io.ComfyNode):
                         made.decode_tiles,
                         QUALITY[quality],
                         alone=each_frame(quality),
+                        frame_tiles=made.frame_tiles,
                     ),
                     progress.ALONE if each_frame(quality) else progress.CLIP,
                     ProgressBar(progress.BAR),
@@ -1128,6 +1129,7 @@ class UpscaleVideo(io.ComfyNode):
             made.decode_tiles,
             made.tail_frames,
             made.scratch_allowance,
+            made.frame_tiles,
         )
         try:
             with opened.shot(shot, _again(settings, quality), workspace) as shot_frames:
@@ -1338,7 +1340,12 @@ def _disk(
     import folder_paths
 
     passes = stream.Passes(
-        made.window, made.encode_tiles, made.decode_tiles, made.tail_frames, made.scratch_allowance
+        made.window,
+        made.encode_tiles,
+        made.decode_tiles,
+        made.tail_frames,
+        made.scratch_allowance,
+        made.frame_tiles,
     )
     file, working = stream.disk_bytes(
         shots, source, output, padded, quality, again and from_file, passes
@@ -1411,11 +1418,16 @@ def _record(
     `seedvr2x-comfyui`): the model files by name and the SHA-256 their load proved, the plan's
     choices, the cuts (the threshold seedvr2x Cuts found them at, or the SHA-256 of the cut
     frames of a list given otherwise, an empty list's for one shot unwired), the sample aspect the
-    frames were read with."""
+    frames were read with; where the plan has the frames' tiles (Plan.frame_tiles: every shot
+    planned of one frame, at deghost or a VIDEO whose shots are each one frame), those, which
+    every frame takes."""
     hashes = files.hashes
     threshold = cuts.threshold if isinstance(cuts, plans.CutList) else None
     shots_given = cuts.shots if isinstance(cuts, plans.CutList) else cuts or ()
     cut_frames = [each.start for each in shots_given[1:]]
+    encode, decode = made.encode_tiles, made.decode_tiles
+    if made.frame_tiles is not None:
+        encode, decode = made.frame_tiles.encode, made.frame_tiles.decode
     return records.Record(
         app=APP,
         version=_version(),
@@ -1427,8 +1439,8 @@ def _record(
         vae=records.Model(plans.VAE_FILE, hashes.sha256(files.vae.path)),
         seed=settings.seed,
         color_correction="split" if settings.split else "none",
-        encode_tile=0 if made.encode_tiles is None else made.encode_tiles.size,
-        decode_tile=0 if made.decode_tiles is None else made.decode_tiles.size,
+        encode_tile=0 if encode is None else encode.size,
+        decode_tile=0 if decode is None else decode.size,
         video=records.Video(
             window=made.window or 0,
             quality=quality,

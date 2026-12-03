@@ -30,7 +30,7 @@ from media.checksums import read_checksums
 from scratch import Scratch
 from seedvr2x import peaks
 from seedvr2x.frames import padded_size
-from seedvr2x.passes import Plan, Tiles
+from seedvr2x.passes import FrameTiles, Plan, Tiles
 from seedvr2x.shots import Shot, shot_layout
 from seedvr2x.tilegrid import SCRATCH
 from shot import Correction
@@ -1282,6 +1282,37 @@ def test_a_frame_plans_calibration_keeps_the_other_levels_scratch_in_memory(
     alone = stores(steady, packed=False)
     assert alone and all(store.allowance == frame for _, store in alone)
     assert all(store.where(1, padded) == "system memory" for _, store in alone)
+
+
+def passes_tiles(steady: Steady, packed: bool) -> set[tuple[str, Tiles | None]]:
+    """The tiles of each encode and decode the calibration made: those over several frames
+    (FIRST, FRAMES and the encode's second length), or a frame alone's."""
+    found: set[tuple[str, Tiles | None]] = set()
+    for call in steady.called:
+        if call[0] in ("encode", "decode"):
+            count, options = (call[1], call[4]) if call[0] == "encode" else (call[2], call[3])
+            if (count > 1) == packed:
+                found.add((call[0], options["tiles"]))
+    return found
+
+
+@pytest.mark.parametrize(
+    "frames", [FrameTiles(None, Tiles(1024)), FrameTiles(Tiles(768), None), None]
+)
+def test_each_calibration_step_takes_the_tiles_of_the_pair_it_is_for(
+    monkeypatch: pytest.MonkeyPatch, frames: FrameTiles | None
+) -> None:
+    # A frame's plan holds two pairs (Plan.frame_tiles; DESIGN.md, Each frame on its own, "Its
+    # VAE plan, a frame's", narrowed by design's review of impl-fix-6, 2026-12-01): the passes
+    # over 5 and 13 frames take the plan's own, the video slice's, which their place was planned
+    # by; the frames alone take the frames'. A plan without them (begun before them, or
+    # compiled) gives its frames its own.
+    steady = AtSize(monkeypatch)
+    plan = Plan(9, Tiles(512), Tiles(256), scratch_allowance=1 << 30, frame_tiles=frames)
+    calibrate(steady.models, TARGET, plan, 9, source=(24, 32), alone=True, frame_plan=True)
+    assert passes_tiles(steady, packed=True) == {("encode", Tiles(512)), ("decode", Tiles(256))}
+    alone = (Tiles(512), Tiles(256)) if frames is None else (frames.encode, frames.decode)
+    assert passes_tiles(steady, packed=False) == {("encode", alone[0]), ("decode", alone[1])}
 
 
 def test_a_frame_plans_calibration_holds_its_tiled_encode_to_13_frames(

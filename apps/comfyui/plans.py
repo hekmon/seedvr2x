@@ -728,8 +728,20 @@ def clip_text(
             else f"at most {_frames(plan.window)}",
         ),
         _quality(cuts, quality),
-        _tiles("encode_tile", settings.encode_tile is not None, plan.encode_tiles, expected.encode),
-        _tiles("decode_tile", settings.decode_tile is not None, plan.decode_tiles, expected.decode),
+        # The frames' tiles where the plan has them (Plan.frame_tiles: every shot planned of one
+        # frame), which every frame takes, the plan's own elsewhere.
+        _tiles(
+            "encode_tile",
+            settings.encode_tile is not None,
+            plan.frame_encode_tiles,
+            expected.encode,
+        ),
+        _tiles(
+            "decode_tile",
+            settings.decode_tile is not None,
+            plan.frame_decode_tiles,
+            expected.decode,
+        ),
         *_slower(plan),
         keeping.line,
         _host(room.host, keeping, held, counts),
@@ -908,15 +920,17 @@ def picture_line(tiles: PictureTiles, swapped: int) -> str:
 def clip_line(plan: Plan, quality: str = QUALITY_DEFAULT) -> str:
     """The first line a clip node with plan only shows: "plan: window 41 frames \u00b7 decode
     1088 px \u00b7 encode 1024 px" (progress.IN_THE_CONSOLE under it); at deghost, each frame
-    alone, "plan: each frame alone \u00b7 decode whole \u00b7 encode whole"."""
+    alone, "plan: each frame alone \u00b7 decode whole \u00b7 encode whole"; the frames' tiles
+    where the plan has them (Plan.frame_tiles: every shot planned of one frame)."""
     window = "one window" if plan.window is None else f"window {_frames(plan.window)}"
     if shotruns.each_frame(quality):
         window = "each frame alone"
+    decode, encode = plan.frame_decode_tiles, plan.frame_encode_tiles
     return _plan_line(
         [
             window,
-            _tile_part("decode", plan.decode_tiles),
-            _tile_part("encode", plan.encode_tiles),
+            _tile_part("decode", decode),
+            _tile_part("encode", encode),
             *_blocks(plan.swapped),
         ]
     )

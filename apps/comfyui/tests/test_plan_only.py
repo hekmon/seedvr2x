@@ -305,3 +305,39 @@ def test_an_int8_run_is_refused_where_torch_s_tf32_is_forced_in_cublas(
         " choose an fp16 file as the model in seedvr2x Models."
     )
     assert machine.loads == [] and machine.made == []
+
+
+@pytest.mark.parametrize(
+    ("total", "packed", "framed"),
+    [
+        (8.0, "decode 576 px · encode 640 px · 24", "decode 1088 px · encode whole · 23"),
+        (12.0, "decode 640 px · encode 896 px · 15", "decode whole · encode whole · 13"),
+    ],
+)  # fmt: skip
+def test_a_frame_alones_plan_takes_the_frames_tiles(
+    machine: StandIn, tmp_path, total: float, packed: str, framed: str
+) -> None:
+    # A 1080p clip on a small stand-in card: at standard its shot's VAE passes are planned by the
+    # video slice's figures and tiled; at deghost the plan's place is the slice's too, and each
+    # frame's tiles by one frame's figures beside it (DESIGN.md, Each frame on its own, "Its VAE
+    # plan, a frame's"): larger tiles or none, which the line says. A clip of one frame at
+    # standard is a frame's plan too, its frame in the frames' tiles, which the line says as well
+    # (design's second review of impl-fix-6, R2-L1, 2026-12-02).
+    management.card.total = round(total * GIB)
+    frames = torch.zeros((5, 1080, 1920, 3), dtype=torch.float32)
+    said: dict[str, str] = {}
+    for quality, clip in (("standard", frames), ("deghost", frames), ("one frame", frames[:1])):
+        level = "standard" if quality == "one frame" else quality
+        blocked, _ = upscale_video(
+            handle(tmp_path), SETTINGS, clip, 1080, plan_only=True, quality=level
+        )
+        assert isinstance(blocked, ExecutionBlocker)
+        instance = server.PromptServer.instance
+        assert instance is not None
+        said[quality] = instance.texts[-1][0].split("\n")[0]
+        nothing_was_done(machine)
+    assert said == {
+        "standard": f"plan: window 5 frames · {packed} blocks swapped",
+        "deghost": f"plan: each frame alone · {framed} blocks swapped",
+        "one frame": f"plan: window 1 frames · {framed} blocks swapped",
+    }
