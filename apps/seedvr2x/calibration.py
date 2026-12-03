@@ -140,13 +140,17 @@ def calibrate(
     than `longest` (_longer_window), or `longest` itself where its warm-up, as long, is counted
     as the sample (_small; DESIGN.md: "each kind's longer length by time, ... and the warm-up
     counted as a sample where its first call's cost is small against it", decided on
-    2026-10-23); the encode's warm-up too where its second length is its own. A decode's two
-    lengths stay FIRST and FRAMES: its input copy, which the correction reads whole, has the
-    frames of an encode (shot._copy_reader), so a decode of another length would take an encode
-    of its own. One length spreads the constant over its every
-    frame or token: a window's is a third of a 2-latent window at 540p (0.2 s of 0.6), which
-    would put 30% on a 16-latent one, and an encode's is a frame and a half's time at 432p
-    (0.05 s; RTX 5090, 2026-10-10), 13% on a long shot's.
+    2026-10-23) and no block is swapped; with blocks swapped, a window of `longest` timed
+    again after that warm-up, never a shorter length (decided on 2026-12-01 and 2026-12-02:
+    with blocks swapped a first call cost 9 to 15 s more, RTX 5090, and a token's time grows
+    with the window's tokens, so a 1080p job priced its 167-latent windows 17% short from 30
+    latents, the 96 GB card); the encode's warm-up too where its second length is its own. A
+    decode's two lengths stay FIRST and FRAMES: its input copy, which the correction reads
+    whole, has the frames of an encode (shot._copy_reader), so a decode of another length would
+    take an encode of its own. One length spreads the constant over its every frame or token: a
+    window's is a third of a 2-latent window at 540p (0.2 s of 0.6), which would put 30% on a
+    16-latent one, and an encode's is a frame and a half's time at 432p (0.05 s; RTX 5090,
+    2026-10-10), 13% on a long shot's.
 
     Each kind's steps are taken together, the first of them once at the kind's largest shapes, a
     warm-up not measured (an encode longer than its warm-up's 13 frames runs more slices of the
@@ -447,8 +451,22 @@ def calibrate(
                 # The longer window: the warm-up's own where that call is long enough for its
                 # cost to be small against it (the process's first window was the unmeasured
                 # one before the encodes, so nothing is taken out of it), else the longest that
-                # takes about SECONDS (decided on 2026-10-23).
-                if _small(FIRST_WINDOW, warmed_window):
+                # takes about SECONDS (decided on 2026-10-23). With blocks swapped that warm-up is
+                # never the sample, but its length is still the longer one: a window of the job's
+                # longest timed again after it (decided on 2026-12-01 and 2026-12-02). The
+                # warm-up taken so put the rate at 1.29 to 1.64 times the run's on the RTX 5090,
+                # 27 to 36 blocks swapped, its first call 9 to 15 s over the run's rate against
+                # FIRST_WINDOW's 1.5 (4 jobs; 1.03 to 1.08 on the 96 GB card with 10 to 27
+                # swapped, 9 jobs), and a plan at `maximum` 18% long, its windows 904 s against
+                # 561 run (impl-wsl2-12). A shorter length chosen by time can't stand for it: a
+                # token's time grows with the window's tokens (on the 96 GB card, 0.055 ms from 2
+                # to 30 latents at 1080p and 0.068 to 0.070 at its 167, 10 blocks swapped; 0.067
+                # at 4K's 21, 26 swapped), and a 1080p job's 30 latents chosen by time priced its
+                # windows of 165 and 167 latents at 203.6 s against 245.2 s run, 17% short,
+                # where the warm-up as the sample had been 3% long (impl-box-17). Its cost: one
+                # more window of the job's longest, 30 to 100 s, only where blocks are swapped.
+                taken = _small(FIRST_WINDOW, warmed_window)
+                if taken and not plan.swapped:
                     size, seconds = longest, warmed_window
                     logger.debug(
                         "calibration: the window's %d latents are the warm-up's, %.1f s",
@@ -456,12 +474,21 @@ def calibrate(
                         seconds,
                     )
                 else:
-                    size = _longer_window(timed[0], longest, warmed_window)
-                    logger.debug(
-                        "calibration: the window's longer length, %d latents of the job's %d, by"
-                        " time (%.1f s for %d, %.1f s for %d)",
-                        *(size, longest, timed[0], short, warmed_window, longest),
-                    )
+                    if taken:
+                        size = longest
+                        logger.debug(
+                            "calibration: the window's longer length, %d latents of the job's %d"
+                            " (the warm-up %.1f s), the warm-up not its sample: %d blocks"
+                            " swapped, a window of its length timed again",
+                            *(size, longest, warmed_window, plan.swapped),
+                        )
+                    else:
+                        size = _longer_window(timed[0], longest, warmed_window)
+                        logger.debug(
+                            "calibration: the window's longer length, %d latents of the job's %d,"
+                            " by time (%.1f s for %d, %.1f s for %d)",
+                            *(size, longest, timed[0], short, warmed_window, longest),
+                        )
                     seconds = window(repeated[:size].contiguous())
                 sizes.append(size)
                 timed.append(seconds)
@@ -638,7 +665,17 @@ def _longer_window(short_seconds: float, longest: int, warmed: float) -> int:
     slope leaves a window's constant out of its rate (the constant is a third of a 2-latent window
     at 540p: _fit's note), as one latent's time would not. A warm-up first at its size runs over,
     so the length comes out short, never long. Where the line is flat or down, the SHORT latents'
-    time a latent is the rate."""
+    time a latent is the rate.
+
+    Taken only where the warm-up is too short to be the sample (_small false): a warm-up long
+    enough, blocks swapped or not, gives `longest` itself, never a length by time (decided on
+    2026-12-02). A token's time grows with the window's tokens (on the 96 GB card, 0.055 ms from
+    2 to 30 latents at 1080p and 0.068 to 0.070 at its 167, 10 blocks swapped; 0.067 at 4K's 21,
+    26 swapped), so a line from a shorter length prices the longest short: a 1080p job's 30 latents
+    of its 167, chosen so with blocks swapped, priced its windows at 203.6 s against 245.2 s
+    run, 17% short, where the warm-up as the sample had been 3% long (impl-box-17). With blocks
+    swapped the warm-up's length is timed again after it, one more window of the job's longest,
+    30 to 100 s."""
     slope = (warmed - short_seconds) / (longest - SHORT)
     if slope > 0:
         wanted = SHORT + (SECONDS - short_seconds) / slope

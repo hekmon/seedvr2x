@@ -1545,6 +1545,72 @@ def test_the_window_s_warm_up_is_counted_where_its_first_call_is_small(
     assert record["rate"] == pytest.approx(0.2 / PER_LATENT)
 
 
+def test_with_blocks_swapped_the_window_s_warm_up_is_never_its_sample(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The job's longest 400 latents, 80.4 s, its first call small against it: with 30 blocks
+    # swapped the warm-up isn't the longer length's sample (its first call 9 to 15 s over the
+    # run's rate on the RTX 5090 with 27 to 36 swapped, a plan 18% long: DESIGN.md, Memory
+    # planner, decided on 2026-12-01), but its length is still the longer one, timed again
+    # after it, never a shorter length by time (decided on 2026-12-02: a token's time grows with
+    # the window's tokens, and 30 latents of a 1080p job's 167 priced its windows 17% short on
+    # the 96 GB card, impl-box-17), its rate taken.
+    levels(caplog, logging.DEBUG)
+    steady = Heavy(monkeypatch)
+    found = calibrate(steady.models, TARGET, Plan(9, swapped=30), 400)
+    assert window_counts(steady) == [2, 2, 400, 2, 400]
+    assert not any("are the warm-up's" in m for m in caplog.messages)
+    assert not any("by time" in m for m in caplog.messages)
+    assert any(
+        "window's longer length, 400 latents of the job's 400" in m
+        and m.endswith(
+            ", the warm-up not its sample: 30 blocks swapped, a window of its length timed again"
+        )
+        for m in caplog.messages
+    )
+    record = cast(dict[str, float], found.clock.record()["window"])
+    assert record["constant"] == pytest.approx(0.4)
+    assert record["rate"] == pytest.approx(0.2 / PER_LATENT)
+    # The other kinds' models are those of the same job with no block swapped, whose warm-up is
+    # the window's sample (test_the_window_s_warm_up_is_counted_where_its_first_call_is_small).
+    plain = Heavy(monkeypatch)
+    unswapped = calibrate(plain.models, TARGET, Plan(9), 400)
+    assert window_counts(plain) == [2, 2, 400, 2]
+    assert {kind: model for kind, model in found.clock.record().items() if kind != "window"} == {
+        kind: model for kind, model in unswapped.clock.record().items() if kind != "window"
+    }
+
+
+def test_with_blocks_swapped_a_short_job_times_its_longest_again(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Windows of 1 s and 2 s a latent, the job's longest 20 (41 s: the warm-up's first call is
+    # small against it). No block swapped, the warm-up is the sample; 4 swapped, the longer
+    # length is never under the job's longest where that is under 30 latents: a window of the
+    # warm-up's length timed again, which the debug line says.
+    levels(caplog, logging.DEBUG)
+    for swapped, counts in ((0, [2, 2, 20, 2]), (4, [2, 2, 20, 2, 20])):
+        caplog.clear()
+        steady = Heavy(monkeypatch)
+        monkeypatch.setattr(steady, "windowing", lambda latents: 1.0 + 2.0 * latents)
+        calibrate(steady.models, TARGET, Plan(9, swapped=swapped), 20)
+        assert window_counts(steady) == counts
+        assert any("window's 20 latents are the warm-up's" in m for m in caplog.messages) == (
+            not swapped
+        )
+        assert any(
+            m.endswith(", the warm-up not its sample: 4 blocks swapped, a window of its length"
+                       " timed again")
+            for m in caplog.messages
+        ) == bool(swapped)  # fmt: skip
+    # A warm-up too short to be the sample says nothing of the blocks: 9 latents, 1.5 s of 9.4.
+    caplog.clear()
+    steady = Heavy(monkeypatch)
+    calibrate(steady.models, TARGET, Plan(9, swapped=4), 9)
+    assert window_counts(steady) == [2, 2, 9, 2, 9]
+    assert not any("blocks swapped" in m for m in caplog.messages)
+
+
 class SlowEncode(Heavy):
     """A Heavy whose encodes take 10 s a frame, so that the warm-up's 13 frames take 130 s."""
 
