@@ -2487,14 +2487,21 @@ Decided by the user on 2026-11-09, on impl-win-4's renders of the user's dark an
        once, 0.001 s, Windows' free space down by the 512 MiB and the file's blocks counting
        them; writing through the mapping goes at 17 to 25 MB/s there, 1 GB/s on ext4 (the RTX
        5090's machine, 2026-12-01). Decided that day, on Linux (Windows reserves its own
-       way): a file's room is reserved by fallocate(2) itself; where the filesystem refuses it
-       (EOPNOTSUPP), by setting the size where the blocks then counted (st_blocks) cover it,
-       as on a Windows drive under WSL2, and by glibc's writing otherwise (a size set reserves
-       nothing on ext4, the one measured); every such file the same, a run's kept frames and
-       the nodes' scratch among them, which calls `posix_fallocate` itself today. A full disk
-       is to refuse at the reservation either way (on a Windows drive not yet measured: its
-       size was set with room to spare). The writes through the mapping stay as they are: a
-       store written without a mapping on such a drive is not studied.
+       way), and narrowed on review before it shipped: a file's room is reserved by
+       fallocate(2) itself; where the filesystem refuses it (EOPNOTSUPP) and the file is on a
+       Windows drive under WSL2 (its device found in /proc/self/mountinfo, 9p with
+       aname=drvfs or drvfs, as `--compile`'s cache finds one), by setting its size, kept
+       where the blocks then counted (st_blocks) cover it and set back to 0 otherwise;
+       everywhere else, and where the blocks fall short, by glibc's writing (a size set
+       reserves nothing on ext4, and no other filesystem was measured); every such file the
+       same, a run's kept frames and the nodes' scratch among them. Built on 2026-12-01
+       (impl-fix-6): 512 MiB on a Windows drive in 0.0007 s against 17.5 s by
+       `posix_fallocate`, Windows' free space down by the 512 MiB; past the free space the
+       size set itself refused (ENOSPC, 0.0004 s). Run on 2026-12-02 (impl-wsl2-13): the
+       fast clip's 10 files of kept frames each reserved so, the pauses before the shots'
+       first decodes 2.8 s in all, against 292 on impl-wsl2-11's night with the code of
+       before. The writes through the mapping stay as they are: a store written without a
+       mapping on such a drive is not studied.
    - The grid and the blend are numz's, bit for bit, in v1: tiles laid from the top left
      corner, a stride of the tile's side less the overlap, a cosine ramp across the overlap on
      the edges inside the picture, in bf16. It gives a bit-identity test against numz. Built
@@ -2653,7 +2660,13 @@ it ends its group of 4. Off by default: it costs as many times the GPU time.
   took 561 to 562 s on the drive against 466 on WSL's disk, the same plan and frames. There
   its plan came out 18% long: 343 of the 550 s over in its windows, by the calibration's
   warm-up ([Memory planner](#memory-planner), decided that day), the rest its decodes and
-  encodes, 8.7 and 7.5% long.
+  encodes, 8.7 and 7.5% long. With the reservation and the warm-up's rule built
+  (impl-wsl2-13, 2026-12-02): the job on the drive planned 3,489 s against 3,476 upscaled,
+  its pauses gone, but its windows 24% long (731 s against 591) and its encodes 7% (865
+  against 807), its decodes 8% short (1,893 against 2,053, the later runs' still about 1.2
+  times the first's there), so its 0.4% is those cancelling; the calibration timed the same
+  37-latent window in 31.0 s there and 25.5 on WSL's disk, not explained. On WSL's disk the
+  job planned 3,300 s against 3,103, 6% long.
 - **Two runs**, from frames 0 and 2, each frame from the run where its place is 3 or 2: half
   the GPU time, 37–47% of the measured gain. Offered (the user, 2026-10-20): blind, two runs
   beat one on 7 of 8 stills ("a bit better", the eighth too close to call) and in 1 of 2
@@ -2875,21 +2888,52 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
     level's time on the card it runs on, right once the calibration is; the documents say
     about twice `standard`'s time, as measured on the 96 GB card and on the RTX 5090
     (above), with no card's figure: the ratio moves with the card and with the shots.
-- **Its VAE plan, a frame's** (decided on 2026-12-01). Read in each unit's own phase
-  (impl-box-16, emulated cards of 8 to 16 GB at 1080p and 16 GB at 4K;
-  [Validation milestones](#validation-milestones)), the level's encodes and decodes peaked at
-  0.35 to 0.50 of their plan, the resident weights counted: a frame alone's DiT and host are
-  planned as a frame's, its VAE passes by the video slice's figures, `standard`'s (12.73 and
-  12.82 GiB at 16 GB, 1080p). A shot of one frame, the same pass at any level, is planned by
-  one frame's figures as a picture's plan takes them ([Still images](#still-images)): each
-  tile's pass at its one-frame share of the slice's figure, as measured for pictures on the
-  RTX 5090, above the resident weights, which the plan counts as it does; the colour
-  correction's term at one frame and the video path's own copies. So on small cards the level
-  takes larger tiles, or none, and keeps more of the DiT on the card through the VAE's
-  passes, which matters most in the nodes, whose phases change three times a frame (the
-  command line's three times a shot). Tiles shape the output: on those cards a job at the
-  level makes other frames than before. To be held on the emulated cards before it ships, as
-  every plan is: each unit at or under its plan.
+- **Its VAE plan, a frame's** (decided on 2026-12-01, narrowed on review before it shipped). Read
+  in each unit's own phase (impl-box-16, emulated cards of 8 to 16 GB at 1080p and 16 GB at 4K;
+  [Validation milestones](#validation-milestones)), the level's encodes and decodes peaked at 0.35
+  to 0.50 of their plan, the resident weights counted: a frame alone's DiT and host are planned as
+  a frame's, its VAE passes by the video slice's figures, `standard`'s (12.73 and 12.82 GiB at 16
+  GB, 1080p). Planned wholly by one frame's figures, the plan would have run out of memory in its
+  own calibration, whose passes over 5 and 13 frames take the plan's tiles and place (by the
+  planner's figures, a 5-frame decode at 1080p on 16 GB needing 40.95 GiB against a budget of
+  14.31: design's review of impl-fix-6's first build, never run). So where the plan is a frame's
+  (every shot it is made for of one frame: each shot at `deghost`, a source of one frame, a packed
+  shot of one frame where no packed shot is longer), all of it is the video slice's as before: the
+  DiT's place in each phase, the blocks swapped, the scratch, the rungs and its own tiles, which
+  the calibration's packed passes take. Only the frames alone's tiles come from one frame's
+  figures, as a picture's plan takes them ([Still images](#still-images)): the largest that fit
+  each VAE phase beside that same place, at the reserve's own floor (never the room rung's), never
+  smaller than the plan's own; a pin, and `--compile`, give them the plan's own, and in the plan's
+  own tiles the slice's figure counts alone. A run takes them where the plan is a frame's or where
+  it takes each frame alone; elsewhere a packed run takes the plan's own, of one frame or not; the
+  output's record names them where the plan is a frame's, the plan and a job's record hold both
+  pairs. So the level keeps no more of the DiT on the card than before, and takes larger tiles, or
+  none, on small cards. Tiles shape the output. Run on 2026-12-02 (impl-box-18 on the 96 GB card's
+  emulated cards, 1080p from 8 to 48 GB and 4K from 16 to 48 GB; impl-wsl2-13 on the RTX 5090
+  beside the desktop, its emulated cards of 8 to 24 GB at 1080p and 16 and 24 GB at 4K and the
+  whole card): every calibration ran, every unit at or under its phase's plan (a frame alone's
+  decode at 0.992 of it at 8 GB), and where a card's frames took the whole card's tiles they were
+  the whole card's bit for bit (1080p from 12 GB up on both cards, 4K at 48 GB on the 96 GB card's
+  and at 24 GB on the RTX 5090's); a stop inside the level's frames resumed to the same frames;
+  the decoder's tail changed no bit of one frame's decode; compiled, the frames took the plan's
+  own tiles, each unit within its plan. A source of one frame at `standard` recorded the frames'
+  tiles, its encode and decode 1.2 and 1.7 times their estimate, most likely because the
+  calibration prices them in the plan's own tiles and keeps its scratch in files (design's review,
+  traced, not run): seconds on such a job, left for later.
+- **Its larger tiles are slower** (impl-box-18, impl-wsl2-13, 2026-12-02). A frame alone's VAE
+  passes took longer the larger their tiles, the whole frame slowest. On the 96 GB card's emulated
+  cards the level's jobs took 10 to 12% longer at 4K than the same jobs with the plans of before,
+  run on other nights with the code of before (an encode 1.59 s a frame in 2048-px tiles, 1.83
+  untiled; a decode 2.98 s in 1792-px tiles, 3.11 in 2048, 3.42 untiled), 3.6 and 5.0% longer at
+  1080p on 12 and 16 GB (untiled, against 768 and 1088 px), and 14% less on 8 GB (1024 px against
+  512). On the RTX 5090 the 1080p whole card's job pinned to its plan's own tiles (1472 and 960
+  px) ran 6.7% faster than untiled, its encodes 69.2 s against 87.5 and its decodes 156.5 against
+  164.9 (one night, one code); its frames' encodes took 18% longer at 1080p and 51% at 4K than
+  impl-wsl2-11's of the same jobs (across nights, so inferred), and the episode's plan at the
+  level said 20 h 56 min against 18 h 59. The VAE's attention, whose cost grows faster than the
+  tile's area, is the likely cause (inferred). Open: each pass's time and output by tile side, a
+  frame alone's and a slice's, on both cards, before a cap is decided; until then the level keeps
+  the largest that fit.
 - **Its source as it is, the deband a switch again** (the user, 2026-11-19). From 2026-11-17
   the level debanded its source, taking `--deband`'s place
   ([Banded sources](#banded-sources---deband)), and the nodes were to get a deband in torch.
@@ -3027,6 +3071,14 @@ shot from that cut to the next runs at; `--quality` is the level of every shot w
   its level alone, bit for bit, and a job stopped inside the marked shot resumed to the same
   frames. The plan's time as marked: 5 min 32 s on the 96 GB card, between `deghost`'s 2 min
   57 s and `maximum`'s 5 min 45 s.
+- **The fixes run on both cards** on 2026-12-02 (impl-box-18, impl-wsl2-13, impl-fix-6's
+  stack): every GPU test passed (the nodes and the image server have none), the regression's
+  13 cases bit for bit. On the 96 GB card's emulated 8 GB card, the same passage at
+  `standard` with its ghosting shot marked `deghost` planned the packed shots' place (36
+  blocks swapped) and the frames alone beside it, in 1152 and 832-px tiles: the packed shots'
+  frames were those of the job at `standard` alone, the marked shot's not those of the job at
+  `deghost` alone, whose place (25 blocks swapped) left room for 1024-px encodes; every unit
+  at or under its plan, the 1152-px encode, a side between two measured, among them.
 
 ## Colour correction
 
@@ -3520,7 +3572,9 @@ holds nothing personal.
     pin (1080 and 1081 both give 1920×1080 from 1920×1080, by the even crop, with other bits);
   - the DiT's and the VAE's files, by their file names alone (a path would put the user's
     directories in every output), with their SHA-256;
-  - the seed, the colour correction, the encode's and the decode's tiles (0 for untiled), and
+  - the seed, the colour correction, the encode's and the decode's tiles (0 for untiled; where
+    the plan is a frame's, its frames' tiles: [each frame on its
+    own](#each-frame-on-its-own---quality-deghost), decided on 2026-12-02), and
     the attention kernel, `sdpa` (constant since 2026-11-08, SDPA being the one kernel: an
     output made before with `flash_attn_2` says so);
   - for a video, its window cap in latents (0 for one window per shot), `--quality`,
@@ -4487,8 +4541,19 @@ first pass, whose shots are its input, and before the models load:
         design's reading of the logs: 27 jobs whose warm-up was taken, among 214 with
         windows). The plan of a fast clip at `maximum`, 30 blocks swapped, came out 18% long,
         its windows 904 s against 561 run, its decodes and encodes 8.7 and 7.5% long
-        (impl-wsl2-12). With blocks swapped the longer length is timed by the rule above, as
-        after a short warm-up;
+        (impl-wsl2-12). With blocks swapped, a warm-up long enough to be the sample is set
+        aside and a window of its own length, the job's longest, timed again after it
+        (narrowed on 2026-12-02, before it shipped): with a length chosen by time instead,
+        as first built, a job whose windows were 167 latents (1080p, 10 swapped, the 96 GB
+        card) had 30 timed and its windows planned 17% short (203.6 s by the calibration's
+        model against 245.2 run; impl-box-17), the rate a token higher in longer windows:
+        0.055 ms from 2 to 30 latents at 1080p, 0.067 at 4K's 21, 0.068 to 0.070 at 1080p's
+        167 (why, not isolated). As built
+        (impl-box-18, impl-wsl2-13): that job's windows ran in 0.947 of their planned time,
+        its calibration 216.2 s against 118.2 with the warm-up taken, and the RTX 5090's fast
+        clip, 29 and 30 swapped, its calibration 102.3 s against 83.1 and 73.8, was planned
+        within 0.4% with its job on a Windows drive and 6% long on WSL's disk. A warm-up too
+        short to be the sample is followed by the rule above, blocks swapped or not;
       - decodes kept at 5 and 13 frames: `split`'s correction needs an encode of the decode's
         length, which would cost more than it saves.
       So the saving is in windows over 30 latents with no block swapped, about half their
@@ -6480,7 +6545,10 @@ is measured and tested on it, and on emulated cards of the sizes users have (see
   own, its VAE plan, decided that day). The least free memory on the emulated card, by its
   own reading: 0.008 to 0.057 GiB at `standard` and `maximum`, 0.055 to 0.657 at `deghost`.
   Each unit took 0.97 to 1.06 times its estimate, and `maximum`'s 3.86 to 3.94 times
-  `standard`'s.
+  `standard`'s. With a frame alone's tiles by one frame's figures (impl-box-18, 2026-12-02,
+  the same jobs at `deghost` on cards of 8 to 48 GB at 1080p and 16 to 48 GB at 4K), each
+  unit peaked at or under its phase's plan, a frame alone's encode at 0.27 to 0.92 of it and
+  its decode at 0.36 to 0.99, the least free memory 0.02 to 0.66 GiB.
 - **`torch.compile` on the 96 GB card** (see [Memory planner](#memory-planner)). The study ran
   on an RTX 5090 alone: the 96 GB card died before its part
   ([compile.md](research/docs/compile.md)). Left for it:
