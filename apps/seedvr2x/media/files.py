@@ -11,6 +11,7 @@ import traceback
 from pathlib import Path
 
 from media.ffmpeg import MediaError
+from seedvr2x.files import reserve
 
 logger = logging.getLogger("cli.media.files")
 
@@ -297,16 +298,18 @@ def free_space(directory: Path) -> int:
 
 def allocate(descriptor: int, size: int) -> None:
     """Give the new, empty file of `descriptor` its `size` bytes on the disk now, so that a full
-    disk fails here rather than later, as a fault on a page of its mapping: posix_fallocate; on
-    Windows, which has none, its clusters reserved (SetFileInformationByHandle's
-    FileAllocationInfo, refused where the disk hasn't the room), then its end set there
-    (FileEndOfFileInfo), neither writing a byte: NTFS reads what lies past the data written as
-    zeros. Not os.ftruncate there: the C runtime's _chsize_s writes the zeros, 0.84 s a GiB on
-    an NTFS disk (impl-win-4, 2026-11-09), seconds to a minute before a large tiled shot."""
+    disk fails here rather than later, as a fault on a page of its mapping: the library's
+    `files.reserve` (fallocate(2) on Linux, a size set on a Windows drive under WSL2, which has
+    none, where it counts the blocks, posix_fallocate otherwise); on Windows, its clusters reserved
+    (SetFileInformationByHandle's FileAllocationInfo, refused where the disk hasn't the room),
+    then its end set there (FileEndOfFileInfo), neither writing a byte: NTFS reads what lies past
+    the data written as zeros. Not os.ftruncate there: the C runtime's _chsize_s writes the zeros,
+    0.84 s a GiB on an NTFS disk (impl-win-4, 2026-11-09), seconds to a minute before a large
+    tiled shot."""
     if sys.platform == "win32":
         _reserve(descriptor, size)
         return
-    os.posix_fallocate(descriptor, 0, size)
+    reserve(descriptor, size)
 
 
 # The errors of a file system that has no FileAllocationInfo or FileEndOfFileInfo (a share, or
@@ -344,7 +347,7 @@ def _file_information(descriptor: int, information: int, size: int) -> int:
     """SetFileInformationByHandle of class `information`, `size` bytes, on the file of
     `descriptor`: 0 once set, else Windows' error."""
     if sys.platform != "win32":
-        raise AssertionError("Windows' allocation: allocate takes posix_fallocate elsewhere")
+        raise AssertionError("Windows' allocation: the library's files.reserve elsewhere")
     import ctypes
     import msvcrt
 

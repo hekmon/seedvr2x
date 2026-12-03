@@ -329,16 +329,19 @@ def test_on_windows_a_directory_another_process_locked_is_refused_until_it_ends(
     files.unlock_directory(again)
 
 
-def test_free_space_and_allocate_are_statvfs_and_posix_fallocate_on_linux(
+def test_free_space_and_allocate_are_statvfs_and_fallocate_on_linux(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if sys.platform != "win32":
         stats = files.os.statvfs(tmp_path)
         assert abs(files.free_space(tmp_path) - stats.f_bavail * stats.f_frsize) < 1 << 26
-        calls: list[tuple[int, int, int]] = []
-        monkeypatch.setattr(files.os, "posix_fallocate", lambda *a: calls.append(a))
+        # The library's reservation (seedvr2x.files.reserve: core's tests/test_reserve.py), whose
+        # fallocate(2) is its seam to libc.
+        calls: list[tuple[int, int]] = []
+        monkeypatch.setattr(files.sys, "platform", "linux")
+        monkeypatch.setattr("seedvr2x.files.fallocate", lambda *a: calls.append(a) or 0)
         files.allocate(7, 4096)
-        assert calls == [(7, 0, 4096)]
+        assert calls == [(7, 4096)]
     # Windows' twins: shutil.disk_usage's free bytes, and the file's room reserved by its handle
     # (files._reserve, natively below).
     monkeypatch.setattr(files.sys, "platform", "win32")

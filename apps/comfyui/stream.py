@@ -23,7 +23,6 @@ frames (clip.upscale), held by the nodes' tests/test_stream.py."""
 import gc
 import logging
 import mmap
-import os
 import queue
 import shutil
 import sys
@@ -44,6 +43,7 @@ import numpy.typing as npt
 import torch
 
 from seedvr2x import model, sampling, yuv
+from seedvr2x.files import reserve
 from seedvr2x.model import COMPUTE_DTYPE, Models
 from seedvr2x.passes import Tiles
 from seedvr2x.shot_pass import decode_shot, encode_shot, finite, merge_windows, sample_windows
@@ -185,9 +185,9 @@ def remove_pending() -> None:
 class FileScratch:
     """A tiled pass's store (tiling.Store), the command line's (its scratch.py): system memory up to
     the plan's allowance (Plan.scratch_allowance), else a file of the run's directory mapped
-    shared, its room reserved before it is written (os.posix_fallocate on Linux; on Windows, the
-    mapping sets the file's end, NTFS allocating it), so that a full disk refuses there and never
-    as a fault on a page of the mapping; removed as the block ends."""
+    shared, its room reserved before it is written (the library's files.reserve, as the command
+    line's; on Windows, the mapping sets the file's end, NTFS allocating it), so that a full disk
+    refuses there and never as a fault on a page of the mapping; removed as the block ends."""
 
     def __init__(self, workspace: Workspace, allowance: int) -> None:
         self.workspace, self.allowance = workspace, allowance
@@ -213,7 +213,7 @@ class FileScratch:
             path = self.workspace.path(f"scratch-{uuid.uuid4().hex}")
             with path.open("x+b") as file:
                 if sys.platform != "win32":
-                    os.posix_fallocate(file.fileno(), 0, size)
+                    reserve(file.fileno(), size)
                 mapping = mmap.mmap(file.fileno(), size)
             try:
                 yield torch.frombuffer(mapping, dtype=COMPUTE_DTYPE).view(shape)

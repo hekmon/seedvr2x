@@ -45,6 +45,7 @@ from test_release import freed
 from test_still import TILES, stand_in_dit
 
 from seedvr2x import clip, model, record, tilegrid, waiting
+from seedvr2x import files as reserving
 from seedvr2x import frames as sizes
 from seedvr2x.shots import Shot
 
@@ -883,4 +884,36 @@ def test_a_tiled_scratch_beyond_its_allowance_is_a_file_removed_once_unmapped(
         with scratch.store(2, (16, 16)):
             assert not refused[0].exists()
         assert stream._PENDING == []  # pyright: ignore[reportPrivateUsage]
+    assert not workspace.root.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' mapping sets the file's end there")
+def test_a_scratch_file_s_room_is_reserved_by_the_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scratch's file reserved as the command line's are (seedvr2x.files.reserve: fallocate(2)
+    on Linux, its one seam to libc stood in), its whole size before it is mapped; a full disk
+    refused there in posix_fallocate's words, the file going with the run's directory."""
+    size = tilegrid.scratch_bytes(2, (16, 16))
+    reserved: list[tuple[int, int]] = []
+    real = reserving.fallocate
+
+    def fallocate(descriptor: int, length: int) -> int:
+        reserved.append((descriptor, length))
+        return real(descriptor, length)
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(reserving, "fallocate", fallocate)
+    with stream.Workspace(tmp_path / "seedvr2x") as workspace:
+        scratch = stream.FileScratch(workspace, 0)
+        with scratch.store(2, (16, 16)) as store:
+            (path,) = workspace.root.glob("scratch-*")
+            status: Any = path.stat()  # st_blocks: POSIX's
+            assert status.st_size == size and status.st_blocks * 512 >= size
+            store[0, 0, 0, 0] = 1.0
+        del store
+        assert [length for _, length in reserved] == [size]
+        monkeypatch.setattr(reserving, "fallocate", lambda descriptor, length: 28)
+        with pytest.raises(OSError, match="No space left on device"), scratch.store(2, (16, 16)):
+            pytest.fail("entered")
     assert not workspace.root.exists()

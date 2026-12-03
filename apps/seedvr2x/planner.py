@@ -3,22 +3,22 @@ per job, is the library's (seedvr2x/shot_plan.py, plan); here, what a job does w
 lines (said, card_detail), the smaller DiT files that would plan the job (plan_naming,
 smaller_swaps), a resume's plan made again or checked against its record (plan_again,
 check_recorded), the shapes a compiled VAE is warmed with and the time they take
-(compile_shapes, on_windows_drive), and where a tiled shot's scratch goes (scratch_file). Nor
-torch at import, as the library's half: the command line imports this module before its first
-refusals, which don't wait for torch (tests/test_cli.py)."""
+(compile_shapes; on_windows_drive, the library's), and where a tiled shot's scratch goes
+(scratch_file). Nor torch at import, as the library's half: the command line imports this module
+before its first refusals, which don't wait for torch (tests/test_cli.py)."""
 
 import logging
-import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from job import QUALITY, each_frame, kept_bytes, shot_runs
 from media.conversion import DEBAND
 from seedvr2x import memory, peaks, pull
 from seedvr2x.errors import PinRefused, Refusal, Setting
+from seedvr2x.files import on_windows_drive
 from seedvr2x.frames import output_size, padded_size
 from seedvr2x.memory import Reading
 from seedvr2x.passes import Plan, Shapes, Tiles
@@ -558,52 +558,6 @@ _MOMENT_SHORT = {
     "windows": "at its longest window",
     "merge": "as its windows are merged",
 }
-
-
-def _escaped(field: str) -> str:
-    """A mountinfo field with its octal escapes (\\040 for a space) undone (proc(5))."""
-    return re.sub(r"\\([0-7]{3})", lambda found: chr(int(found.group(1), 8)), field)
-
-
-def on_windows_drive(path: Path, mountinfo: str | None = None) -> bool:
-    """Whether `path` lies on a Windows drive under WSL2: the longest mount point that is a
-    prefix of its resolved path, in /proc/self/mountinfo (or the text given), is a 9p mount whose
-    super options say "aname=drvfs", or a drvfs one. Never fails the run: an unreadable
-    mountinfo says no, with the reason at debug, so that the figures are Linux's disk's
-    (DESIGN.md, Memory planner, --compile, decided on 2026-10-30; the ruling of baton 3,
-    2026-10-30)."""
-    if mountinfo is None:
-        try:
-            mountinfo = Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
-        except OSError as error:
-            logger.debug(
-                "mountinfo unreadable (%s): the compile cache taken as on Linux's disk", error
-            )
-            return False
-    try:
-        where = PurePosixPath(path.resolve())
-    except (OSError, RuntimeError) as error:
-        logger.debug(
-            "%s not resolved (%s): the compile cache taken as on Linux's disk", path, error
-        )
-        return False
-    best: tuple[int, bool] | None = None
-    for line in mountinfo.splitlines():
-        head, separator, tail = line.partition(" - ")
-        fields, rest = head.split(), tail.split()
-        # Mount point is the fifth field; after the separator: fstype, source, super options.
-        if not separator or len(fields) < 5 or len(rest) < 3:
-            continue
-        mount = PurePosixPath(_escaped(fields[4]))
-        if mount != where and mount not in where.parents:
-            continue
-        # WSL2 writes the options as "aname=drvfs;path=C:\;uid=1000,...": split at both.
-        drive = rest[0] == "drvfs" or (
-            rest[0] == "9p" and "aname=drvfs" in re.split(r"[,;]", rest[2])
-        )
-        if best is None or len(mount.parts) >= best[0]:
-            best = (len(mount.parts), drive)
-    return best is not None and best[1]
 
 
 def _minutes_said(seconds: int) -> str:

@@ -53,6 +53,7 @@ from test_tiling import (
 from torch import Tensor
 
 from scratch import DEFAULT_ALLOWANCE, Scratch, ScratchError, remove_pending
+from seedvr2x import files as reserving
 from seedvr2x import model, tilegrid, tiling
 from seedvr2x.passes import Tiles
 
@@ -213,19 +214,20 @@ def test_scratch_maps_the_file_it_allocated(
     needed = Scratch.needed(5, (16, 24))
     theirs = b"\x55" * needed
     other.write_bytes(theirs)
-    allocate = posix_os.posix_fallocate
+    allocate = reserving.fallocate
     allocated: list[int] = []
 
-    def swapped(descriptor: int, offset: int, length: int) -> None:
-        allocate(descriptor, offset, length)
+    def swapped(descriptor: int, size: int) -> int:
+        answer = allocate(descriptor, size)  # its errno kept: reserve goes on as it would
         allocated.append(os.open(path, os.O_RDONLY))  # the file allocated, still under its name
         path.unlink()
         if planted == "link":
             path.symlink_to(other)
         else:
             other.rename(path)
+        return answer
 
-    monkeypatch.setattr(os, "posix_fallocate", swapped)
+    monkeypatch.setattr(reserving, "fallocate", swapped)
     values = video_of(5, (16, 24))
     with Scratch(directory, 0).store(5, (16, 24)) as store:
         monkeypatch.undo()
@@ -260,11 +262,9 @@ def test_scratch_without_room(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     ):
         pass
 
-    # A full disk fails at the allocation, naming the file, and leaves none.
-    def full(descriptor: int, offset: int, length: int) -> None:
-        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-
-    monkeypatch.setattr(os, "posix_fallocate", full)
+    # A full disk fails at the allocation, naming the file, and leaves none: fallocate(2)'s
+    # ENOSPC, raised as posix_fallocate's error.
+    monkeypatch.setattr(reserving, "fallocate", lambda descriptor, size: errno.ENOSPC)
     path = tmp_path / tilegrid.SCRATCH
     scratch = Scratch(tmp_path, 0)
     with pytest.raises(ScratchError, match=f"{path}.*{needed} bytes.*No space left"):
@@ -273,11 +273,11 @@ def test_scratch_without_room(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert not path.exists()
 
     # An allocation interrupted leaves none either.
-    def interrupted(descriptor: int, offset: int, length: int) -> None:
+    def interrupted(descriptor: int, size: int) -> int:
         assert path.exists()
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(os, "posix_fallocate", interrupted)
+    monkeypatch.setattr(reserving, "fallocate", interrupted)
     with pytest.raises(KeyboardInterrupt), scratch.store(2, (8, 8)):
         pass
     assert not path.exists()
@@ -310,7 +310,7 @@ def test_scratch_the_system_wont_map(tmp_path: Path, monkeypatch: pytest.MonkeyP
     path = tmp_path / tilegrid.SCRATCH
     needed = Scratch.needed(4000, (1024, 1024))
     monkeypatch.setattr(
-        os, "posix_fallocate", lambda descriptor, offset, length: os.ftruncate(descriptor, length)
+        reserving, "fallocate", lambda descriptor, size: os.ftruncate(descriptor, size) or 0
     )
     has = int(Path("/proc/self/statm").read_text().split()[0]) * posix_os.sysconf("SC_PAGE_SIZE")
     soft, hard = posix_resource.getrlimit(posix_resource.RLIMIT_AS)

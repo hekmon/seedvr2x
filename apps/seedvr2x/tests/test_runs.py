@@ -8,7 +8,6 @@ run._interleaved)."""
 
 import errno
 import json
-import os
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
@@ -630,10 +629,8 @@ def test_no_kept_frames_make_no_file(tmp_path: Path) -> None:
 def test_a_full_disk_is_a_scratch_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / KEPT
 
-    def full(descriptor: int, offset: int, length: int) -> None:
-        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-
-    monkeypatch.setattr(os, "posix_fallocate", full)
+    # fallocate(2)'s ENOSPC, which the library's reservation raises as posix_fallocate's error.
+    monkeypatch.setattr("seedvr2x.files.fallocate", lambda descriptor, size: errno.ENOSPC)
     with pytest.raises(ScratchError, match=str(path)):
         with run.Kept(path, [1, 2], (2, 3, 3)):
             pytest.fail("entered")

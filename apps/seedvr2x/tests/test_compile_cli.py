@@ -34,7 +34,7 @@ from torch._dynamo.exc import FailOnRecompileLimitHit
 import planner
 import resume
 import run
-from seedvr2x import compiling, model, peaks
+from seedvr2x import compiling, files, model, peaks
 from seedvr2x.errors import Refusal
 from seedvr2x.frames import output_size, padded_size
 from seedvr2x.model import COMPUTE_DTYPE, Models
@@ -460,6 +460,8 @@ MOUNTINFO = r"""22 1 8:16 / / rw,relatime - ext4 /dev/sdd rw,discard
 def test_a_windows_drive_is_the_longest_mount_point_that_says_drvfs(path: str, drive: bool) -> None:
     # The longest mount point that is a prefix of the path decides (a Linux disk nested in the
     # drive is Linux's; /mnt/dd is not under /mnt/d); a 9p mount counts only with aname=drvfs.
+    # The function is the library's, which reserve's lookup by device shares (seedvr2x/files.py).
+    assert planner.on_windows_drive is files.on_windows_drive
     assert planner.on_windows_drive(Path(path), MOUNTINFO) is drive
 
 
