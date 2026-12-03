@@ -413,8 +413,9 @@ beside it; the `__init__.py` is seedvr2x's.
     `shutil.disk_usage` and a scratch file's room reserved and its end set without a byte written
     (`files.free_space`, `files.allocate`: the C runtime's `_chsize_s` wrote the zeros, 34 s for
     32 GiB on an NVMe drive, the reservation 0.03 s, NTFS writing the zeros as the pass reaches
-    them, 6.3 s there); POSIX's own modules, `fcntl` and `resource`, imported where Linux takes
-    them (`tests/test_cli.py`: the help without either);
+    them, 6.3 s there; Linux's twin the library's `files.reserve`, below); POSIX's own modules,
+    `fcntl` and `resource`, imported where Linux takes them (`tests/test_cli.py`: the help
+    without either);
   - torch loaded before `memory.startup` (TorchCodec, for a 16-bit PNG) keeps the allocator it
     loaded with: torch refuses another backend at its CUDA's first use (an internal assert,
     `cudaMallocAsync != native`, met natively on 2026-11-09), so where `cudaMallocAsync` would
@@ -923,7 +924,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   run's record lists no windows
   (`manifest.recorded_layout` reads one latent a window from its `latents`); a resume's unit
   files are `window_\d{4,}` and `latent_\d{6,}` (`resume.UNIT_FILE`). The plan is a frame's
-  (`shotruns.planned_shots`), and `--window` is refused at the start, nothing made.
+  (`shotruns.planned_shots`), its frames' tiles by one frame's figures (below, a shot of one
+  frame's VAE plan), and `--window` is refused at the start, nothing made.
   Its source is read as it is, `--deband` a switch at every level (2026-11-19).
   `tests/test_deghost_cli.py` holds a job at deghost, split and none, equal frame for frame
   (masters and `--dump-frames`) to 25 jobs of one frame each on the banded source as it is
@@ -1029,6 +1031,79 @@ marker. The image server, Linux's alone by its lock, has no such line.
   allowance still a file in the calibration's directory, the encode's second length within it,
   and the models the same either way on `Steady`; `tests/test_deghost_cli.py` the switch told
   by a run and a `--plan` at deghost and not at standard.
+- A shot of one frame's tiles (DESIGN.md, Each frame on its own, "Its VAE plan, a frame's", decided
+  on 2026-12-01 and narrowed the same day; `Plan.frame_tiles`, `passes.FrameTiles`,
+  `shot_plan._alone`, `peaks.frame_encode_peak`, `frame_decode_peak`): a job whose plan is a frame's
+  (every shot at `deghost`, `shotruns.planned_shots`' shot of one frame, or a source of one frame at
+  any level) or whose marks take some shots' frames alone beside packed shots (the CLI's
+  `main._planned_for`, `shot_plan.plan`'s `alone`) is planned by the video slice's figures as any
+  job is, its place (the blocks swapped, what of the DiT each VAE phase keeps), its rungs, its
+  scratch and its own tiles, which its calibration's passes over 5 and 13 frames and, where the plan
+  isn't a frame's, its packed shots take; then a frame alone's tiles, the frames', by one frame's
+  figures, a picture's (`one_frame_ratio` of the slice's fit, measured on the RTX 5090 on
+  2026-11-03; the encode a picture's, `picture_encode_peak`, no `ENCODE_EXTRA`; the decode one
+  frame's pass and the correction of one frame together untiled, the decode open while its slice is
+  corrected, the larger of the two tiled): the largest that fit each VAE phase's budget beside that
+  place, never smaller than the plan's own, a pinned tile the frames' too, chosen at the reserve's
+  own floor, never the room rung's lowered one (`_frame_need`; design's second review of impl-fix-6,
+  2026-12-02: at 1440p, 5.60 GiB counted under the segments, the rung's floor gave 1088/768 where
+  the rule's gives 1024/768), none under `--compile` (a compiled pass of one frame is not measured),
+  the decoder's tail lowering nothing of a frame's figure (`core/tests/test_tail_frames.py`: one
+  frame decoded with the tail and without, the same bits, oneDNN on). A frame's place planned by one
+  frame's figures, as 03 first built it, put its calibration's passes over 5 and 13 frames over the
+  card: a 1080p decode of 40.95 GiB on a 16 GB card's 14.31, every card under about 52 GiB at 1080p
+  and every card at 4K (design's review of impl-fix-6, 2026-12-01). Each VAE phase's peak is the
+  larger of its two passes (`shot_plan._vae_peak` with the frames' tiles), the slice's alone where
+  the frames' are the plan's own (a pin's, or where nothing larger fits): past the measured sides a
+  frame's figure is the slice's own without the tail's saving, and a 4K frame at `deghost` pinned to
+  2112-px tiles with the tail, 64 GiB free on a driver that refuses, was planned at 77.98 GiB
+  against its 63.40 and its resume refused on the same card (design's second review, 2026-12-02);
+  within the measured sides the frame's figure was the larger in none of 13,356 such phases. The
+  record holds them under `frame_encode_tiles` and `frame_decode_tiles`, only where they are set; a
+  resume takes them as recorded, its place planned around both (`_around`, `_resident`); a resume
+  planned again keeps each where it still fits by the need a new job's are chosen by (plan's
+  `frame_tiles`, `planner.plan_again`; `resume.shape_change` names a frame alone's tiles that
+  changed). A record without them, a job begun before them, is planned as `shot_plan.plan` makes it
+  (a frame's plan's frames the recorded pair where a pass stays pinned, tiles chosen anew where it
+  is released; a mixed job's none), a path the CLI never takes: such a job is another job by its
+  settings' code hash. The CLI's runs take the frames' tiles by the plan and the run's level, never
+  by a run's length alone (`run._passes`, decided on 2026-12-02): every run where the plan is a
+  frame's, every shot it is made for of one frame (each shot at `deghost`, and any packed shot of
+  one frame); elsewhere a run that takes each frame alone (`Manifest.alone`, `_sample_frames`,
+  `_decode_frames`), a packed run the plan's own, of one frame or not, as in a job of packed shots.
+  The calibration's frames alone (`calibration.calibrate`'s `_alone`), the library's `clip.upscale`
+  (`frame_tiles`), the nodes' streamed pass (`stream.Passes.one_frame`) and bar
+  (`progress.clip_passes`) take them for a frame alone and for a shot of one frame, the nodes having
+  them only where every shot is one frame; the plan's lines say both pairs
+  (`planner._frame_pass_said`: no frame's scratch where both frames' passes are untiled), and the
+  output's record (the CLI's `main._job_record`, the nodes' `_record`), the nodes' plan text and
+  plan only line the frames' where the plan is a frame's, the plan's own elsewhere, a mixed job's
+  frames' pair staying in the manifest's plan. No other pass of more than one frame runs on a
+  frame's plan. A job of packed shots plans as before, one of one frame among them too (a packed
+  shot, its plan's own tiles: `tests/test_cli_run.py`'s stand-in job has one; the plan matrix's
+  4,760 and 5,120 cases unmoved, all four DiT formats: it holds no shot of one frame).
+  `core/tests/test_peaks.py` holds the figures; `tests/test_shot_plan.py` impl-box-14's emulated
+  cards (a refusing driver, 6.91, 10.91 and 14.91 GiB free), the place of before kept (512/512 with
+  the tail, 768/640, 1088/832 at 1080p, 1088/832 at 4K, 25, 16, 6 and 10 blocks swapped) and the
+  frames' tiles beside it (1024/832, whole, whole, 2048/1792); every step of a calibration within
+  the budget, as the planner counts it, on those four cards, the RTX 5090's held 1080p plan and the
+  96 GB card at 4K, for a job at `deghost`, a source of one frame and a job begun before the frames'
+  tiles, resumed; a mixed job's place the packed shots', a pin, a compiled VAE, the record's keys
+  and a resume's, one key alone refused, a job of packed shots with one of one frame among them as
+  before; a pinned 4K frame plan with the tail at bb312df's 63.36 GiB and its resume taken, a resume
+  whose place moves around the frames' tiles (a 12 GB card's held 4K record at 11.9 GiB, its decode
+  keeping one block where the record without them keeps two) and the frames' tiles at the rule's
+  floor on the room rung. The CLI's `tests/test_timing.py` each calibration step's tiles those of
+  the pair it is for, `tests/test_deghost_cli.py` a run's (`run._passes`, on manifests marking
+  levels: a packed shot of one frame beside a longer one and a shot marked `deghost`),
+  `tests/test_units.py` a shape planned again, `tests/test_levels_cli.py` a job with marks recording
+  its frames' tiles, `tests/test_cli_run.py` the record's tiles (`main._job_record`),
+  `tests/test_planner.py` the plan's lines on the 8 and 12 GB cards, each branch of a frame alone's
+  line and the scratch line; the library's `tests/test_clip.py` `clip.upscale`'s; the nodes'
+  `tests/test_plan_only.py` a 1080p clip's plan only on stand-in cards of 8 and 12 GB (standard's
+  encode then decode tiles, 640/576 and 896/640 px, against deghost's frames' whole/1088 px and
+  whole, and a clip of one frame at standard the frames' too), `tests/test_nodes.py` the record's
+  tiles, `tests/test_progress.py` the bar's passes.
 - `tests/test_pull.py` holds the pull of seedvr2x's own files (`seedvr2x/pull.py`) on the CPU,
   huggingface_hub's two calls replaced, and the pins to the revision itself;
   `test_pull_cli.py` holds what the command line does over it. `tests/test_pull_lines.py` holds a
@@ -1679,8 +1754,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   killed while compiling is a new job's figure) and by disk, the line saying only "on a Windows
   drive" and the cache's many small files at debug. A Windows drive is found in
   `/proc/self/mountinfo`, the longest mount point deciding, a 9p mount counting only with
-  `aname=drvfs`. Compiled for real only on a tiny module, in a subprocess so that no state of
-  inductor stays in the suite (two tests, skipped without a C++ compiler); the VAE's compile on a
+  `aname=drvfs` (the library's `files.on_windows_drive`, which the planner names). Compiled for
+  real only on a tiny module, in a subprocess so that no state of inductor stays in the suite
+  (two tests, skipped without a C++ compiler); the VAE's compile on a
   GPU is not in the default suite.
 - The default output (DESIGN.md, Architecture, What it prints): `tests/test_cli.py` holds
   `TORCH_CPP_LOG_LEVEL` set before torch is imported (seen by a finder at each import, in a
@@ -1714,11 +1790,51 @@ marker. The image server, Linux's alone by its lock, has no such line.
   stand-ins `Steady`, `Heavy` (slow windows, and the first calls costing what the calibration's
   constants say) and `SlowEncode` (slow encodes) give the times, and the tests hold the longer
   window's length by time, never under the attention window's 30 latents or over the job's
-  longest, and the warm-up counted as a sample where its first call is small against it. The
+  longest, and the warm-up counted as a sample where its first call is small against it, a
+  window's only where no block is swapped (DESIGN.md, Memory planner, decided on 2026-12-01: on
+  the RTX 5090 with 27 to 36 blocks swapped such a warm-up's first call ran 9 to 15 s over the
+  run's rate, and a plan at `maximum` came out 18% long): with `Plan.swapped` a window of the
+  warm-up's own length, the job's longest, is timed again after it and taken as the sample, never
+  a shorter length by time (decided on 2026-12-02: a token's time grows with the window's tokens,
+  0.055 ms from 2 to 30 latents at 1080p and 0.068 to 0.070 at its 167 on the 96 GB card, 10
+  blocks swapped, and 30 latents chosen by time priced a 1080p job's windows of 165 and 167
+  latents at 203.6 s against 245.2 s run, 17% short, where the warm-up as the sample had been 3%
+  long, impl-box-17), one more window of the job's longest, 30 to 100 s, where blocks are swapped
+  alone; `_longer_window` stays for a warm-up too short to be the sample, the debug line saying
+  why (`test_with_blocks_swapped_the_window_s_warm_up_is_never_its_sample` and its twin for a
+  short job; the other kinds' models those of the same job with none swapped). The
   calibration's decodes take the latent in the DiT's layout, `(T', h, w, 16)` dense, whatever the
   encode gave (`Steady` hands on the encode's channel-major view) and a dense one uncopied: a
   compiled decoder's guards read the strides. The frames alone it times for deghost are the
   passage on a job's time at deghost's, above.
+- A new file's room reserved on Linux before it is mapped (`seedvr2x/files.reserve`; DESIGN.md,
+  Pipeline, per shot, step 3, decided on 2026-12-01), the one implementation for the CLI's kept
+  frames and scratch (`media/files.allocate`, whose Windows half stays `_reserve`) and the
+  nodes' scratch (`stream.FileScratch`, Windows' branch unchanged): fallocate(2) itself through
+  ctypes, `files.fallocate`, the one seam to libc (the descriptor and the size in, its errno
+  out); EOPNOTSUPP on a Windows drive under WSL2 alone (drvfs, found by the descriptor's st_dev
+  among /proc/self/mountinfo's major:minor, `files.device_on_windows_drive`, parsed as
+  `files.on_windows_drive` parses it, which moved from the CLI's planner, the planner's name
+  the same object; a device in no line is no Windows drive, said at debug) the size set and
+  kept where st_blocks x 512 covers it, else set back to 0; posix_fallocate in
+  every other case, no size set before it, its writing said once a process at INFO: a FUSE
+  filesystem may make its blocks up from the size (sshfs; design's review of impl-fix-6,
+  2026-12-01), where glibc's emulation writes a byte a block; ENOSPC raised at once as
+  posix_fallocate's OSError; elsewhere than Linux posix_fallocate. On the RTX 5090's machine
+  (2026-12-01, impl-fix-6's script in its scratch) a 512 MiB file on a Windows drive took 17.5 s
+  by posix_fallocate and 0.0007 s so, st_blocks counting the 512 MiB either way, Windows' free
+  space down by 536,870,912 bytes but once, 537,907,200, after a posix_fallocate; a file of the
+  drive's free space plus 1 GiB was refused with ENOSPC by the size set itself, in 0.0004 s,
+  nothing left. `core/tests/test_reserve.py` holds it on a stand-in libc, stand-in stat results
+  and a stand-in mountinfo (each path and its calls in order, a drvfs mount whose blocks cover
+  the size and one whose don't, another filesystem answering EOPNOTSUPP whose blocks cover it
+  taking glibc's way, a device of no line, an unreadable mountinfo, the INFO line once, the
+  words of a full disk, other errnos, other platforms), the seam's own ESPIPE on a pipe kept
+  open, and a real file of the test's directory reserved and mapped;
+  `apps/seedvr2x/tests/test_files.py`, `test_runs.py` and `test_scratch.py` replace the seam
+  where they replaced `os.posix_fallocate` before, each assertion kept; the nodes'
+  `tests/test_stream.py` their scratch's file reserved through it and refused on a full disk.
+  The nodes' scratch file a refused reservation leaves goes with the run's directory.
 - The writers: `tests/test_writer.py` holds the stale checksums, removed only once the new file
   is safe, and relative names holding `": "` or a leading `-` never taken by ffmpeg for a
   protocol or an option (`media/ffmpeg.argument`), for FFV1 and PNG; `tests/test_segment_cmd.py`

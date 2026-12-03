@@ -1740,9 +1740,11 @@ WSL2's virtual disk, where it has room:
   SHA-256 as it reads: the DiT's 16.5 GB take about 70 s to read and hash from a Windows drive,
   against about 7 s from Linux's disk, where the hash is the bound.
 - **The output, and so the job's directory:** a tiled pass's scratch file, past its allowance in
-  system memory, sits beside the job's units, and a Windows drive allocates it at 29 MB/s and
-  takes as long again to close it: 18 s each for 509 MB, against 0.005 s and 0.06 s on Linux's
-  disk. Write the output on Linux's disk, and copy the finished file to Windows after.
+  system memory, and the frames a shot's runs keep at `enhanced` and `maximum`, sit beside the
+  job's units. A Windows drive reserves their room at once, 512 MiB in under a hundredth of a
+  second as on Linux's disk, but takes the writes through their mapping at 17 to 25 MB/s,
+  against 1 GB/s on Linux's disk. Write the output on Linux's disk, and copy the finished file
+  to Windows after.
 - **The compile cache,** which `--compile` keeps in the job's directory: its thousands of small
   files took a new 1080p job 6 min 23 s to 6 min 27 s to compile on a Windows drive, against
   4 min 0 s on Linux's disk ([compiling the VAE](#compiling-the-vae---compile)).
@@ -2295,7 +2297,11 @@ one card the DiT's time per token moved between 0.23 and 0.45 ms.
   of …`. On an RTX 5090: 65.7 s at 1080p with windows of 21 latents, 155.7 s at 4K with windows
   of 5, 44.9 s on a 45-frame clip at 1080p. Windows over 30 latents are sampled shorter, which
   saves about half their share: on the 96 GB card, whose clock is capped, a 1080p job with
-  windows of 91 latents calibrated in 13 min 46 s before that rule, not measured since.
+  windows of 91 latents calibrated in 13 min 46 s before that rule, not measured since. Where
+  blocks of the DiT are swapped, the window is sampled at the job's longest instead, timed again
+  after the warm-up: a window's time per token grows with its length (on the 96 GB card at
+  1080p, 0.055 ms up to 30 latents and 0.070 at 167), and a shorter sample put a job's windows
+  17% short. That costs one more of the job's longest windows, 30 to 100 s.
   `--plan` pays it too, and the run pays it again. `--verbose` adds its figures, each kind's
   constant and rate.
 - **How close:** on an RTX 5090, each unit's estimate missed by a median of 1.3 to 5.2% by kind,
