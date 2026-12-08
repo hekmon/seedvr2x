@@ -2901,14 +2901,17 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   shot of one frame where no packed shot is longer), all of it is the video slice's as before: the
   DiT's place in each phase, the blocks swapped, the scratch, the rungs and its own tiles, which
   the calibration's packed passes take. Only the frames alone's tiles come from one frame's
-  figures, as a picture's plan takes them ([Still images](#still-images)): the largest that fit
-  each VAE phase beside that same place, at the reserve's own floor (never the room rung's), never
-  smaller than the plan's own; a pin, and `--compile`, give them the plan's own, and in the plan's
-  own tiles the slice's figure counts alone. A run takes them where the plan is a frame's or where
-  it takes each frame alone; elsewhere a packed run takes the plan's own, of one frame or not; the
-  output's record names them where the plan is a frame's, the plan and a job's record hold both
-  pairs. So the level keeps no more of the DiT on the card than before, and takes larger tiles, or
-  none, on small cards. Tiles shape the output. Run on 2026-12-02 (impl-box-18 on the 96 GB card's
+  figures, as a picture's plan takes them ([Still images](#still-images)): the largest of at most
+  1280 px to encode and 832 px to decode that fit each VAE phase beside that same place (decided
+  on 2026-12-04, below), at the reserve's own floor (never the room rung's), the whole frame only
+  where it is no larger than that side, never smaller than the plan's own where that is within
+  those sides, the plan's own where none fits; a pin, and `--compile`, give them the plan's own,
+  and in the plan's own tiles the slice's figure counts alone. A run takes them where the plan is
+  a frame's or where it takes each frame alone; elsewhere a packed run takes the plan's own, of
+  one frame or not; the output's record names them where the plan is a frame's, the plan and a
+  job's record hold both pairs. So the level keeps no more of the DiT on the card than before,
+  takes larger tiles than the plan's own on small cards, and 1280 and 832 px wherever they fit.
+  Tiles shape the output. Run on 2026-12-02, before the cap (impl-box-18 on the 96 GB card's
   emulated cards, 1080p from 8 to 48 GB and 4K from 16 to 48 GB; impl-wsl2-13 on the RTX 5090
   beside the desktop, its emulated cards of 8 to 24 GB at 1080p and 16 and 24 GB at 4K and the
   whole card): every calibration ran, every unit at or under its phase's plan (a frame alone's
@@ -2931,9 +2934,70 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   164.9 (one night, one code); its frames' encodes took 18% longer at 1080p and 51% at 4K than
   impl-wsl2-11's of the same jobs (across nights, so inferred), and the episode's plan at the
   level said 20 h 56 min against 18 h 59. The VAE's attention, whose cost grows faster than the
-  tile's area, is the likely cause (inferred). Open: each pass's time and output by tile side, a
-  frame alone's and a slice's, on both cards, before a cap is decided; until then the level keeps
-  the largest that fit.
+  tile's area, is the likely cause (inferred). Each pass's time and output by tile side, measured
+  since, decided a cap (below).
+- **A frame alone's tiles, at most 1280 px to encode and 832 to decode** (decided on 2026-12-04,
+  design's proposal, the user's go). Measured by tile side on the night of 2026-12-03/04
+  (impl-box-19 on the 96 GB card, impl-wsl2-14 on the RTX 5090;
+  [frame-tiles.md](research/docs/frame-tiles.md)): a frame alone's encode and decode run fastest in
+  middle sides, 1280 px to encode and 832 px to decode within 6% of the fastest side on both cards
+  at 1080p and at 4K, the whole frame 14 to 32% slower than the fastest side at 1080p and 48 to 76%
+  at 4K, the largest tiles that ran 7 to 9% (1792 px) and 24 to 34% (2048 px); a slice's passes vary
+  little with the side. In jobs at the level, tiles of those sides or near them made the units 8.5%
+  shorter on the RTX 5090 at 1080p and 15.8% at 4K (1088/832 against the frames' tiles of before the
+  cap: whole frames at 1080p, a whole encode and a 2048-px decode at 4K) and 11.8 and 19.6% shorter
+  on the 96 GB card (1536/832 against untiled, 1280/832 against a decode pinned to 2048 px). Tiles
+  move a frame alone's output further than a slice's, less than another seed does ([Memory
+  planner](#memory-planner), A plan shapes the output a little). So a frame upscaled on its own
+  (each frame at `deghost`, and a shot of one frame where the plan is a frame's) takes the largest
+  tiles that fit of at most 1280 px to encode and 832 px to decode; the packed levels, whose slices
+  vary little with the side, and pictures, whose passes take seconds, keep the largest that fit
+  ([Allocator](#allocator), the tiles). Built that day (impl-fix-7): the planner's cap
+  (`shot_plan.FRAME_ENCODE_TILE_MAX` and `FRAME_DECODE_TILE_MAX`), the plan's lines saying it ("the
+  largest of at most 1280 px that fit by one frame's figures"), a resume planned again keeping a
+  frame alone's recorded tiles where they still fit and choosing them again under the cap where they
+  don't, and the nodes' Upscale Video capped the same wherever it takes the frames' tiles, its tile
+  tooltips saying so. Run first on the night of 2026-12-04/05 (impl-wsl2-15, the RTX 5090 beside a
+  desktop holding 5.1 to 5.5 GiB of it): the study's 48 frames at the level took 1280/832 at 1080p
+  and 4K, the frames those of the same jobs pinned to 1280/832 bit for bit, their units 88.4 and
+  331.5 s, 10.2 and 17.0% under the same jobs with the frames' tiles of before the cap, the night
+  before (98.4 and 399.2 s), the plan's time within about 3% of the run; on its emulated cards of 8
+  to 24 GB at 1080p and 16 and 24 GB at 4K and the whole card, every unit under its phase's plan,
+  the frames in 1280/832 but on the 8 GB card at 1080p, where 1152/832 fit as before the cap, and
+  the whole card's bit for bit wherever they took its tiles, the jobs 11 to 12% shorter at 1080p (1%
+  on 8 GB) and 13 to 18% at 4K; the episode's plan at the level said 18 h 33 min, against 20 h 56
+  min, and the fast scenes' job ran 11.9% shorter, its plan within 1% (each against the code of
+  before, on another night). Run again on the night of 2026-12-07/08, on the code committed with it.
+  On the RTX 5090 (impl-wsl2-16, its desktop holding 3.3 to 3.5 GiB of it), a job at the level
+  stopped on the whole card and resumed on a 16 GB card kept its frames' 1280/832 from its record
+  and said nothing of a drift, its 192 frames those of the job run whole, bit for bit; one begun on
+  an 8 GB card, its frames in 1152/832, and resumed on a card of 7.5 GB took 1024/768 under the cap,
+  with the decoder's tail and the least room, said that a frame encoded in other tiles is drawn a
+  little differently, and gave each shot the frames of a job pinned on the whole card to the tiles
+  that shot took, without the tail (the tail moved no bit of a frame decoded alone in 768-px tiles,
+  as on the CPU); one begun on the whole card and resumed on 8 GB was refused, a resume never taking
+  the decoder's tail its record lacks, the job kept, and finished on the whole card with the frames
+  of the job run whole; a job at `standard` on 12 GB whose cut list marks a shot `deghost` took
+  1280/832 for that shot's frames beside the packed shots' 768/576, each shot's frames those of a
+  job at its level alone; the command line's 8 GPU tests passed. On the 96 GB card (impl-box-20), a
+  frame alone took 1280/832 at 1080p and 4K, its frames those of jobs pinned to 1280/832 bit for
+  bit, its units 65.4 and 256.9 s, 13 and 20% under jobs untiled and with a 2048-px decode on the
+  night of 2026-12-03/04 (75.5 and 321.4 s), the plan's time about 4% short at 1080p and 2.5% at 4K;
+  on its emulated cards of 8 to 48 GB at 1080p and 16 to 48 GB at 4K, every unit at or under its
+  phase's plan, the place and the plan's own tiles as before the cap, the frames in 1280/832 but on
+  the 8 GB card at 1080p, where 1024/832 fit as before, and the whole card's bit for bit wherever
+  they took its tiles, the jobs 5.5 to 13% shorter at 1080p (2% on 8 GB) and 10 to 22% at 4K than on
+  the night of 2026-12-02/03; milestone 1's regression bit for bit and the GPU tests passed. Pinned
+  in turn to the pairs around the cap (encodes of 1024 to 1536 px with 832, decodes of 704 to 960 px
+  with 1280; the study's 48 frames at 1080p and 4K, 51 jobs on the 96 GB card and 40 on the RTX
+  5090), no pair's units ran more than 0.3% faster than 1280/832's on the 96 GB card, nor 0.7% on
+  the RTX 5090; decodes in 896- and 960-px tiles took 2 to 10% longer, and in 768-px tiles 6 to 7%
+  longer at 4K; encodes in 1536-px tiles took 17% longer at 4K on the 96 GB card, where the RTX
+  5090's plan refused them. Watched blind on 2026-12-08 by the user (the fast scenes on the RTX 5090
+  and the passage on the 96 GB card, each at `deghost` with a frame alone's tiles capped against
+  whole frames, in an order drawn at random), each pair's two looked very alike played and paused;
+  paused and zoomed, the capped one looked a little sharper if one had to choose: in the fast scenes
+  overall, in the passage on one group of faces alone.
 - **Its source as it is, the deband a switch again** (the user, 2026-11-19). From 2026-11-17
   the level debanded its source, taking `--deband`'s place
   ([Banded sources](#banded-sources---deband)), and the nodes were to get a deband in torch.
@@ -4246,8 +4310,10 @@ first pass, whose shots are its input, and before the models load:
      plan records the longest window the job really runs, 5 latents at least once a shot is
      split: under any cap from 20 to 37, a shot of 38 latents runs as two windows of 20.
   2. The fewest swapped blocks that hold that window.
-  3. The largest VAE tiles, the decode's then the encode's, none where the untiled pass fits.
-     The DiT leaves the GPU for the VAE's phases before a tile shrinks.
+  3. The largest VAE tiles, the decode's then the encode's, none where the untiled pass fits;
+     a frame upscaled on its own takes at most 1280 and 832 px ([each frame on its
+     own](#each-frame-on-its-own---quality-deghost)). The DiT leaves the GPU for the VAE's
+     phases before a tile shrinks.
 
   Where the plan so made takes more system memory than the host has, the VAE's weights stay
   on the GPU for the DiT's phase and the fewest more blocks are swapped in their place, when
@@ -4278,25 +4344,29 @@ first pass, whose shots are its input, and before the models load:
 
   What follows from them:
   - The tiles are squares, their side a multiple of 64 px from 512 up, cut off at the
-    picture's edges (a 1280-px tile at 1080p is 1104×1280), the largest that fit. A frame
-    takes the same time whatever the tile (a 4K frame 5.3–5.6 s to encode and 11.5–12.3 s to
-    decode with 1024-, 1536- or 2048-px tiles), and smaller tiles drift more in colour, though
-    after `split` too little to set a floor down to 512 px, the smallest tile the planner
-    makes (see [Beyond numz's `lab`](#beyond-numzs-lab)). The eyes agree (2026-10-21, blind,
-    seedvr2x at 1080p on 5 clips with flat areas, `split`): tiled against untiled, with decode
-    tiles of 1024 or 512 px, encode and decode tiles of 512 px, or a 32 GB card's plan, the
-    same on 16 of 37 places, 7 for untiled and 6 for tiled by small margins ("hard to tell",
-    "a little bit"), 1 undecided (sharper against smoother), and 4 of 4 loops alike; 7 crops of
-    a flat sky couldn't be judged at all, nothing in them to recognise, the uncorrected
-    control's two among them. The worst 60×60 block moved 0.07 to 0.54 of a level and the
-    flattest third 0.03 to 0.28, where 512-px decode tiles move it 9.36 without correction
+    picture's edges (a 1280-px tile at 1080p is 1104×1280), the largest that fit (a frame
+    upscaled on its own: at most 1280 px to encode and 832 to decode, [each frame on its
+    own](#each-frame-on-its-own---quality-deghost)). A shot's frames take about the same time
+    whatever the tile (a 4K frame 5.3–5.6 s to encode and 11.5–12.3 s to decode in numz's
+    batches of 21 frames with 1024-, 1536- or 2048-px tiles; seedvr2x's jobs at `standard` on
+    the 96 GB card within about 6% from one pair of tiles to another, 2026-12-04), a frame
+    upscaled on its own not, and smaller tiles drift more in colour, though after `split` too
+    little to set a floor down to 512 px, the smallest tile the planner makes (see [Beyond
+    numz's `lab`](#beyond-numzs-lab)). The eyes agree (2026-10-21, blind, seedvr2x at 1080p on
+    5 clips with flat areas, `split`): tiled against untiled, with decode tiles of 1024 or 512
+    px, encode and decode tiles of 512 px, or a 32 GB card's plan, the same on 16 of 37 places,
+    7 for untiled and 6 for tiled by small margins ("hard to tell", "a little bit"), 1
+    undecided (sharper against smoother), and 4 of 4 loops alike; 7 crops of a flat sky
+    couldn't be judged at all, nothing in them to recognise, the uncorrected control's two
+    among them. The worst 60×60 block moved 0.07 to 0.54 of a level and the flattest third 0.03
+    to 0.28, where 512-px decode tiles move it 9.36 without correction
     ([colour.md](research/docs/colour.md#through-seedvr2xs-split-for-the-eyes)).
     The encode's drift more than the
     decode's (at 512 px, 33.4 dB from the untiled run against 38.3,
     [vram.md](research/docs/vram.md#tiling)). The planner chooses none above 2048 px, the
     largest measured.
-  - Nothing caps a large card: the memory a 16–32 GB card spends on BlockSwap and tiles goes,
-    on 96 GB and more, to longer windows.
+  - Nothing caps a large card but a frame alone's tiles, by speed: the memory a 16–32 GB card
+    spends on BlockSwap and tiles goes, on 96 GB and more, to longer windows.
   - **`torch.compile`: the VAE, opt-in, in v0.1.0; the DiT, not** (decided on 2026-10-24,
     the user, on compile-2's study on an RTX 5090,
     [compile.md](research/docs/compile.md); built on 2026-10-30). PyTorch's compiler turns a
@@ -4632,7 +4702,8 @@ first pass, whose shots are its input, and before the models load:
     measured on the RTX 5090 (2026-10-21 to 23).
 - **A plan shapes the output a little.** Its window lengths set where a long shot's joins
   fall, and its VAE tiles where the picture is cut. A larger card gives fewer joins and larger
-  tiles, closer to the one-window, untiled run:
+  tiles, closer to the one-window, untiled run, but for a frame upscaled on its own, whose
+  tiles stop at 1280 and 832 px:
   - Windows change the output about as much as a change of seed: milestone 2's came out
     41.9 dB from the one-window run, and two seeds are 37–44 dB apart
     ([models.md](research/docs/models.md)).
@@ -4643,6 +4714,12 @@ first pass, whose shots are its input, and before the models load:
     ([quality.md](research/docs/quality.md#vae-tiling-on-flat-areas)), and `split` leaves
     about half of what `lab` leaves
     ([colour.md](research/docs/colour.md#vae-tiles-at-1080p)).
+  - A frame upscaled on its own moves further with its encode's tiles, most likely because the DiT
+    redraws it from its latent (inferred): at `deghost` about 40 to 45 dB of PSNR-Y from the
+    reference run (untiled where the card allowed), its decode's tiles alone 51 to 55, where another
+    seed moves it 36 to 38, and a slice's encode tiles alone 44.6 to 50.3 at `standard` (a distance
+    from a reference job, not a quality: [frame-tiles.md](research/docs/frame-tiles.md),
+    2026-12-03/04).
   - So the plan is part of the job, and the manifest records it in two parts:
     - What shapes the output: the window cap, the tiles and their overlap, and the two compile
       flags. A resume compares them as it does the layout, and takes them as recorded.
@@ -4691,7 +4768,16 @@ first pass, whose shots are its input, and before the models load:
         made: a shot whose windows were begun under a cap that no longer fits makes them again
         from its first. The manifest's `environment_changes` says when, the shape before and
         after, and what was made. From there the output isn't the uninterrupted run's bit for
-        bit: smaller tiles drift slightly in colour, which `split` corrects for the most part.
+        bit where a run's bits move: a packed run's by the plan's own tiles and its window
+        cap, a frame alone's by the frames' tiles alone, every run of the job counted, made or
+        not. The warning says so and why, each reason once: smaller tiles drift slightly in
+        colour, which `split` corrects for the most part (a window cap alone moves the joins,
+        which no reason claims to correct); a frame encoded in other tiles is drawn a little
+        differently, or, its encode tile kept, one decoded in other tiles differs slightly
+        (above, A plan shapes the output a little). Where no run's bits move, as at `deghost`
+        where the frames keep their tiles, it says nothing of a drift (decided on 2026-12-04,
+        design's review of impl-fix-7: the sentence came wherever a tile changed, the frames'
+        kept included, and gave a frame alone's other draw a packed run's colour words).
         Without the flag the refusal names it, a third way out. The new shape is written
         with the next unit made, as a new environment is, both then: a run stopped before one
         leaves the manifest as it was, nothing discarded, and the next start plans from the
@@ -5068,12 +5154,18 @@ run in one line, before the models load as after.
       "The same command without --compile runs, with the decoder's tail (its last blocks a
       frame at a time)" and, where the plan takes it, "and the VAE's least room (the VAE
       passes' reserve floor lowered to 0.50 GiB)"; a job no plain plan fits, rungs or not, is
-      refused as before). A refusal after every rung gives the least the plan takes, its
-      rungs said. With
-      the lean attention and the measured reserve, a 1080p clip ran on an emulated 8 GB card
-      in 101 s (93 on 16 GB), and the 4K picture in 11.9 s; on the card really full, at night,
-      the clip in 89.5 s and the 4K picture's upscale in 7.4 s warm, each with the frames of
-      the same plan on the whole card.
+      refused as before). A refusal after every rung gives the least the plan takes, its rungs
+      said; a pin's, the rungs beside its figure, and beside the tile it names only where that
+      tile needs them (built on 2026-12-04, impl-fix-7: on the 96 GB card at 4K
+      `--decode-tile 0` had named `--decode-tile 2048` "with the decoder's tail a frame at a
+      time", where jobs pinned to 2048 px planned at 79.22 GiB and ran without it; on the RTX
+      5090 at 4K, 2026-12-05, `--decode-tile 0` named 1216 px with the tail, which it needs
+      there, and `--encode-tile 0` 1472 px with none; on the 96 GB card again, the night of
+      2026-12-07/08, `--decode-tile 0` named 2048 px with none, the tail said beside the
+      untiled decode's 114.23 GiB). With the lean attention and the measured reserve, a 1080p
+      clip ran on an emulated 8 GB card in 101 s (93 on 16 GB), and the 4K picture in 11.9 s;
+      on the card really full, at night, the clip in 89.5 s and the 4K picture's upscale in
+      7.4 s warm, each with the frames of the same plan on the whole card.
     - Under `cudaMallocAsync` on a driver that lends (ComfyUI's default there, or a user's
       setting), torch's limit binds the allocated bytes alone: the pool held 0.14 to 0.30
       × P more of the card, slowing nothing and moving no bit. That pool is the reserve there,
@@ -5089,21 +5181,24 @@ run in one line, before the models load as after.
       measured), and the larger figure counts, under the segments too.
     - The tiles stay the largest that fit, untiled where the frame was measured so (the user:
       a large card runs as close to ByteDance's untiled code as it holds; quality is not
-      traded on speed alone), and no rule by speed. Measured against the untiled output (the
-      same night, after `split`), tiles move the picture's colour by a fraction of a level but
-      leave its luma 37 to 54 dB of PSNR-Y from the untiled output, the differences spread
-      over the whole picture (the overlap bands hold about their share of them, twice for the
-      4K picture's 2048-px tiles), and the encode's tiles cost 7 to 9 dB more than the
-      decode's on the 4K picture, 3 to 7 on a clip. So where memory is short the plan tiles
-      the decode first and keeps the encode's tiles the larger, as built: each pass takes its
-      own largest tile, and where the host binds both phases keep the same count of the DiT's
-      blocks, each pass in its largest tile that keeps it (one pinned copy serves the two
-      phases, so unequal counts would spare no host memory). The 4K picture's untiled passes,
-      measured that night, are the planner's: the decode 23.7 GiB over the models in 3.5 s
-      (the plan's ratio said 29.0), the encode 14.7 in 1.85 s, which a 32 GB card holds whole
-      (built 2026-11-06, predicted at 23.72 and 14.68 GiB); a 1080p clip's untiled decode,
-      past 27 GiB, is the 96 GB card's to measure. A
-      1080p clip's decode took 34 s at night from 960 to 1152 px, 38.7 at 1280, and 45 to 63
+      traded on speed alone), and no rule by speed alone: a frame upscaled on its own takes at
+      most 1280 px to encode and 832 to decode, where its larger tiles and the whole frame ran
+      slower and its tiles moved its output less than another seed does (decided on
+      2026-12-04, [each frame on its own](#each-frame-on-its-own---quality-deghost)). Measured
+      against the untiled output (the same night, after `split`), tiles move the picture's
+      colour by a fraction of a level but leave its luma 37 to 54 dB of PSNR-Y from the
+      untiled output, the differences spread over the whole picture (the overlap bands hold
+      about their share of them, twice for the 4K picture's 2048-px tiles), and the encode's
+      tiles cost 7 to 9 dB more than the decode's on the 4K picture, 3 to 7 on a clip. So
+      where memory is short the plan tiles the decode first and keeps the encode's tiles the
+      larger, as built: each pass takes its own largest tile, and where the host binds both
+      phases keep the same count of the DiT's blocks, each pass in its largest tile that keeps
+      it (one pinned copy serves the two phases, so unequal counts would spare no host
+      memory). The 4K picture's untiled passes, measured that night, are the planner's: the
+      decode 23.7 GiB over the models in 3.5 s (the plan's ratio said 29.0), the encode 14.7
+      in 1.85 s, which a 32 GB card holds whole (built 2026-11-06, predicted at 23.72 and
+      14.68 GiB); a 1080p clip's untiled decode, past 27 GiB, is the 96 GB card's to measure.
+      A 1080p clip's decode took 34 s at night from 960 to 1152 px, 38.7 at 1280, and 45 to 63
       from 1344 with torch's reserve at its limit, which that scan can't tell from the tile's
       side; a 4K picture's 2.9 to 3.1 s from 640 to 1472 px, 3.5 at 2048. ComfyUI's one-frame
       convolution for a picture (its kernel summed over time, a third of the picture's VAE
@@ -6009,12 +6104,15 @@ explanation.
     on a card that no longer has the memory its plan took;
   - why it isn't the default: a resume otherwise gives the uninterrupted run's output bit for
     bit, and the flag gives that up for the job;
-  - what changes, and the risks: the frames made after the change differ from the
-    uninterrupted run's, as another card's do, or as smaller tiles and shorter windows do (a
-    slight colour drift, which `split` corrects for the most part); a shot's windows begun in a
-    shape that no longer fits are made again from its first; a shot keeps what was made of it,
-    its encode and its windows where all were done, the rest of it made in the new shape; the
-    output can't be made again bit for bit, not even by the same command on
+  - what changes, and the risks: the frames made after the change differ from the uninterrupted
+    run's, as another card's do, or as smaller tiles and shorter windows do (a slight colour
+    drift, which `split` corrects for the most part; a frame upscaled on its own, at `deghost`,
+    comes out a little differently in other tiles), unless only the memory changed and no
+    window or tile that a run takes moved, as at `deghost` where the frames keep their tiles
+    (the warning then says nothing of a drift); a shot's windows begun in a shape that no
+    longer fits are made again from its first; a shot keeps what was made of it, its encode and
+    its windows where all were done, the rest of it made in the new shape; the output, where
+    its frames changed, can't be made again bit for bit, not even by the same command on
     another directory; `seedvr2x verify` checks the masters' integrity, not their identity to
     another run;
   - what to expect: the manifest records each change, when, before and after, and what was
@@ -6546,9 +6644,15 @@ is measured and tested on it, and on emulated cards of the sizes users have (see
   own reading: 0.008 to 0.057 GiB at `standard` and `maximum`, 0.055 to 0.657 at `deghost`.
   Each unit took 0.97 to 1.06 times its estimate, and `maximum`'s 3.86 to 3.94 times
   `standard`'s. With a frame alone's tiles by one frame's figures (impl-box-18, 2026-12-02,
-  the same jobs at `deghost` on cards of 8 to 48 GB at 1080p and 16 to 48 GB at 4K), each
-  unit peaked at or under its phase's plan, a frame alone's encode at 0.27 to 0.92 of it and
-  its decode at 0.36 to 0.99, the least free memory 0.02 to 0.66 GiB.
+  the same jobs at `deghost` on cards of 8 to 48 GB at 1080p and 16 to 48 GB at 4K), each unit
+  peaked at or under its phase's plan, a frame alone's encode at 0.27 to 0.92 of it and its decode
+  at 0.36 to 0.99, the least free memory 0.02 to 0.66 GiB. Capped at 1280 and 832 px (impl-wsl2-15,
+  2026-12-05, the RTX 5090 beside its desktop, emulated cards of 8 to 24 GB at 1080p and 16 and 24
+  GB at 4K), each unit under its phase's plan, a frame alone's encode at 0.27 to 0.99 of it and its
+  decode at 0.29 to 0.99. On the 96 GB card (impl-box-20, the night of 2026-12-07/08, cards of 8 to
+  48 GB at 1080p and 16 to 48 GB at 4K), each unit at or under its phase's plan, a frame alone's
+  encode at 0.21 to 0.92 of it and its decode at 0.15 to 0.99, the least free memory 0.003 to 0.66
+  GiB.
 - **`torch.compile` on the 96 GB card** (see [Memory planner](#memory-planner)). The study ran
   on an RTX 5090 alone: the 96 GB card died before its part
   ([compile.md](research/docs/compile.md)). Left for it:
