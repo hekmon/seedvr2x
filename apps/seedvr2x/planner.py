@@ -858,8 +858,10 @@ def said(
         if alone and not each and frames_tiled:
             whose = "the longest tiled shot, or a frame where each frame's pass goes alone"
         if framed:
-            # Each frame's pass is a shot of one frame's (shotruns.planned_shots).
-            whose = "a frame, each frame's pass alone" if each else "a frame, each shot's one"
+            # Each frame's pass is a shot of one frame's (shotruns.planned_shots): each frame's
+            # pass alone where any shot takes each frame alone, a packed shot of one frame's
+            # where none does (design's third review of impl-fix-6, R3-L2, 2026-12-02).
+            whose = "a frame, each frame's pass alone" if alone else "a frame, each shot's one"
             where = "over it, it goes whole to a memory-mapped file" if over else "which holds it"
         if framed and not frames_tiled:
             # Both frames' passes untiled keep none: the scratch counted is the plan's own

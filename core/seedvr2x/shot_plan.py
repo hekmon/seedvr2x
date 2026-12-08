@@ -480,24 +480,24 @@ def plan(
        design's decision of 2026-10-13); the plan's lines say which tiles the card alone gives
        and why smaller ones are taken (Peaks.shrunk). Never a pinned pass's tiles, nor a
        recorded plan's, which shape the output.
-    Then, for a job whose plan is a frame's (every shot of one frame: each frame alone, or a
-    source of one frame) or, `alone`, whose shot of one frame is the frames alone of shots at
-    another level beside it (shotruns.planned_shots at mixed levels), its VAE not compiled, a
-    frame alone's tiles (Plan.frame_tiles; _alone): of at most 1280 px to encode and 832 px to
-    decode (FRAME_ENCODE_TILE_MAX, FRAME_DECODE_TILE_MAX), the largest that fit each VAE phase by
-    one frame's figures beside the place so made, never smaller than the plan's own where those
-    are within the cap, the plan's own where none fits; the plan's own being those the
-    calibration's passes and the job's longer shots take (DESIGN.md, Each frame on its own, "Its
-    VAE plan, a frame's", decided on 2026-12-01, narrowed by design's review of impl-fix-6 the
-    same day, capped on 2026-12-04). A job of packed shots, one of one frame among them, plans as
-    before: its shot of one frame is a packed shot. A recorded plan keeps its frames' tiles, its
+    Then, for a job whose plan is a frame's (every shot of one frame: each frame alone, or a source
+    of one frame) or, `alone`, whose shot of one frame is the frames alone of shots at another level
+    beside it (shotruns.planned_shots at mixed levels), its VAE not compiled, a frame alone's tiles
+    (Plan.frame_tiles; _alone): of at most 1280 px to encode and 832 px to decode
+    (FRAME_ENCODE_TILE_MAX, FRAME_DECODE_TILE_MAX), the largest that fit each VAE phase by one
+    frame's figures beside the place so made, never smaller than the plan's own where those are
+    within the cap, the plan's own where none fits; the plan's own being those the calibration's
+    passes and, where the plan isn't a frame's, the packed shots take (DESIGN.md, Each frame on its
+    own, "Its VAE plan, a frame's", decided on 2026-12-01, narrowed by design's review of impl-fix-6
+    the same day, capped on 2026-12-04). A job of packed shots, one of one frame among them, plans
+    as before: its shot of one frame is a packed shot. A recorded plan keeps its frames' tiles, its
     place planned around both; one recorded without them gives its frames its own. `frame_tiles`:
-    those of a resume planned again (planner.plan_again), each kept where a frame alone's pass
-    in it still fits beside the new place, over the cap too (one job, one tiling), else chosen as
-    a new job's, capped. `frame_pins`: the pins a frame alone's pass is held to where they differ
-    from `pins` (a resume planned again, whose recorded own tiles plan_again pins: the command
-    line's own, so that a frames' tile chosen anew is capped, a held pass's own tile the frames'
-    only where the user pinned it; design's review of impl-fix-7, M1, 2026-12-04); None: `pins`.
+    those of a resume planned again (planner.plan_again), each kept where a frame alone's pass in it
+    still fits beside the new place, over the cap too (one job, one tiling), else chosen as a new
+    job's, capped. `frame_pins`: the pins a frame alone's pass is held to where they differ from
+    `pins` (a resume planned again, whose recorded own tiles plan_again pins: the command line's
+    own, so that a frames' tile chosen anew is capped, a held pass's own tile the frames' only where
+    the user pinned it; design's review of impl-fix-7, M1, 2026-12-04); None: `pins`.
     Then the system memory: what the run holds there of a shot at the moment it holds the most
     (_shot_held), counted with the pinned copies, and what a tiled shot's scratch may take of
     what host_available has left once both are counted (_allowance).
@@ -1730,15 +1730,15 @@ def _vae_peak(
     """The predicted peak of the job's encode or decode (encode_peak, decode_peak), whatever
     its shots' lengths: no VAE pass keeps anything of the shot on the GPU. With the frames'
     tiles (Plan.frame_tiles), the larger of that and a frame alone's pass in them
-    (_frame_peak): the phase runs both, the calibration's and the longer shots' passes in
-    `tiles`, the frames alone in theirs. Where the frames' are the plan's own `tiles` (a pin's,
-    or where nothing within the frames' cap fits, or nothing larger there), the slice's figure
-    alone, as before the frames' tiles: past the measured sides a frame's figure is the slice's
-    own and ignores the decoder's tail, so a 4K frame plan at `deghost` pinned to 2112-px tiles
-    with the tail rung, 64 GiB free on a driver that refuses, was planned at 77.98 GiB against
-    its 63.40 and its resume refused on the same card (design's second review of impl-fix-6,
-    R2-M1, 2026-12-02); within them the frame's figure is the larger in none of 13,356 such
-    phases (its sweep)."""
+    (_frame_peak): the phase runs both, the calibration's passes and, where the plan isn't a
+    frame's, the packed shots' in `tiles`, the frames alone in theirs. Where the frames' are the
+    plan's own `tiles` (a pin's, or where nothing within the frames' cap fits, or nothing larger
+    there), the slice's figure alone, as before the frames' tiles: past the measured sides a frame's
+    figure is the slice's own and ignores the decoder's tail, so a 4K frame plan at `deghost` pinned
+    to 2112-px tiles with the tail rung, 64 GiB free on a driver that refuses, was planned at 77.98
+    GiB against its 63.40 and its resume refused on the same card (design's second review of
+    impl-fix-6, R2-M1, 2026-12-02); within them the frame's figure is the larger in none of 13,356
+    such phases (its sweep)."""
     if phase == "encode":
         peak = peaks.encode_peak(
             job.padded, tiles, resident, swapped, job.compile_vae, job.dit_model

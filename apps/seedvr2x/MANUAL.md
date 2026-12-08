@@ -2298,10 +2298,11 @@ one card the DiT's time per token moved between 0.23 and 0.45 ms.
   of 5, 44.9 s on a 45-frame clip at 1080p. Windows over 30 latents are sampled shorter, which
   saves about half their share: on the 96 GB card, whose clock is capped, a 1080p job with
   windows of 91 latents calibrated in 13 min 46 s before that rule, not measured since. Where
-  blocks of the DiT are swapped, the window is sampled at the job's longest instead, timed again
-  after the warm-up: a window's time per token grows with its length (on the 96 GB card at
-  1080p, 0.055 ms up to 30 latents and 0.070 at 167), and a shorter sample put a job's windows
-  17% short. That costs one more of the job's longest windows, 30 to 100 s.
+  blocks of the DiT are swapped and the job's longest window takes over 30 s, the window is
+  sampled at the job's longest instead, timed again after the warm-up: a window's time per token
+  grows with its length (on the 96 GB card at 1080p, 0.055 ms up to 30 latents and 0.070 at
+  167), and a shorter sample put a job's windows 17% short. That costs one more of the job's
+  longest windows, 30 to 100 s.
   `--plan` pays it too, and the run pays it again. `--verbose` adds its figures, each kind's
   constant and rate.
 - **How close:** on an RTX 5090, each unit's estimate missed by a median of 1.3 to 5.2% by kind,

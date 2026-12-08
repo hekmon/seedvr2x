@@ -509,6 +509,21 @@ def _tiles(name: str, given: bool, tiles: Tiles | None, peak: int | None) -> str
     return _became(name, given, f"{how}{said}")
 
 
+def _clip_tiles(name: str, given: bool, plan: Plan, peak: int) -> str:
+    """A clip's tile line: the plan's own tiles with the phase's figure; where the plan is a
+    frame's (Plan.frame_tiles), every pass of the nodes takes the frames' tiles (stream.Passes,
+    progress.clip_passes), so the frames' tile alone, "1280 px for each frame", with no figure:
+    the phase's is the video slice's passes', which the nodes don't run (design's check of
+    impl-fix-7's fix round, MED-1, 2026-12-04; a figure comes back when the nodes plan a frame
+    alone by one frame's figures, design's open item)."""
+    encode = name == "encode_tile"
+    if plan.frame_tiles is None:
+        return _tiles(name, given, plan.encode_tiles if encode else plan.decode_tiles, peak)
+    frame = plan.frame_encode_tiles if encode else plan.frame_decode_tiles
+    how = "the whole image at once, no tiles," if frame is None else f"{frame.size} px"
+    return _became(name, given, f"{how} for each frame")
+
+
 def _swap(given: bool, swapped: int) -> str:
     if not swapped:
         outcome = "none, the whole model on the card while it works"
@@ -729,19 +744,9 @@ def clip_text(
         ),
         _quality(cuts, quality),
         # The frames' tiles where the plan has them (Plan.frame_tiles: every shot planned of one
-        # frame), which every frame takes, the plan's own elsewhere.
-        _tiles(
-            "encode_tile",
-            settings.encode_tile is not None,
-            plan.frame_encode_tiles,
-            expected.encode,
-        ),
-        _tiles(
-            "decode_tile",
-            settings.decode_tile is not None,
-            plan.frame_decode_tiles,
-            expected.decode,
-        ),
+        # frame), which every frame takes, the plan's own with its figure elsewhere (_clip_tiles).
+        _clip_tiles("encode_tile", settings.encode_tile is not None, plan, expected.encode),
+        _clip_tiles("decode_tile", settings.decode_tile is not None, plan, expected.decode),
         *_slower(plan),
         keeping.line,
         _host(room.host, keeping, held, counts),

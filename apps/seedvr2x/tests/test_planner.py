@@ -2378,6 +2378,7 @@ def test_a_resume_planned_again_says_a_frames_tile_kept_from_the_record() -> Non
 
 
 MIXED = ["standard", "deghost", "standard"]
+ONE_ONE_MARKED = ["standard", "standard", "deghost"]  # shots of 1, 1 and 30 frames
 SMALL = (480, 640)  # within a frame alone's caps both ways (shot_plan.FRAME_*_TILE_MAX)
 
 
@@ -2397,6 +2398,11 @@ SMALL = (480, 640)  # within a frame alone's caps both ways (shot_plan.FRAME_*_T
         # Both frames' passes untiled keep none (640x480, within both caps): no frame's scratch,
         # at deghost, for a source of one frame at standard, and in a job whose marks mix levels
         # (the longest tiled shot's).
+        # A frame's plan at a packed level: each shot's one where no shot takes each frame alone
+        # (a source of one frame), each frame's pass alone where one does (shots of 1, 1 and 30
+        # frames, the last marked deghost; design's third review of impl-fix-6, R3-L2).
+        (6.91, HD, "standard", "one frame", "0.01 GiB for a frame, each shot's one;"),
+        (6.91, HD, "standard", ONE_ONE_MARKED, "0.01 GiB for a frame, each frame's pass alone;"),
         (6.91, SMALL, "deghost", None, None),
         (6.91, SMALL, "standard", "one frame", None),
         (6.91, SMALL, "standard", MIXED, "0.06 GiB for the longest tiled shot;"),
@@ -2415,6 +2421,8 @@ def test_the_scratch_line_says_a_frames_where_a_frame_keeps_one(
     shots_ = [Shot(0, 30), Shot(30, 117), Shot(117, 150)]
     if levels == "one frame":
         shots_, levels = [Shot(0, 1)], None
+    elif levels == ONE_ONE_MARKED:
+        shots_ = [Shot(0, 1), Shot(1, 2), Shot(2, 32)]
     planned = planned_shots(shots_, levels or quality)
     alone: dict[str, Any] = {"alone": True} if isinstance(levels, list) else {}
     made, predicted = planner.plan(

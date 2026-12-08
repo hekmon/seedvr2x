@@ -21,11 +21,12 @@ from standins import (
     comfy_model,
     handle,
     in_console,
+    texts,
     upscale_image,
     upscale_video,
 )
 
-from seedvr2x.passes import HELD
+from seedvr2x.passes import HELD, FrameTiles, Plan, Tiles
 
 SETTINGS = plans.Settings()
 
@@ -315,7 +316,12 @@ def test_an_int8_run_is_refused_where_torch_s_tf32_is_forced_in_cublas(
     ],
 )  # fmt: skip
 def test_a_frame_alones_plan_takes_the_frames_tiles(
-    machine: StandIn, tmp_path, total: float, packed: str, framed: str
+    machine: StandIn,
+    tmp_path,
+    caplog: pytest.LogCaptureFixture,
+    total: float,
+    packed: str,
+    framed: str,
 ) -> None:
     # A 1080p clip on a small stand-in card: at standard its shot's VAE passes are planned by the
     # video slice's figures and tiled; at deghost the plan's place is the slice's too, and each
@@ -327,18 +333,70 @@ def test_a_frame_alones_plan_takes_the_frames_tiles(
     management.card.total = round(total * GIB)
     frames = torch.zeros((5, 1080, 1920, 3), dtype=torch.float32)
     said: dict[str, str] = {}
+    console: dict[str, list[str]] = {}
     for quality, clip in (("standard", frames), ("deghost", frames), ("one frame", frames[:1])):
         level = "standard" if quality == "one frame" else quality
-        blocked, _ = upscale_video(
-            handle(tmp_path), SETTINGS, clip, 1080, plan_only=True, quality=level
-        )
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="seedvr2x_comfyui"):
+            blocked, _ = upscale_video(
+                handle(tmp_path), SETTINGS, clip, 1080, plan_only=True, quality=level
+            )
         assert isinstance(blocked, ExecutionBlocker)
         instance = server.PromptServer.instance
         assert instance is not None
         said[quality] = instance.texts[-1][0].split("\n")[0]
+        # The console plan's tile lines (plans.clip_text), whole.
+        console[quality] = [
+            line
+            for text in texts(caplog.records)
+            for line in text.split("\n")
+            if line.startswith(("encode tile:", "decode tile:"))
+        ]
         nothing_was_done(machine)
     assert said == {
         "standard": f"plan: window 5 frames · {packed} blocks swapped",
         "deghost": f"plan: each frame alone · {framed} blocks swapped",
         "one frame": f"plan: window 1 frames · {framed} blocks swapped",
     }
+    # The console plan says the frames' pair too, where the plan is a frame's (design's third
+    # review of impl-fix-6, R3-L1, 2026-12-02), alone and with no figure: every pass of the nodes
+    # takes the frames' tiles, and the phase's figure is the video slice's passes', which they
+    # don't run (design's check of impl-fix-7's fix round, MED-1, 2026-12-04). The plan's own,
+    # with its figure, elsewhere.
+    decode, encode = (part.split(" ", 1)[1] for part in framed.split(" · ")[:2])
+    own_decode, own_encode = (part.split(" ", 1)[1] for part in packed.split(" · ")[:2])
+
+    def how(tiles: str) -> str:
+        return "the whole image at once, no tiles" if tiles == "whole" else tiles
+
+    def each_frame(tiles: str) -> str:
+        # The frames' line (plans._clip_tiles): a comma after the whole image, before its tail.
+        return f"{how(tiles)}, for each frame" if tiles == "whole" else f"{tiles} for each frame"
+
+    for quality in ("deghost", "one frame"):
+        assert console[quality] == [
+            f"encode tile: auto -> {each_frame(encode)}",
+            f"decode tile: auto -> {each_frame(decode)}",
+        ], quality
+    assert [line.split(" (needs up to ")[0] for line in console["standard"]] == [
+        f"encode tile: auto -> {how(own_encode)}",
+        f"decode tile: auto -> {how(own_decode)}",
+    ]
+    assert all(" (needs up to " in line for line in console["standard"])
+
+
+def test_a_frames_plan_tile_line_says_the_frames_tile_alone_whole_or_pinned() -> None:
+    # The frames' tile line's other forms (plans._clip_tiles): the whole frame, and a pin, whose
+    # ", as you set it" comes last (plans._became).
+    clip_tiles = plans._clip_tiles  # pyright: ignore[reportPrivateUsage]
+    whole = Plan(1, Tiles(768), Tiles(640), frame_tiles=FrameTiles(None, Tiles(832)))
+    assert clip_tiles("encode_tile", False, whole, 1) == (
+        "encode tile: auto -> the whole image at once, no tiles, for each frame"
+    )
+    pinned = Plan(1, Tiles(1280), Tiles(640), frame_tiles=FrameTiles(Tiles(1280), Tiles(832)))
+    assert clip_tiles("encode_tile", True, pinned, 1) == (
+        "encode tile: 1280 px for each frame, as you set it"
+    )
+    assert (
+        clip_tiles("decode_tile", False, pinned, 1) == "decode tile: auto -> 832 px for each frame"
+    )
