@@ -376,6 +376,10 @@ class _Job:
     # the floor of a VAE pass's reserve (peaks.reserve's `vae_floor`), None: the rule's own.
     tail: bool = False
     vae_floor: int | None = None
+    # The tail taken as a rung (_climbed), not as a record has it (plan's `tail_frames`): a pin's
+    # refusal names it beside its figure, and beside the tile it names only where that tile
+    # doesn't fit without it (_pass, _rungs_needed).
+    rung_tail: bool = False
     # The frames' tiles of a resume planned again (plan's `frame_tiles`), each kept where a frame
     # alone's pass in it still fits beside the new place (_alone); None: chosen as a new job's.
     kept: FrameTiles | None = None
@@ -678,12 +682,13 @@ def _climbed(
 ) -> tuple[Plan, Peaks]:
     """plan's last rungs: `job` planned as it is (_attempt) and, refused for the memory of a VAE
     pass, again with each rung of the floor in turn (_ladder, by the phase refused); the last
-    rung's refusal if none fits (the least the plan takes, said with the rungs it counted), or the
-    refusal of a rung that the card holds and another limit refuses (the system memory). A job
-    whose tail is fixed (`tail_frames` True: the plan resumed has it) starts with it and has the
-    room alone left; one whose tail is fixed off (False) has the room alone. Only a pass is helped
-    by them: a refusal for the system memory, a window or a pin's range is final, and so is any
-    under --compile (plan)."""
+    rung's refusal if none fits (the least the plan takes, said with the rungs it counted; a pin's
+    says them beside its figure and beside the tile it names only where that tile needs them,
+    _pass), or the refusal of a rung that the card holds and another limit refuses (the system
+    memory). A job whose tail is fixed (`tail_frames` True: the plan resumed has it) starts with it
+    and has the room alone left; one whose tail is fixed off (False) has the room alone. Only a
+    pass is helped by them: a refusal for the system memory, a window or a pin's range is final,
+    and so is any under --compile (plan)."""
     if tail_frames is True:
         job = replace(job, tail=True)
     segments = job.reading.held and job.reading.allocator == memory.SEGMENTS
@@ -697,7 +702,7 @@ def _climbed(
         for tail, floor, phases in _ladder(first.phase, tail_frames, segments):
             if refused.phase not in phases:
                 break
-            again = replace(job, tail=tail, vae_floor=floor)
+            again = replace(job, tail=tail, vae_floor=floor, rung_tail=tail and tail_frames is None)
             try:
                 return _attempt(again, pins, recorded, host_available)
             except PlanRefused as refused_again:
@@ -710,8 +715,14 @@ def _climbed(
         if last is None:
             raise first from None
         # Every rung tried: the last attempt's refusal, whose figures are the least the plan
-        # takes, said with the rungs it counted (a recorded plan's too: the same rule).
+        # takes, said with the rungs it counted (a recorded plan's too: the same rule). A pin's
+        # says them itself, beside its figure, and beside the tile it names only where that tile
+        # needs them (_pass): on the 96 GB card at 4K, --decode-tile 0 was refused naming
+        # --decode-tile 2048 "with the decoder's tail a frame at a time", and the same jobs pinned
+        # to 2048 px planned and ran without it (impl-box-19, 2026-12-04).
         refused, tail, floor = last
+        if isinstance(refused, PinRefused):
+            raise refused from None
         counted = _rungs_counted(tail, floor)
         words = refused.words
         raise refused.reworded(lambda say: f"{words(say)}, {counted}") from None
@@ -721,12 +732,37 @@ def _rungs_counted(tail: bool, floor: int | None) -> str:
     """What the refusal of a plan with the last rungs says it counted: the decoder's tail a frame
     at a time (peaks.decode_peak's `tail`) and the VAE passes' room down to `floor` bytes, the
     least the plan takes."""
-    if floor is None:
-        return "with the decoder's tail a frame at a time, the least the plan takes"
-    room = f"the VAE passes left {floor / peaks.GIB:.2f} GiB"
-    if tail:
-        return f"with the decoder's tail a frame at a time and {room}, the least the plan takes"
-    return f"with {room}, the least the plan takes"
+    return f"{_rungs_with(tail, floor)}, the least the plan takes"
+
+
+def _rungs_with(tail: bool, floor: int | None) -> str:
+    """The last rungs in a refusal's words: "with" the decoder's tail a frame at a time (`tail`)
+    and the VAE passes' room down to `floor` bytes (None: the rule's own), one of them at least."""
+    assert tail or floor is not None, "no rung to say"
+    room = f"the VAE passes left {floor / peaks.GIB:.2f} GiB" if floor is not None else ""
+    if tail and room:
+        return f"with the decoder's tail a frame at a time and {room}"
+    return "with the decoder's tail a frame at a time" if tail else f"with {room}"
+
+
+def _rungs_needed(
+    job: _Job, phase: Phase, tiles: Tiles | None, swapped: int
+) -> tuple[bool, int | None] | None:
+    """The rungs of `job` (_climbed's: the tail taken as a rung, the room's floor) that the
+    job's encode or decode in `tiles` needs to fit the budget with the DiT away, as _fitting
+    judges a pass: None where it fits without them; the tail alone where that is enough; else
+    those of the job's rungs that touch the pass (the tail lowers the decode alone)."""
+    tail = job.rung_tail and phase == "decode"
+    plain = replace(job, tail=job.tail and not job.rung_tail, vae_floor=None, rung_tail=False)
+
+    def fits(each: _Job) -> bool:
+        return _vae_need(each, phase, tiles, 0, swapped) <= each.budget
+
+    if fits(plain):
+        return None
+    if tail and job.vae_floor is not None and fits(replace(plain, tail=True)):
+        return True, None
+    return tail, job.vae_floor
 
 
 def _rungs_named(tail: bool, floor: int | None) -> str:
@@ -1963,18 +1999,30 @@ def _pass(job: _Job, phase: Phase, pin: int | None, swapped: int) -> Tiles | Non
     fits = Setting(f"{phase}_tile", str(0 if largest is None else largest))
 
     room = _reserve_part(job, phase, reserve)
+    # Under the last rungs (_climbed), the figure is the rungs' job's, said with those that touch
+    # the pass (the tail lowers the decode alone), and the tile named is said with a rung only
+    # where it doesn't fit without it (_rungs_needed): the largest tile with the rungs is often
+    # the largest without them.
+    counted, named = "", ""
+    if job.rung_tail or job.vae_floor is not None:
+        tail = job.tail and phase == "decode"
+        if tail or job.vae_floor is not None:
+            counted = f" even {_rungs_with(tail, job.vae_floor)}"
+        needed = _rungs_needed(job, phase, None if largest is None else Tiles(largest), swapped)
+        if needed is not None:
+            named = f", {_rungs_with(*needed)}"
 
     def refused(say: Say) -> str:
         if largest is not None:
-            advice = f"the largest tile that fits is {say(fits)}"
+            advice = f"the largest tile that fits is {say(fits)}{named}"
         elif job.compile_vae and not peaks.in_compile_range(job.padded, phase, None):
             advice = f"no tile within the shapes measured fits ({peaks.compile_range_said(phase)})"
         else:
-            advice = f"no tile fits, the untiled {phase} does, {say(fits)}"
+            advice = f"no tile fits, the untiled {phase} does, {say(fits)}{named}"
         return (
             f"{say(asked)}: the {phase} {_tiles_said(tiles)} takes {_over(need)} GiB of free"
-            f" VRAM, the DiT off the GPU{room}, and {_there(job)}: {_to_free(job, need)}"
-            f"{advice}"
+            f" VRAM{counted}, the DiT off the GPU{room}, and {_there(job)}:"
+            f" {_to_free(job, need)}{advice}"
         )
 
     raise PinRefused(

@@ -2377,6 +2377,31 @@ def test_a_resume_planned_again_says_a_frames_tile_kept_from_the_record() -> Non
     )
 
 
+def test_a_pins_refusal_after_the_tail_rung_says_it_where_its_tile_needs_it() -> None:
+    # The command line's words of the refusal impl-box-19 met (2026-12-04): the 96 GB card at 4K,
+    # 94.26 GiB free, --encode-tile 0 --decode-tile 2048 planned and run without the tail, and
+    # --decode-tile 0 refused naming --decode-tile 2048 "with the decoder's tail a frame at a
+    # time, the least the plan takes". Now: the tail beside the figure it counts, not beside the
+    # tile, which fits without it; on a card of 7.5 GiB the tile named needs it, and says so.
+    shot, pinned = [Shot(0, 1)], Pins(encode_tile=0, decode_tile=0)
+    with pytest.raises(PlanError) as refused:
+        planner.plan(round(94.26 * GIB), UHD, shot, pinned, None, split=True)
+    assert planner.worded(refused.value) == (
+        "--decode-tile 0: the decode untiled takes 114.23 GiB of free VRAM even with the"
+        " decoder's tail a frame at a time, the DiT off the GPU, 1.25 of them the room a VAE pass"
+        " is held to, and the driver reports 94.26 GiB free: the largest tile that fits is"
+        " --decode-tile 2048"
+    )
+    taken = Pins(encode_tile=0, decode_tile=2048)
+    made, _ = planner.plan(round(94.26 * GIB), UHD, shot, taken, None, split=True)
+    assert not made.tail_frames
+    with pytest.raises(PlanError) as small:
+        planner.plan(round(7.5 * GIB), HD, shot, Pins(decode_tile=0), None, split=True)
+    assert planner.worded(small.value).endswith(
+        "the largest tile that fits is --decode-tile 512, with the decoder's tail a frame at a time"
+    )
+
+
 MIXED = ["standard", "deghost", "standard"]
 ONE_ONE_MARKED = ["standard", "standard", "deghost"]  # shots of 1, 1 and 30 frames
 SMALL = (480, 640)  # within a frame alone's caps both ways (shot_plan.FRAME_*_TILE_MAX)

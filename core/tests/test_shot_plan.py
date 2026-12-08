@@ -3581,6 +3581,96 @@ def test_a_pictures_plan_keeps_the_largest_tiles_that_fit() -> None:
     assert (tiles.encode, tiles.decode) == (None, None)
 
 
+def pin_refused(free: int | Reading, target: tuple[int, int], pins: Pins) -> PinRefused:
+    """The refusal of a pin of a shot of one frame, once every rung of the floor was tried."""
+    with pytest.raises(PinRefused) as refused:
+        shot_plan.plan(free, target, [Shot(0, 1)], pins, None, split=True)
+    assert refused.value.why == "memory"
+    return refused.value
+
+
+def test_a_pins_refusal_names_the_tail_beside_its_tile_only_where_the_tile_needs_it() -> None:
+    # The 96 GB card at 4K, 94.26 GiB free, --decode-tile 0 (impl-box-19's queue, 2026-12-04): the
+    # untiled decode refused with the decoder's tail, the rung tried; the largest tile that fits,
+    # 2048 px, fits without it, and the same jobs pinned to 2048 planned and ran without it. The
+    # figure is the rung's job's, said with the rung it counts; the tile, without it.
+    refused = pin_refused(BOX_19, UHD, Pins(decode_tile=0))
+    assert str(refused) == (
+        "decode tile 0: the decode untiled takes 114.23 GiB of free VRAM even with the decoder's"
+        " tail a frame at a time, the DiT off the GPU, 1.25 of them the room a VAE pass is held"
+        " to, and the driver reports 94.26 GiB free: the largest tile that fits is decode tile 2048"
+    )
+    assert cli_words(refused).startswith("--decode-tile 0: the decode untiled takes 114.23 GiB")
+    assert cli_words(refused).endswith("the largest tile that fits is --decode-tile 2048")
+    # The facts the nodes' and the image server's words take are as they were.
+    assert (refused.instead, refused.phase) == (Setting("decode_tile", "2048"), "decode")
+    assert (refused.need, refused.there) == (122_643_157_368, BOX_19)
+    made, _ = shot_plan.plan(BOX_19, UHD, [Shot(0, 1)], Pins(decode_tile=2048), None, split=True)
+    assert not made.tail_frames
+    # A card of 7.5 GiB at 1080p: the tile named, 512 px, fits only with the tail, said so.
+    small = pin_refused(round(7.5 * GIB), HD, Pins(decode_tile=0))
+    assert small.instead is not None and small.instead == Setting("decode_tile", "512")
+    assert "of free VRAM even with the decoder's tail a frame at a time, the DiT off" in str(small)
+    assert cli_words(small).endswith(
+        f"the largest tile that fits is --decode-tile {small.instead.value}, with the decoder's"
+        " tail a frame at a time"
+    )
+    made, _ = shot_plan.plan(
+        round(7.5 * GIB),
+        HD,
+        [Shot(0, 1)],
+        Pins(decode_tile=int(small.instead.value)),
+        None,
+        split=True,
+    )
+    assert made.tail_frames
+
+
+@pytest.mark.parametrize(
+    ("reported", "target", "pins", "figure", "beside"),
+    [
+        # The room rung alone (an encode: the tail lowers the decode alone), the tile named
+        # fitting without it, then needing it.
+        (11.25, HD, Pins(encode_tile=0), "the VAE passes left 0.50 GiB", None),
+        (10.0, HD, Pins(encode_tile=0), "the VAE passes left 0.50 GiB",
+         "the VAE passes left 0.50 GiB"),
+        # Both rungs counted in a decode's figure, the tile named needing the tail alone, then
+        # both.
+        (11.25, HD, Pins(decode_tile=0),
+         "the decoder's tail a frame at a time and the VAE passes left 0.50 GiB",
+         "the decoder's tail a frame at a time"),
+        (8.75, HD, Pins(decode_tile=0),
+         "the decoder's tail a frame at a time and the VAE passes left 0.50 GiB",
+         "the decoder's tail a frame at a time and the VAE passes left 0.50 GiB"),
+        (11.25, UHD, Pins(encode_tile=2048), "the VAE passes left 0.50 GiB", None),
+    ],
+)  # fmt: skip
+def test_a_pins_refusal_says_the_room_rung_beside_its_tile_only_where_the_tile_needs_it(
+    reported: float, target: tuple[int, int], pins: Pins, figure: str, beside: str | None
+) -> None:
+    # Held under the segments, the room rung tried after the tail (a decode's) or alone (an
+    # encode's): the figure said with the rungs it counts, the tile named with those it needs.
+    refused = pin_refused(held_at(reported), target, pins)
+    assert refused.instead is not None
+    words = cli_words(refused)
+    phase = refused.phase
+    assert f"of free VRAM even with {figure}, the DiT off the GPU" in words
+    named = f"the largest tile that fits is --{phase}-tile {refused.instead.value}"
+    assert words.endswith(named if beside is None else f"{named}, with {beside}")
+    assert "the least the plan takes" not in words
+    # Planned with that tile pinned, the plan takes the rungs said beside it, and no other (the
+    # tail where the decode is pinned: with an encode pinned, the decode takes it by its own need).
+    tile = {f"{phase}_tile": int(refused.instead.value)}
+    made, _ = shot_plan.plan(
+        held_at(reported), target, [Shot(0, 1)], Pins(**tile), None, split=True
+    )
+    said_tail = beside is not None and "tail" in beside
+    said_room = beside is not None and "VAE passes left" in beside
+    if phase == "decode":
+        assert made.tail_frames == said_tail
+    assert (made.vae_floor is not None) == said_room
+
+
 def test_frames_tiles_that_are_the_plans_own_count_the_slices_figure_alone() -> None:
     # A 4K frame at `deghost` pinned to 2112-px tiles, 64 GiB free on a driver that refuses: the
     # decode takes the tail rung, 7 blocks of the DiT kept, 63.36 GiB against 63.40, as before
