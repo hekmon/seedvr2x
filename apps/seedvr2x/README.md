@@ -216,14 +216,15 @@ uv run seedvr2x film.mkv -o film.1080p.mkv --accept-env-change
   the memory free now, with shorter windows or smaller tiles, or on another card with more of
   it.
 
-With the flag, what was made is kept, and the change is written in the job's record: what
-changed, when, and how much was made before it. It is needed once: from there the new
-environment, or the new windows and tiles, are the job's own, so a nightly script shouldn't
-pass it every night. What it gives up: from there the frames are not the uninterrupted run's,
-as another card's aren't. The upscale is as correct; with smaller tiles the colour drifts
-slightly, which the colour correction mostly removes. A shot keeps its encode, and its
-windows where all were done; windows begun under a cap that no longer fits are made again from
-the shot's first. Nobody, the same command included, can make that output again bit for bit, and
+With the flag, what was made is kept, and the change is written in the job's record: what changed,
+when, and how much was made before it. It is needed once: from there the new environment, or the new
+windows and tiles, are the job's own, so a nightly script shouldn't pass it every night. What it
+gives up: from there the frames are not the uninterrupted run's, as another card's aren't, unless
+only the memory changed and no window or tile that a run takes moved (the warning then says nothing
+of a drift). The upscale is as correct; with smaller tiles the colour drifts slightly, which the
+colour correction mostly removes. A shot keeps its encode, and its windows where all were done;
+windows begun under a cap that no longer fits are made again from the shot's first. Where the frames
+changed, nobody, the same command included, can make that output again bit for bit, and
 `seedvr2x verify` checks that the files are as written, not that they equal another run.
 
 It is not the default because the bit-for-bit promise is the point of a resume: leave it off

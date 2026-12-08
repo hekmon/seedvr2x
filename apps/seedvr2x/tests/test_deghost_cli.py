@@ -9,7 +9,8 @@ debanded by ffmpeg are test_deband_cli.py's."""
 
 import hashlib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from test_deband_cli import clips, run_ffmpeg
 
 import run
 from seedvr2x import pull
+from seedvr2x.passes import FrameTiles, Plan, Tiles
 
 pytestmark = needs_ffmpeg
 
@@ -391,3 +393,137 @@ def test_the_help_says_what_deghost_does_and_for_what(
         "--plan says each level's time on this GPU",
     ):
         assert said in text, said
+
+
+def reshaped_said(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+    options: tuple[str, ...],
+    change: Callable[[Plan], Plan],
+    looking: bool = False,
+    cuts: str | None = None,
+) -> list[str]:
+    """The warning of a job stopped inside its frames and resumed with --accept-env-change, its
+    recorded shape refused by the memory free (a refusal stood in for the planner's, with its
+    shortfall) and planned again as `change` makes it of the recorded plan (planner.plan_again
+    stood in for), split into its lines: the run's, stopped at its next window, or with
+    `looking`, --plan's, which writes nothing. `cuts`: the cut list's text, test_deband_cli's
+    clip's (3 and 4) unless given."""
+    import planner
+    from seedvr2x.errors import PlanRefused, Shortfall
+
+    banded, _ = clips(tmp_path, monkeypatch)
+    if cuts is not None:
+        (tmp_path / "cuts.txt").write_text(cuts)
+    windows = steps.windows
+    count = 0
+
+    def stopping(models: object, latent: torch.Tensor, *rest: Any) -> Iterator[torch.Tensor]:
+        nonlocal count
+        count += 1
+        if count == 2:
+            raise KeyboardInterrupt
+        return windows(models, latent, *rest)
+
+    monkeypatch.setattr(run, "sample_windows", stopping)
+    stopped(tmp_path, banded, "out", *options)
+    naming, plain = planner.plan_naming, planner.plan
+
+    def refusing(*job: Any, recorded: Plan | None = None, **named: Any) -> tuple[Plan, Any]:
+        if recorded is not None:
+            shortfall = Shortfall("the decode", "1.00")
+            raise PlanRefused("short", kind="memory", phase="decode", shortfall=shortfall)
+        return naming(*job, recorded=recorded, **named)
+
+    def again(*job: Any, recorded: Plan, refused: Any, **named: Any) -> tuple[Plan, Any]:
+        made, peaks = plain(*job, recorded=recorded, **named)
+        return change(made), peaks
+
+    monkeypatch.setattr(planner, "plan_naming", refusing)
+    monkeypatch.setattr(planner, "plan_again", again)
+    count = 0
+    caplog.clear()
+    with_flag = (*options, "--accept-env-change")
+    if looking:
+        assert upscale(tmp_path, banded, "out", *with_flag, "--plan", "listed.txt") == 0
+        key = "a run of the same command with"
+    else:
+        # Stopped at its first unit, an encode or a window, the warning said before it: the
+        # stand-in's passes take no tiles.
+        def interrupted(*_: Any, **__: Any) -> Any:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(run, "encode_shot", interrupted)
+        stopped(tmp_path, banded, "out", *with_flag)
+        key = "planned again for what is left"
+    (said,) = [message for message in caplog.messages if key in message]
+    return said.split("\n")
+
+
+def frames_of_plan(plan: Plan) -> FrameTiles:
+    """A plan's frames' tiles, its own where it has none (Plan.frame_encode_tiles)."""
+    return FrameTiles(plan.frame_encode_tiles, plan.frame_decode_tiles)
+
+
+DRIFT = "from here the output is not the uninterrupted run's bit for bit"
+
+
+@pytest.mark.parametrize("looking", [False, True], ids=["run", "plan"])
+def test_a_frames_plan_planned_again_says_no_drift_where_its_frames_tiles_are_kept(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+    looking: bool,
+) -> None:
+    # Design, 2026-12-04 (W4): every run of a frame's plan takes the frames' tiles
+    # (Manifest.takes_frame_tiles), so its own tiles changed and its frames' kept move no bit:
+    # no drift sentence, no blank line, in the run's warning and in --plan's (design's check of
+    # the words round, L-2, 2026-12-04).
+    def own_changed(plan: Plan) -> Plan:
+        return replace(
+            plan, encode_tiles=Tiles(96), decode_tiles=Tiles(96), frame_tiles=frames_of_plan(plan)
+        )
+
+    said = reshaped_said(tmp_path, monkeypatch, steps, caplog, DEGHOST, own_changed, looking)
+    assert "encode none -> tiles of 96 px" in said[0] and "decode none -> tiles of 96 px" in said[0]
+    if looking:
+        assert said[-2].startswith("it would make again: ")
+        assert said[-1] == "nothing was written, nothing was discarded"
+    else:
+        assert said[-1].startswith("made again, from their first: ")
+    assert not any(DRIFT in line for line in said) and "" not in said
+
+
+@pytest.mark.parametrize(
+    ("frames", "reason"),
+    [
+        ((Tiles(96), None), "a frame encoded in other tiles is drawn a little differently"),
+        ((Tiles(96), Tiles(96)), "a frame encoded in other tiles is drawn a little differently"),
+        ((None, Tiles(96)), "a frame decoded in other tiles differs slightly"),
+    ],
+    ids=["encode", "both", "decode alone"],
+)
+@pytest.mark.parametrize("looking", [False, True], ids=["run", "plan"])
+def test_a_frames_plan_planned_again_says_how_a_frame_alone_moves(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+    frames: tuple[Tiles | None, Tiles | None],
+    reason: str,
+    looking: bool,
+) -> None:
+    # A frame alone's encode in other tiles is drawn a little differently, its decode alone in
+    # other tiles differs slightly (research/docs/frame-tiles.md), said once, in the run's warning
+    # and in --plan's; no colour drift, no packed run being there.
+    def frames_changed(plan: Plan) -> Plan:
+        return replace(plan, frame_tiles=FrameTiles(*frames))
+
+    said = reshaped_said(tmp_path, monkeypatch, steps, caplog, DEGHOST, frames_changed, looking)
+    drift = [line for line in said if DRIFT in line]
+    assert drift == [f"{DRIFT}: {reason}"]
+    if looking:
+        assert said[-1] == "nothing was written, nothing was discarded"

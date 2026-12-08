@@ -21,7 +21,7 @@ from job import QUALITY, OutputSegment, Run, each_frame, shot_runs
 from media.files import write_whole
 from media.source import Source
 from seedvr2x.errors import JobError
-from seedvr2x.shotruns import frame_layout, shot_levels
+from seedvr2x.shotruns import frame_layout, planned_shots, shot_levels
 from seedvr2x.shots import Shot, window_layout
 
 # The CLI's own code, which code_sha256 hashes and the environment record imports: its top-level
@@ -404,6 +404,17 @@ class Manifest:
         """Whether run `run`'s shot's level takes each frame alone (shotruns.each_frame: deghost),
         its windows one latent a frame."""
         return each_frame(self.levels[self.run_shots[run]])
+
+    def takes_frame_tiles(self, run: int) -> bool:
+        """Whether run `run`'s passes take the frames' tiles (Plan.frame_encode_tiles and
+        frame_decode_tiles) and not the plan's own: where it takes each frame alone (alone), or
+        where every shot the plan is made for is of one frame (shotruns.planned_shots: each shot
+        at `deghost`, and any packed shot of one frame), every run's pass then a frame alone's;
+        a packed run elsewhere takes the plan's own, of one frame or not (DESIGN.md, Each frame on
+        its own, "Its VAE plan, a frame's"; design, 2026-12-02). The one rule: run._passes takes
+        a run's tiles by it, main._drift says by it whose bits a shape planned again moves."""
+        planned = planned_shots(self.shots, self.levels)
+        return self.alone(run) or all(shot.frames == 1 for shot in planned)
 
     def shot_of(self, run: int) -> int:
         """The index of the shot run `run` is of."""

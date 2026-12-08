@@ -37,7 +37,6 @@ from seedvr2x.frames import output_size
 from seedvr2x.model import Models, synchronize
 from seedvr2x.passes import Phase, Plan, Tiles
 from seedvr2x.shot_pass import decode_shot, encode_shot, finite, merge_windows, sample_windows
-from seedvr2x.shotruns import planned_shots
 from seedvr2x.shots import Shot
 from shot import CopyError, Correction
 from stop import Stop
@@ -931,8 +930,7 @@ def _passes(manifest: Manifest, plan: Plan, index: int) -> tuple[Tiles | None, T
     `deghost`, and any packed shot of one frame), every run's pass then a frame alone's; elsewhere
     the frames' only where the run takes each frame alone (Manifest.alone), and a packed run the
     plan's own, of one frame or not, as in a job of packed shots."""
-    planned = planned_shots(manifest.shots, manifest.levels)
-    if manifest.alone(index) or all(shot.frames == 1 for shot in planned):
+    if manifest.takes_frame_tiles(index):
         return plan.frame_encode_tiles, plan.frame_decode_tiles
     return plan.encode_tiles, plan.decode_tiles
 

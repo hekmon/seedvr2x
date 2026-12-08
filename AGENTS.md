@@ -1076,61 +1076,61 @@ marker. The image server, Linux's alone by its lock, has no such line.
   pair where a pass stays pinned, tiles chosen anew where it is released; a mixed job's none), a
   path the CLI never takes: such a job is another job by its settings' code hash. The CLI's runs
   take the frames' tiles by the plan and the run's level, never by a run's length alone
-  (`run._passes`, decided on 2026-12-02): every run where the plan is a frame's, every shot it is
-  made for of one frame (each shot at `deghost`, and any packed shot of one frame); elsewhere a run
-  that takes each frame alone (`Manifest.alone`, `_sample_frames`, `_decode_frames`), a packed run
-  the plan's own, of one frame or not, as in a job of packed shots. The calibration's frames alone
-  (`calibration.calibrate`'s `_alone`), the library's `clip.upscale` (`frame_tiles`), the nodes'
-  streamed pass (`stream.Passes.one_frame`) and bar (`progress.clip_passes`) take them for a frame
-  alone and for a shot of one frame, the nodes having them only where every shot is one frame; the
-  plan's lines say both pairs (`planner._frame_pass_said`, the frames' named the largest of at most
-  the cap's side that fit; the scratch line a frame's, "each frame's pass alone" where any shot
-  takes each frame alone and "each shot's one" where none does, none where both frames' passes are
-  untiled), and the output's record (the CLI's `main._job_record`, the nodes' `_record`), the nodes'
-  plan text and plan only line the frames' where the plan is a frame's, the plan's own elsewhere, a
-  mixed job's frames' pair staying in the manifest's plan. No other pass of more than one frame runs
-  on a frame's plan. A job of packed shots plans as before, one of one frame among them too (a
-  packed shot, its plan's own tiles: `tests/test_cli_run.py`'s stand-in job has one; the plan
-  matrix's 4,760 and 5,120 cases unmoved, all four DiT formats: it holds no shot of one frame).
-  `core/tests/test_peaks.py` holds the figures; `tests/test_shot_plan.py` impl-box-14's emulated
-  cards (a refusing driver, 6.91, 10.91 and 14.91 GiB free), the place of before kept (512/512 with
-  the tail, 768/640, 1088/832 at 1080p, 1088/832 at 4K, 25, 16, 6 and 10 blocks swapped) and the
-  frames' tiles beside it (1024/832, then 1280/832 on the other three, whole, whole and 2048/1792
-  before the cap); the cap: the 96 GB card's 94.26 GiB at 1080p and 4K (whole before it, 1280/832
-  now), the RTX 5090's held 4K plan, its own 1472/1088 over the cap (whole/2048 before, 1280/832
-  now), a card whose largest is under the cap as with no cap, a 720p output's encode whole, a pin
-  and `--compile` as before, a record of whole frames planned again keeping them where they fit, a
-  picture's plan uncapped; every step of a calibration within the budget, as the planner counts it,
-  on those four cards, the RTX 5090's held 1080p plan and the 96 GB card at 4K, for a job at
-  `deghost`, a source of one frame and a job begun before the frames' tiles, resumed; a mixed job's
-  place the packed shots', a pin, a compiled VAE, the record's keys and a resume's, one key alone
-  refused, a job of packed shots with one of one frame among them as before; a pinned 4K frame plan
-  with the tail at bb312df's 63.36 GiB and its resume taken, a resume whose place moves around the
-  frames' tiles (a 12 GB card's held 4K record at 11.9 GiB, its frames' 1536/1152 as that card chose
-  them before the cap, a recorded pair taken as recorded, its decode keeping one block where the
-  record without them keeps two) and the frames' tiles at the rule's floor on the room rung. The
-  CLI's `tests/test_timing.py` each calibration step's tiles those of the pair it is for,
-  `tests/test_deghost_cli.py` a run's (`run._passes`, on manifests marking levels: a packed shot of
-  one frame beside a longer one and a shot marked `deghost`), `tests/test_units.py` a shape planned
-  again, `tests/test_levels_cli.py` a job with marks recording its frames' tiles,
-  `tests/test_cli_run.py` the record's tiles (`main._job_record`), `tests/test_planner.py` the
-  plan's lines on the 8 and 12 GB cards and at 640x480, within both caps, each branch of a frame
-  alone's line, the cap's included, and of the scratch line, shots of 1, 1 and 30 frames, the last
-  marked `deghost`, among them, and a resume planned again (`planner.plan_again`) from records of
-  whole frames written by hand (4K, own tiles 1408/1024 made on 22 GiB resumed on 21, 1216/896 on 18
-  resumed on 17): the frames' decode capped at 832, a user's pin giving the plan's own, a record
-  without the frames' tiles as before, and a frames' tile kept said kept; the library's
-  `tests/test_clip.py` `clip.upscale`'s; the nodes' `tests/test_plan_only.py` a 1080p clip's plan
-  only on stand-in cards of 8 and 12 GB (standard's encode then decode tiles, 640/576 and 896/640
-  px, against deghost's frames' 1280/832 px on both, whole/1088 and whole before the cap, and a clip
-  of one frame at standard the frames' too; the console plan's tile lines the frames' tile alone,
-  "1280 px for each frame", with no figure: every pass of the nodes takes the frames' tiles, and the
-  phase's figure is the video slice's passes', which they don't run; whole and pinned forms by
-  `plans._clip_tiles`), `tests/test_plans.py` the tile sockets' texts and seedvr2x Tile's
-  description word for word (the frames' cap and the speed measured where Upscale Video upscales
-  each frame on its own, quality deghost or a video of one frame, nothing called faster for a larger
-  tile or the whole image), `tests/test_nodes.py` the record's tiles, `tests/test_progress.py` the
-  bar's passes.
+  (`run._passes` by `Manifest.takes_frame_tiles`, decided on 2026-12-02): every run where the plan
+  is a frame's, every shot it is made for of one frame (each shot at `deghost`, and any packed shot
+  of one frame); elsewhere a run that takes each frame alone (`Manifest.alone`, `_sample_frames`,
+  `_decode_frames`), a packed run the plan's own, of one frame or not, as in a job of packed shots.
+  The calibration's frames alone (`calibration.calibrate`'s `_alone`), the library's `clip.upscale`
+  (`frame_tiles`), the nodes' streamed pass (`stream.Passes.one_frame`) and bar
+  (`progress.clip_passes`) take them for a frame alone and for a shot of one frame, the nodes having
+  them only where every shot is one frame; the plan's lines say both pairs
+  (`planner._frame_pass_said`, the frames' named the largest of at most the cap's side that fit; the
+  scratch line a frame's, "each frame's pass alone" where any shot takes each frame alone and "each
+  shot's one" where none does, none where both frames' passes are untiled), and the output's record
+  (the CLI's `main._job_record`, the nodes' `_record`), the nodes' plan text and plan only line the
+  frames' where the plan is a frame's, the plan's own elsewhere, a mixed job's frames' pair staying
+  in the manifest's plan. No other pass of more than one frame runs on a frame's plan. A job of
+  packed shots plans as before, one of one frame among them too (a packed shot, its plan's own
+  tiles: `tests/test_cli_run.py`'s stand-in job has one; the plan matrix's 4,760 and 5,120 cases
+  unmoved, all four DiT formats: it holds no shot of one frame). `core/tests/test_peaks.py` holds
+  the figures; `tests/test_shot_plan.py` impl-box-14's emulated cards (a refusing driver, 6.91,
+  10.91 and 14.91 GiB free), the place of before kept (512/512 with the tail, 768/640, 1088/832 at
+  1080p, 1088/832 at 4K, 25, 16, 6 and 10 blocks swapped) and the frames' tiles beside it (1024/832,
+  then 1280/832 on the other three, whole, whole and 2048/1792 before the cap); the cap: the 96 GB
+  card's 94.26 GiB at 1080p and 4K (whole before it, 1280/832 now), the RTX 5090's held 4K plan, its
+  own 1472/1088 over the cap (whole/2048 before, 1280/832 now), a card whose largest is under the
+  cap as with no cap, a 720p output's encode whole, a pin and `--compile` as before, a record of
+  whole frames planned again keeping them where they fit, a picture's plan uncapped; every step of a
+  calibration within the budget, as the planner counts it, on those four cards, the RTX 5090's held
+  1080p plan and the 96 GB card at 4K, for a job at `deghost`, a source of one frame and a job begun
+  before the frames' tiles, resumed; a mixed job's place the packed shots', a pin, a compiled VAE,
+  the record's keys and a resume's, one key alone refused, a job of packed shots with one of one
+  frame among them as before; a pinned 4K frame plan with the tail at bb312df's 63.36 GiB and its
+  resume taken, a resume whose place moves around the frames' tiles (a 12 GB card's held 4K record
+  at 11.9 GiB, its frames' 1536/1152 as that card chose them before the cap, a recorded pair taken
+  as recorded, its decode keeping one block where the record without them keeps two) and the frames'
+  tiles at the rule's floor on the room rung. The CLI's `tests/test_timing.py` each calibration
+  step's tiles those of the pair it is for, `tests/test_deghost_cli.py` a run's (`run._passes`, on
+  manifests marking levels: a packed shot of one frame beside a longer one and a shot marked
+  `deghost`), `tests/test_units.py` a shape planned again, `tests/test_levels_cli.py` a job with
+  marks recording its frames' tiles, `tests/test_cli_run.py` the record's tiles
+  (`main._job_record`), `tests/test_planner.py` the plan's lines on the 8 and 12 GB cards and at
+  640x480, within both caps, each branch of a frame alone's line, the cap's included, and of the
+  scratch line, shots of 1, 1 and 30 frames, the last marked `deghost`, among them, and a resume
+  planned again (`planner.plan_again`) from records of whole frames written by hand (4K, own tiles
+  1408/1024 made on 22 GiB resumed on 21, 1216/896 on 18 resumed on 17): the frames' decode capped
+  at 832, a user's pin giving the plan's own, a record without the frames' tiles as before, and a
+  frames' tile kept said kept; the library's `tests/test_clip.py` `clip.upscale`'s; the nodes'
+  `tests/test_plan_only.py` a 1080p clip's plan only on stand-in cards of 8 and 12 GB (standard's
+  encode then decode tiles, 640/576 and 896/640 px, against deghost's frames' 1280/832 px on both,
+  whole/1088 and whole before the cap, and a clip of one frame at standard the frames' too; the
+  console plan's tile lines the frames' tile alone, "1280 px for each frame", with no figure: every
+  pass of the nodes takes the frames' tiles, and the phase's figure is the video slice's passes',
+  which they don't run; whole and pinned forms by `plans._clip_tiles`), `tests/test_plans.py` the
+  tile sockets' texts and seedvr2x Tile's description word for word (the frames' cap and the speed
+  measured where Upscale Video upscales each frame on its own, quality deghost or a video of one
+  frame, nothing called faster for a larger tile or the whole image), `tests/test_nodes.py` the
+  record's tiles, `tests/test_progress.py` the bar's passes.
 - `tests/test_pull.py` holds the pull of seedvr2x's own files (`seedvr2x/pull.py`) on the CPU,
   huggingface_hub's two calls replaced, and the pins to the revision itself;
   `test_pull_cli.py` holds what the command line does over it. `tests/test_pull_lines.py` holds a
@@ -2391,13 +2391,27 @@ marker. The image server, Linux's alone by its lock, has no such line.
   builds it: a build downloads torch's CUDA wheels, several GB.
 - A resume short of the memory free is held by `tests/test_shot_plan.py` (the shortfall and the
   phase a refusal names, planning importing no torch) and the CLI's `tests/test_planner.py` (a
-  recorded shape planned again releasing that part), `tests/test_memory.py` (the early NVML
-  reading, off this process's own context),
-  `tests/test_units.py` and `tests/test_timing.py` (each run's windows decided, kept or made
-  again, from the layouts the manifest records) and `tests/test_cli_run.py`: the refusal naming
-  `--accept-env-change`, the warning given before the checks, the re-plan under the flag
-  (`peaks.PER_TOKEN` multiplied, so that the DiT phase refuses at the stand-in's size), the
-  segments and latents kept, `--plan` looking and writing nothing.
+  recorded shape planned again releasing that part), `tests/test_memory.py` (the early NVML reading,
+  off this process's own context), `tests/test_units.py` and `tests/test_timing.py` (each run's
+  windows decided, kept or made again, from the layouts the manifest records) and
+  `tests/test_cli_run.py`: the refusal naming `--accept-env-change`, the warning given before the
+  checks, the re-plan under the flag (`peaks.PER_TOKEN` multiplied, so that the DiT phase refuses at
+  the stand-in's size), the segments and latents kept, `--plan` looking and writing nothing. The
+  warning's drift sentence, the run's and `--plan`'s (`main._drift`, design, 2026-12-04): said where
+  some run's bits move, a packed run's by the plan's own tiles and its window cap, a frame alone's
+  by the frames' tiles alone, which runs take which by `run._passes`' one rule
+  (`Manifest.takes_frame_tiles`), every run of the job counted, made or not, so that a run already
+  made still gives its reason; its reasons each once, a packed run's colour drift first, then "a
+  frame encoded in other tiles is drawn a little differently" or, its encode tile kept, "a frame
+  decoded in other tiles differs slightly" (research/docs/frame-tiles.md: a frame alone's encode
+  tiles moved its output 40 to 45 dB PSNR-Y from untiled, its decode tiles alone 51 to 55, another
+  seed 36 to 38); none where no run's bits move, a frame's plan whose frames' tiles are kept:
+  `tests/test_deghost_cli.py` a job at `deghost` resumed with its own tiles changed and its frames'
+  kept (no sentence, no blank line), a frame alone's encode tile changed and its decode tile alone,
+  in the run's warning and in `--plan`'s, and `tests/test_levels_cli.py` a job of marked levels with
+  both kinds, the reasons joined (the refusal and the plan made again stood in for, as
+  `tests/test_cli_run.py`'s colour case stands in for the plan made again); the packed jobs'
+  sentences as before.
 - The measured table's thousandths (`seedvr2x/peaks.py`'s `MEASURED`;
   `research/docs/planner-limits.md`'s tables of 2026-10-11 and, for the passes the one-output
   convolution takes, of 2026-10-17): `core/tests/test_peaks.py`'s `THOUSANDTHS` holds the 45 tiles'

@@ -10,6 +10,7 @@ its hash and the record's field core's tests/test_record.py's."""
 import hashlib
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +28,12 @@ from test_cli_run import (
     stream_tags_of,
     upscale,
 )
+from test_deband import needs_ffmpeg
+from test_deghost_cli import DRIFT, reshaped_said
 
 from job import QUALITY, read_cuts, shot_runs
 from seedvr2x import record
+from seedvr2x.passes import FrameTiles, Plan, Tiles
 from seedvr2x.shots import Shot
 
 # test_cli_run.py's job: 25 frames cut at 3 and 4, shots of 3, 1 and 21 frames, the first
@@ -599,3 +603,31 @@ def test_the_quality_line_and_the_compiled_shapes_by_each_shots_level() -> None:
         assert planner.compile_shapes(plan, (1080, 1920), shots, [QUALITY[level]] * 3) == (
             planner.compile_shapes(plan, (1080, 1920), shots, QUALITY[level])
         )
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("looking", [False, True], ids=["run", "plan"])
+def test_a_job_of_marked_levels_planned_again_says_each_kind_s_drift(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+    looking: bool,
+) -> None:
+    # Design, 2026-12-04 (W4): a job of packed shots and a shot marked deghost (shots of 3, 1 and
+    # 21 frames, the last marked), its shape planned again with the plan's own tiles and a frame
+    # alone's encode tile changed: the packed runs' colour drift and the frames alone's other
+    # draw, each once, the packed run's first, joined; in the run's warning and in --plan's.
+    def both_changed(plan: Plan) -> Plan:
+        frames = FrameTiles(Tiles(96), plan.frame_decode_tiles)
+        return replace(plan, encode_tiles=Tiles(96), frame_tiles=frames)
+
+    options = ("--cuts", "cuts.txt", "--min-segment", "0.12")
+    said = reshaped_said(
+        *(tmp_path, monkeypatch, steps, caplog, options, both_changed, looking),
+        cuts="3\n4 deghost\n",
+    )
+    assert [line for line in said if DRIFT in line] == [
+        f"{DRIFT}: smaller tiles drift slightly in colour, which --color-correction split corrects"
+        " for the most part; a frame encoded in other tiles is drawn a little differently"
+    ]

@@ -5227,14 +5227,8 @@ def _reshape(record: "Manifest", prior: _Prior, old: "Plan", looking: bool = Fal
         f"made again, from their first: {_plural(counts.windows_discarded, 'window')} of runs begun"
         " under a window cap that no longer fits"
     )
-    # Smaller tiles drift in colour (DESIGN.md, Memory planner, A plan shapes the output a little);
-    # a window cap alone changes the joins, which the sentence doesn't claim to correct.
-    drift = "from here the output is not the uninterrupted run's bit for bit"
-    if any(name.endswith("_tiles") for name in change["after"]["plan"]):
-        drift += (
-            ": smaller tiles drift slightly in colour, which --color-correction split corrects"
-            " for the most part"
-        )
+    drift = _drift(record, change, old, _plan_of(new))
+    said = "" if drift is None else f"\n{drift}"
     if looking:
         # PROVISIONAL (impl-v010, 2026-10-28: DESIGN.md is silent on --plan): a plan only looks
         # (DESIGN.md, Memory planner: "--plan ... without running the job"), so the manifest is
@@ -5242,12 +5236,12 @@ def _reshape(record: "Manifest", prior: _Prior, old: "Plan", looking: bool = Fal
         logger.warning(
             "%s: its recorded shape no longer fits the memory free: a run of the same command with"
             " --accept-env-change plans the rest of the job again for it: %s\nit would keep: %s\n"
-            "it would make again: %s\n%s\nnothing was written, nothing was discarded",
+            "it would make again: %s%s\nnothing was written, nothing was discarded",
             directory,
             shape,
             kept.removeprefix("kept: "),
             made.removeprefix("made again, from their first: "),
-            drift,
+            said,
         )
         return
     # What the record before names is kept until the new one is written; what it doesn't name,
@@ -5283,13 +5277,52 @@ def _reshape(record: "Manifest", prior: _Prior, old: "Plan", looking: bool = Fal
         "%s: its recorded shape no longer fits the memory free; planned again for what is left,"
         " as --accept-env-change takes, and written with the next unit made (a run stopped before"
         " one keeps the manifest as it is, and the next start plans from the memory free then):"
-        " %s\n%s\n%s\n%s",
+        " %s\n%s\n%s%s",
         directory,
         shape,
         kept,
         made,
-        drift,
+        said,
     )
+
+
+def _drift(record: "Manifest", change: dict[str, Any], old: "Plan", new: "Plan") -> str | None:
+    """What a shape planned again (resume.shape_change's `change`, `old` the recorded plan and
+    `new` the plan made again) does to the output from here, said in _reshape's warning and in
+    --plan's: None where no run's bits move. A packed run's bits follow the plan's own tiles and
+    its window cap, a frame alone's the frames' tiles alone (Manifest.takes_frame_tiles, the rule
+    run._passes takes a run's tiles by), its own where neither plan has frames' tiles, as
+    resume._shape counts them; every run of the job counted, made or not, so that a run already made
+    still gives its reason. The reasons, each once, a packed run's first: smaller tiles drift in
+    colour (DESIGN.md, Memory planner, A plan shapes the output a little; a window cap alone changes
+    the joins, which no reason claims to correct); a frame alone's encode in other tiles is drawn a
+    little differently, its decode in other tiles differs slightly: a frame alone's encode tiles
+    moved its output 40 to 45 dB PSNR-Y from untiled, its decode tiles alone 51 to 55 dB, another
+    seed 36 to 38 (research/docs/frame-tiles.md)."""
+    from seedvr2x.passes import FRAME_TILES
+
+    parts = change["after"]["plan"]
+    runs = [record.takes_frame_tiles(run) for run in range(len(record.run_shots))]
+    framed = old.frame_tiles is not None or new.frame_tiles is not None
+    encode, decode = FRAME_TILES if framed else ("encode_tiles", "decode_tiles")
+    moved = False
+    reasons: list[str] = []
+    if not all(runs):
+        moved = bool(parts.keys() & {"window", "encode_tiles", "decode_tiles"})
+        if parts.keys() & {"encode_tiles", "decode_tiles"}:
+            reasons.append(
+                "smaller tiles drift slightly in colour, which --color-correction split corrects"
+                " for the most part"
+            )
+    if any(runs):
+        if encode in parts:
+            reasons.append("a frame encoded in other tiles is drawn a little differently")
+        elif decode in parts:
+            reasons.append("a frame decoded in other tiles differs slightly")
+    if not moved and not reasons:
+        return None
+    said = "from here the output is not the uninterrupted run's bit for bit"
+    return f"{said}: {'; '.join(reasons)}" if reasons else said
 
 
 def _discard(path: Path) -> None:

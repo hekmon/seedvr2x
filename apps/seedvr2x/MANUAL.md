@@ -2178,11 +2178,14 @@ plan took. Its two uses:
 
 **What changes, and the risks.** From the change on, the frames are not the uninterrupted run's:
 they differ as another card's or another PyTorch's do, or as shorter windows and smaller tiles do
-(more joins, and a slight colour drift that `split` corrects for the most part). The upscale is
-as correct. A shot keeps what was made of it, its encode and its windows where all were done,
-and the rest of it is made in the new shape. Nothing can make that
-output again bit for bit, not even the same command on another directory, and
-`seedvr2x verify` checks that the files are as written, not that they equal another run.
+(more joins, and a slight colour drift that `split` corrects for the most part; a frame upscaled on
+its own, at `deghost`, comes out a little differently in other tiles). Where only the memory changed
+and no window or tile that a run takes moved, as in a job at `deghost` whose frames keep their
+tiles, the frames stay the uninterrupted run's, and the warning says nothing of a drift. The upscale
+is as correct. A shot keeps what was made of it, its encode and its windows where all were done, and
+the rest of it is made in the new shape. Where the frames changed, nothing can make that output
+again bit for bit, not even the same command on another directory, and `seedvr2x verify` checks that
+the files are as written, not that they equal another run.
 
 **What to expect.** The job's record keeps each change, in its `environment_changes`: when, each
 value before and after, and what was already made. The flag is needed once: from the next unit
