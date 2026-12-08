@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from media.writer import Writer
     from seedvr2x.errors import JobError, ModelChanged
     from seedvr2x.model import Models
-    from seedvr2x.passes import Compilation, ModelPlan, Plan
+    from seedvr2x.passes import Compilation, FrameTiles, ModelPlan, Plan
     from seedvr2x.pull import ModelFile, ModelFiles
     from seedvr2x.record import Record
     from seedvr2x.shot_plan import Pins, PlanError
@@ -1173,6 +1173,20 @@ def _say_default_smaller(args: argparse.Namespace, given: bool, declared: "Decla
         logger.info("%s", said)
 
 
+def _kept_whole(kept_plan: "Plan | None", reshaped: "Plan | None") -> bool:
+    """Whether a resume keeps its recorded plan whole (planner.said's `recorded`): one recorded and
+    not planned again. Here and _recorded_frame_tiles, functions of their own so that _run stays
+    within what pyright analyses: one more branch there made it "too complex to analyze"."""
+    return kept_plan is not None and reshaped is None
+
+
+def _recorded_frame_tiles(reshaped: "Plan | None") -> "FrameTiles | None":
+    """The recorded frames' tiles of a resume planned again (`reshaped`, its recorded plan), which
+    the plan's lines say kept where a pass's are the record's (planner.said's
+    `recorded_frame_tiles`)."""
+    return None if reshaped is None else reshaped.frame_tiles
+
+
 def _run(args: argparse.Namespace) -> int:
     import planner
     from job import check_seed, shots_from_cuts
@@ -1705,7 +1719,8 @@ def _run(args: argparse.Namespace) -> int:
                 levels=_marked(args, levels),
                 unmarked=_unmarked(args, shots),
                 deband=args.deband,
-                recorded=kept_plan is not None and reshaped is None,
+                recorded=_kept_whole(kept_plan, reshaped),
+                recorded_frame_tiles=_recorded_frame_tiles(reshaped),
                 layouts=None
                 if prior is None
                 else _own_layouts(recorded_as(None, plan.window), prior, reshaped),

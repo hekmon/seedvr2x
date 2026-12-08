@@ -40,7 +40,7 @@ import planner
 from seedvr2x import memory, peaks, pull, shot_plan, still_plan, weights
 from seedvr2x.frames import output_size, padded_length, padded_size
 from seedvr2x.memory import Reading
-from seedvr2x.passes import Plan, Tiles
+from seedvr2x.passes import FrameTiles, Plan, Tiles
 from seedvr2x.peaks import BLOCK, GIB, MARGIN
 from seedvr2x.shot_plan import Peaks, Pins, PlanError
 from seedvr2x.shotruns import planned_shots
@@ -2226,16 +2226,17 @@ def test_a_frames_plan_lines_say_both_pairs_of_tiles() -> None:
         "plan: encode: tiles of 512 px overlapping by 64, 5 across, 3 down, the whole frame not"
         " fitting the budget, the largest that do, up to 2048 px: a slight colour drift, which"
         " split corrects; --encode-tile PX",
-        "plan: encode of a frame alone: tiles of 1024 px, 2 across, 2 down, the largest that"
-        " fit by one frame's figures, beside the same place of the DiT; the encode above is the"
-        " calibration's passes'",
+        "plan: encode of a frame alone: tiles of 1024 px, 2 across, 2 down, the largest of at"
+        " most 1280 px that fit by one frame's figures, beside the same place of the DiT; the"
+        " encode above is the calibration's passes'",
         "plan: decode: tiles of 512 px overlapping by 64, 5 across, 3 down, the whole frame not"
         " fitting the budget, the largest that do, up to 2048 px: a slight colour drift, which"
         " split corrects; --decode-tile PX",
-        "plan: decode of a frame alone: tiles of 832 px, 3 across, 2 down, the largest that fit"
-        " by one frame's figures, beside the same place of the DiT; the decode above is the"
-        " calibration's passes'",
+        "plan: decode of a frame alone: tiles of 832 px, 3 across, 2 down, the largest of at most"
+        " 832 px that fit by one frame's figures, beside the same place of the DiT; the decode"
+        " above is the calibration's passes'",
     ]
+    # The 12 GB card's frames whole before the frames' cap (decided on 2026-12-04), 1280/832 now.
     assert lines[10.91] == [
         "plan: the DiT in the VAE's passes: which model stays on the GPU in which phase, as"
         " much of the DiT as fits beside each: in the encode, 2 of the DiT's blocks on the GPU;"
@@ -2243,21 +2244,22 @@ def test_a_frames_plan_lines_say_both_pairs_of_tiles() -> None:
         "plan: encode: tiles of 768 px overlapping by 64, 3 across, 2 down, the whole frame not"
         " fitting the budget, the largest that do, up to 2048 px: a slight colour drift, which"
         " split corrects; --encode-tile PX",
-        "plan: encode of a frame alone: untiled, the whole frame fitting by one frame's"
-        " figures, beside the same place of the DiT; the encode above is the calibration's"
-        " passes'",
+        "plan: encode of a frame alone: tiles of 1280 px, 2 across, 1 down, the largest of at"
+        " most 1280 px that fit by one frame's figures, beside the same place of the DiT; the"
+        " encode above is the calibration's passes'",
         "plan: decode: tiles of 640 px overlapping by 64, 4 across, 2 down, the whole frame not"
         " fitting the budget, the largest that do, up to 2048 px: a slight colour drift, which"
         " split corrects; --decode-tile PX",
-        "plan: decode of a frame alone: untiled, the whole frame fitting by one frame's"
-        " figures, beside the same place of the DiT; the decode above is the calibration's"
-        " passes'",
+        "plan: decode of a frame alone: tiles of 832 px, 3 across, 2 down, the largest of at most"
+        " 832 px that fit by one frame's figures, beside the same place of the DiT; the decode"
+        " above is the calibration's passes'",
     ]
 
 
 def test_a_frame_alones_line_says_why_its_tiles_are_what_they_are() -> None:
     # planner._frame_pass_said's branches: a pin, a record's tiles kept, the whole frame (where
     # the plan's own is untiled too: nothing is larger), the plan's own where none larger fits,
+    # the frames' cap's branches,
     # and whose the plan's own tiles are: the calibration's passes' where the plan is a frame's,
     # every shot in the frames' tiles (run._passes), with the packed shots' where it isn't
     # (design's second review of impl-fix-6, R2-L3, 2026-12-02).
@@ -2275,48 +2277,152 @@ def test_a_frame_alones_line_says_why_its_tiles_are_what_they_are() -> None:
         f"encode of a frame alone: {grid}, {kept}; {calibration}"
     )
     assert said(job, "encode", tiles, tiles, None, False, True) == (
-        f"encode of a frame alone: {grid}, the plan's own, none larger fitting by one frame's"
-        f" figures; {calibration}"
+        f"encode of a frame alone: {grid}, the plan's own, none larger up to 1280 px fitting by"
+        f" one frame's figures; {calibration}"
+    )
+    # The frames' cap (decided on 2026-12-04): the largest tiles of at most the cap's side, the
+    # whole frame only where a tile of that side would cover it, and the plan's own over the
+    # cap where nothing within it fits.
+    assert said(job, "encode", tiles, Tiles(1280), None, False, True) == (
+        "encode of a frame alone: tiles of 1280 px, 2 across, 1 down, the largest of at most"
+        f" 1280 px that fit by one frame's figures, beside the same place of the DiT; {calibration}"
+    )
+    small = job_of(round(10.91 * GIB), (480, 640), [Shot(0, 1)], False)
+    assert said(small, "decode", None, None, None, False, False) == (
+        "decode of a frame alone: untiled, the whole frame, no side over a frame alone's 832 px,"
+        " fitting by one frame's figures, beside the same place of the DiT; the decode above is"
+        " the calibration's passes and the packed shots'"
     )
     assert said(job, "decode", None, None, None, False, False) == (
-        "decode of a frame alone: untiled, the whole frame fitting by one frame's figures,"
-        " beside the same place of the DiT; the decode above is the calibration's passes and the"
-        " packed shots'"
+        "decode of a frame alone: untiled, the plan's own, no tile of at most 832 px fitting by"
+        " one frame's figures; the decode above is the calibration's passes and the packed shots'"
     )
+    assert said(job, "encode", Tiles(1472), Tiles(1472), None, False, True) == (
+        "encode of a frame alone: tiles of 1472 px, 2 across, 1 down, the plan's own, no tile of"
+        f" at most 1280 px fitting by one frame's figures; {calibration}"
+    )
+
+
+def resumed_again(
+    made_on: float, resumed_on: float, pins: Pins, frames: bool = True
+) -> tuple[Plan, Plan, Peaks]:
+    """A 4K frame's plan made on `made_on` GiB of a driver that refuses, recorded with whole
+    frames (a record written by hand, as a job begun before the frames' cap would hold it) or
+    without the frames' tiles, resumed on `resumed_on` GiB, its recorded plan refused there and
+    planned again (plan_again): the record, and the plan made again with its peaks."""
+    shot = [Shot(0, 1)]
+    made, _ = planner.plan(round(made_on * GIB), UHD, shot, Pins(), None, split=True)
+    record = replace(made, frame_tiles=FrameTiles(None, None)).record()
+    if not frames:
+        record = {name: value for name, value in record.items() if not name.startswith("frame_")}
+    recorded = Plan.recorded(record)
+    with pytest.raises(PlanError) as refused:
+        planner.plan(round(resumed_on * GIB), UHD, shot, pins, None, split=True, recorded=recorded)
+    again, predicted = planner.plan_again(
+        *(round(resumed_on * GIB), UHD, shot, pins, None),
+        recorded=recorded,
+        refused=refused.value,
+        split=True,
+    )
+    return recorded, again, predicted
+
+
+def test_a_resume_planned_again_caps_a_held_pass_s_frames_chosen_anew() -> None:
+    # Design's review of impl-fix-7, M1 (2026-12-04): plan_again pins the record's own tiles, and a
+    # frames' tile that no longer fits was given the held pass's own tile, over the cap: a record
+    # of whole frames whose own tiles are 1408/1024 (made on 22 GiB), resumed on 21, its frames'
+    # decode 1024 px. Chosen anew, it is capped: 832, the encode kept whole where it still fits.
+    recorded, again, _ = resumed_again(22, 21, Pins())
+    assert (recorded.encode_tiles, recorded.decode_tiles) == (Tiles(1408), Tiles(1024))
+    assert again.decode_tiles == Tiles(1024)
+    assert again.frame_tiles == FrameTiles(None, Tiles(832))
+    # Own tiles 1216/896 made on 18 GiB, resumed on 17: the frames a new job's there.
+    recorded, again, _ = resumed_again(18, 17, Pins())
+    assert (recorded.encode_tiles, recorded.decode_tiles) == (Tiles(1216), Tiles(896))
+    new, _ = planner.plan(round(17 * GIB), UHD, [Shot(0, 1)], Pins(), None, split=True)
+    assert again.frame_tiles == new.frame_tiles == FrameTiles(Tiles(1280), Tiles(832))
+    # The user's own pin still gives the frames the plan's own tile.
+    _, pinned, _ = resumed_again(22, 21, Pins(decode_tile=1024))
+    assert pinned.frame_tiles == FrameTiles(None, Tiles(1024))
+    # A record without the frames' tiles (a job begun before them) as before: its frames take the
+    # pass held at its recorded tile.
+    _, before, _ = resumed_again(22, 21, Pins(), frames=False)
+    assert before.frame_tiles == FrameTiles(Tiles(1280), Tiles(1024))
+
+
+def test_a_resume_planned_again_says_a_frames_tile_kept_from_the_record() -> None:
+    # Design's review of impl-fix-7, L7: on a resume planned again whose shape changed, a frames'
+    # tile kept as recorded is said kept (here the encode's whole frame, over the cap), the one
+    # chosen anew by the rule.
+    recorded, again, predicted = resumed_again(22, 21, Pins())
+    lines = [
+        line
+        for line in planner.said(
+            again,
+            predicted,
+            "Test Card",
+            UHD,
+            [Shot(0, 1)],
+            Pins(),
+            quality="deghost",
+            recorded_frame_tiles=recorded.frame_tiles,
+        )
+        if " of a frame alone: " in line
+    ]
+    kept = planner._KEPT  # pyright: ignore[reportPrivateUsage]
+    assert lines[0].startswith(f"plan: encode of a frame alone: untiled, {kept};")
+    assert lines[1].startswith(
+        "plan: decode of a frame alone: tiles of 832 px, 5 across, 3 down, the largest of at most"
+        " 832 px that fit"
+    )
+
+
+MIXED = ["standard", "deghost", "standard"]
+SMALL = (480, 640)  # within a frame alone's caps both ways (shot_plan.FRAME_*_TILE_MAX)
 
 
 @pytest.mark.parametrize(
-    ("free", "quality", "levels", "line"),
+    ("free", "target", "quality", "levels", "line"),
     [
-        # Frames in tiles of their own: a frame's scratch.
-        (6.91, "deghost", None, "0.01 GiB for a frame, each frame's pass alone;"),
-        # Both frames' passes untiled keep none: no frame's scratch, at deghost, for a source of
-        # one frame at standard, and in a job whose marks mix levels (the longest tiled shot's).
-        (10.91, "deghost", None, None),
-        (10.91, "standard", "one frame", None),
-        (10.91, "standard", ["standard", "deghost", "standard"],
-         "0.39 GiB for the longest tiled shot;"),
-        (6.91, "standard", ["standard", "deghost", "standard"],
+        # Frames in tiles of their own: a frame's scratch, at 1080p on the 8 and 12 GB cards
+        # (the 12 GB card's frames whole before the frames' cap, decided on 2026-12-04, its
+        # lines then the three below at 640x480).
+        (6.91, HD, "deghost", None, "0.01 GiB for a frame, each frame's pass alone;"),
+        (10.91, HD, "deghost", None, "0.01 GiB for a frame, each frame's pass alone;"),
+        (10.91, HD, "standard", "one frame", "0.01 GiB for a frame, each shot's one;"),
+        (10.91, HD, "standard", MIXED,
          "0.39 GiB for the longest tiled shot, or a frame where each frame's pass goes alone;"),
+        (6.91, HD, "standard", MIXED,
+         "0.39 GiB for the longest tiled shot, or a frame where each frame's pass goes alone;"),
+        # Both frames' passes untiled keep none (640x480, within both caps): no frame's scratch,
+        # at deghost, for a source of one frame at standard, and in a job whose marks mix levels
+        # (the longest tiled shot's).
+        (6.91, SMALL, "deghost", None, None),
+        (6.91, SMALL, "standard", "one frame", None),
+        (6.91, SMALL, "standard", MIXED, "0.06 GiB for the longest tiled shot;"),
     ],
 )  # fmt: skip
 def test_the_scratch_line_says_a_frames_where_a_frame_keeps_one(
-    free: float, quality: str, levels: list[str] | str | None, line: str | None
+    free: float,
+    target: tuple[int, int],
+    quality: str,
+    levels: list[str] | str | None,
+    line: str | None,
 ) -> None:
     # The plan's scratch line where the plan has the frames' tiles (Plan.frame_tiles; design's
     # second review of impl-fix-6, R2-L3, 2026-12-02), on impl-box-14's emulated 8 and 12 GB
-    # cards at 1080p: the 8 GB card's frames tiled, the 12 GB card's untiled.
+    # cards: the frames tiled at 1080p, untiled at 640x480.
     shots_ = [Shot(0, 30), Shot(30, 117), Shot(117, 150)]
     if levels == "one frame":
         shots_, levels = [Shot(0, 1)], None
     planned = planned_shots(shots_, levels or quality)
     alone: dict[str, Any] = {"alone": True} if isinstance(levels, list) else {}
     made, predicted = planner.plan(
-        round(free * GIB), HD, planned, Pins(), 64 * GIB, split=True, **alone
+        round(free * GIB), target, planned, Pins(), 64 * GIB, split=True, **alone
     )
     assert made.frame_tiles is not None
     said = planner.said(
-        made, predicted, "Test Card", HD, shots_, Pins(), quality=quality, levels=levels
+        made, predicted, "Test Card", target, shots_, Pins(), quality=quality, levels=levels
     )
     [scratch] = [each for each in said if each.startswith("plan: scratch:")]
     if line is None:

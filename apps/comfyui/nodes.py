@@ -81,7 +81,13 @@ from seedvr2x.errors import HostShort, Refusal
 from seedvr2x.memory import Reading
 from seedvr2x.passes import Plan
 from seedvr2x.shot_pass import NonFinite
-from seedvr2x.shot_plan import HOST_RESIDENT, PHASES, Peaks
+from seedvr2x.shot_plan import (
+    FRAME_DECODE_TILE_MAX,
+    FRAME_ENCODE_TILE_MAX,
+    HOST_RESIDENT,
+    PHASES,
+    Peaks,
+)
 from seedvr2x.shot_plan import plan as shot_plan
 from seedvr2x.shotruns import QUALITY, each_frame, planned_shots, shot_runs
 from seedvr2x.shots import Shot
@@ -350,14 +356,24 @@ SwapType = io.Custom("SEEDVR2X_BLOCKS_SWAPPED")
 WindowType = io.Custom("SEEDVR2X_WINDOW")
 
 
-def _tile_input(name: str, pass_: str) -> Any:
+def _tile_input(name: str, pass_: str, frames: bool = False) -> Any:
+    """A tile socket of an upscale node; `frames`, Upscale Video's: where each frame is upscaled
+    on its own, the plan's tiles are capped (shot_plan.FRAME_ENCODE_TILE_MAX and
+    FRAME_DECODE_TILE_MAX, research/docs/frame-tiles.md); a picture's are not."""
+    cap = FRAME_ENCODE_TILE_MAX if pass_ == "encode" else FRAME_DECODE_TILE_MAX
+    alone = (
+        f" Where each frame is upscaled on its own (quality deghost, or a video of one frame), at"
+        f" most {cap} px, within about 6% of the fastest tile sizes measured."
+        if frames
+        else ""
+    )
     return TileType.Input(
         name,
         display_name=plans.LABELS[name],
         optional=True,
         tooltip=f"Optional: connect a seedvr2x Tile node to set the tile size of the VAE {pass_}."
         " Unconnected, the plan chooses: the whole image at once if it fits the card, else the"
-        " largest tile that does.",
+        f" largest tile that does.{alone}",
     )
 
 
@@ -892,8 +908,8 @@ class UpscaleVideo(io.ComfyNode):
                     " them.",
                 ),
                 _window_input(),
-                _tile_input("encode_tile", "encode"),
-                _tile_input("decode_tile", "decode"),
+                _tile_input("encode_tile", "encode", frames=True),
+                _tile_input("decode_tile", "decode", frames=True),
                 _swap_input(),
             ],
             outputs=[
@@ -1695,11 +1711,15 @@ class Tile(io.ComfyNode):
                 "A tile size for seedvr2x's upscale nodes: connect it to their encode tile or"
                 " decode tile input. The VAE turns the image into what the model works on (the"
                 " encode) and back (the decode) in square tiles of this many output pixels,"
-                " blended at their seams. A larger tile is faster and takes more of the graphics"
-                " card; a smaller one leaves more room for the model, and has more seams to"
-                " blend. Whole image at once: no tiles, the fastest, and the most memory. Leave"
-                " the upscale node's input unconnected and the plan chooses for you: the whole"
-                " image at once if it fits the card, else the largest tile that does." + _FROM_INT
+                " blended at their seams. A larger tile takes more of the graphics card; a"
+                " smaller one leaves more room for the model, and has more seams to blend. Whole"
+                " image at once: no tiles, and the most memory. Leave the upscale node's input"
+                " unconnected and the plan chooses for you: the whole image at once if it fits"
+                " the card, else the largest tile that does; but where Upscale Video upscales"
+                " each frame on its own (quality deghost, or a video of one frame), at most"
+                f" {FRAME_ENCODE_TILE_MAX} px to encode and {FRAME_DECODE_TILE_MAX} px to decode,"
+                " one frame alone having run fastest in medium tiles, the whole frame and the"
+                " largest tiles measured slower." + _FROM_INT
             ),
             inputs=[
                 io.Int.Input(

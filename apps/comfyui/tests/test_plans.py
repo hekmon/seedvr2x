@@ -112,6 +112,37 @@ def test_the_handle_and_the_reports_inputs_name_no_folder_of_the_users(tmp_path:
         assert str(tmp_path) not in str(shown) and "someone" not in str(shown), (name, shown)
 
 
+def test_the_tile_texts_say_a_frame_alone_s_cap_on_upscale_video_alone() -> None:
+    # Design's review of impl-fix-7, M2 (2026-12-04): where each frame is upscaled on its own, the
+    # plan takes tiles of at most 1280 px to encode and 832 px to decode, which ran within about
+    # 6% of the fastest sides measured (research/docs/frame-tiles.md); pictures are not capped,
+    # and no text calls a larger tile or the whole image faster.
+    unconnected = (
+        "Unconnected, the plan chooses: the whole image at once if it fits the card, else the"
+        " largest tile that does."
+    )
+    image, video = schema_inputs(nodes.UpscaleImage), schema_inputs(nodes.UpscaleVideo)
+    for name, cap in (("encode_tile", 1280), ("decode_tile", 832)):
+        assert image[name].tooltip.endswith(unconnected)
+        assert "upscaled on its own" not in image[name].tooltip
+        assert video[name].tooltip.endswith(
+            f"{unconnected} Where each frame is upscaled on its own (quality deghost, or a video of"
+            f" one frame), at most {cap} px, within about 6% of the fastest tile sizes measured."
+        )
+    description = nodes.Tile.GET_SCHEMA().description
+    assert "faster" not in description and "the fastest" not in description
+    # Its sentences after the seams, word for word (design, 2026-12-04, W2): the cap and the
+    # measure scoped to Upscale Video's frames alone, nothing of them reaching Upscale Image's.
+    assert (
+        "has more seams to blend. Whole image at once: no tiles, and the most memory. Leave the"
+        " upscale node's input unconnected and the plan chooses for you: the whole image at once if"
+        " it fits the card, else the largest tile that does; but where Upscale Video upscales each"
+        " frame on its own (quality deghost, or a video of one frame), at most 1280 px to encode"
+        " and 832 px to decode, one frame alone having run fastest in medium tiles, the whole"
+        " frame and the largest tiles measured slower." in description
+    )
+
+
 def test_the_models_nodes_labels_placeholder_and_tooltips_say_what_they_are() -> None:
     """The user's Desktop test, 2026-11-05: the folder's id showed, the % unsaid, the RAM's
     choice unclear."""

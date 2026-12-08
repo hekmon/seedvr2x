@@ -21,10 +21,12 @@ from seedvr2x.errors import PinRefused, Refusal, Setting
 from seedvr2x.files import on_windows_drive
 from seedvr2x.frames import output_size, padded_size
 from seedvr2x.memory import Reading
-from seedvr2x.passes import Plan, Shapes, Tiles
+from seedvr2x.passes import FrameTiles, Plan, Shapes, Tiles
 from seedvr2x.peaks import MARGIN, VAE_ROOM
 from seedvr2x.shot_plan import (
     DIT_FORMATS,
+    FRAME_DECODE_TILE_MAX,
+    FRAME_ENCODE_TILE_MAX,
     Peaks,
     Pins,
     PlanError,
@@ -367,7 +369,8 @@ def plan_again(
     The result is a plan whose parts are the recorded ones or the planner's own (Plan.window,
     Plan.encode_tiles, Plan.decode_tiles, and a frame alone's, Plan.frame_encode_tiles and
     Plan.frame_decode_tiles: the recorded frames' tiles kept where they still fit, plan's
-    `frame_tiles`): the caller compares them. A record without the frames' tiles, made before
+    `frame_tiles`, else chosen anew and capped, the command line's own pins alone the frames',
+    plan's `frame_pins`): the caller compares them. A record without the frames' tiles, made before
     them, is planned as plan makes it: a frame's plan's frames take the recorded pair where its
     pass stays pinned and tiles chosen anew by one frame's figures where it is released, a job
     whose marks mix levels gets none (plan's `alone` is inferred from a record's frames' tiles
@@ -409,6 +412,11 @@ def plan_again(
                 # on or off, the room (a rung that changes no bit) free to be taken again.
                 tail_frames=recorded.tail_frames,
                 frame_tiles=recorded.frame_tiles,
+                # A frames' tile chosen anew is capped: the recorded own tiles held here are
+                # pins of the plan's own passes, not of the frames', which only the command
+                # line's give the plan's own (design's review of impl-fix-7, M1, 2026-12-04). A
+                # record without them keeps the held pins, its frames the recorded pair.
+                frame_pins=pins if recorded.frame_tiles is not None else None,
             )
         except PlanError as again:
             error = again
@@ -637,6 +645,7 @@ def said(
     unmarked: int | None = None,
     deband: bool = False,
     recorded: bool = False,
+    recorded_frame_tiles: FrameTiles | None = None,
     layouts: Sequence[Sequence[tuple[int, int]]] | None = None,
     disk: str | None = None,
     compile_cache: Path | None = None,
@@ -663,8 +672,10 @@ def said(
     were kept from the job's record so that the output stays bit for bit (plan's `recorded`):
     their lines say so in place of the rule. A window the planner shortened for the host's
     memory, tiles it shrank for it, say what the card alone gives and why it isn't taken
-    (Peaks.shortened, Peaks.shrunk). The lines stay short, one terminal line where they can, two
-    at most; the manual's words.
+    (Peaks.shortened, Peaks.shrunk). recorded_frame_tiles: the recorded frames' tiles of a resume
+    planned again (plan_again), whose shape changed: a frame alone's line says a pass's tile kept
+    where it is the record's (design's review of impl-fix-7, L7, 2026-12-04). The lines stay short,
+    one terminal line where they can, two at most; the manual's words.
 
     layouts: each shot's windows (latents [start, end)) where a job holds runs of its own window
     cap, made under a cap the plan no longer lays out (manifest.WINDOW_CAP; a shape planned again
@@ -799,7 +810,18 @@ def said(
     ):
         lines.append(_vae_pass_said(job, phase, tiles, pin, recorded, predicted.shrunk))
         if plan.frame_tiles is not None:
-            lines.append(_frame_pass_said(job, phase, tiles, frame, pin, recorded, framed))
+            # A resume planned again keeps the recorded frames' tile where it still fits
+            # (plan_again): said kept, whatever the cap (design's review of impl-fix-7, L7).
+            kept = recorded or (
+                recorded_frame_tiles is not None
+                and frame
+                == (
+                    recorded_frame_tiles.encode
+                    if phase == "encode"
+                    else recorded_frame_tiles.decode
+                )
+            )
+            lines.append(_frame_pass_said(job, phase, tiles, frame, pin, kept, framed))
     room = VAE_ROOM if plan.vae_floor is None else plan.vae_floor
     if predicted.reading.allocator in (memory.SEGMENTS, memory.POOL):
         # The reserve by step (the card line) replaces the flat room there: this is its floor
@@ -1073,8 +1095,10 @@ def _frame_pass_said(
 ) -> str:
     """The plan's line of a frame alone's encode or decode (said), where the plan has the
     frames' tiles (Plan.frame_tiles): untiled, or its tiles and grid; why: pinned, kept from the
-    record, the whole frame or the largest tiles that fit by one frame's figures beside the same
-    place, or the plan's own `tiles` where none larger fits (DESIGN.md, Each frame on its own,
+    record, the whole frame where a tile of the frames' cap would cover it, or the largest tiles
+    of at most the cap (shot_plan.FRAME_ENCODE_TILE_MAX, FRAME_DECODE_TILE_MAX, decided on
+    2026-12-04) that fit by one frame's figures beside the same place, or the plan's own `tiles`
+    where none larger within the cap fits, or none within it (DESIGN.md, Each frame on its own,
     "Its VAE plan, a frame's"); and whose the plan's own tiles are: the calibration's passes',
     and the packed shots' unless the plan is a frame's (`framed`: every shot it is made for of
     one frame, all in the frames' tiles, run._passes)."""
@@ -1083,16 +1107,28 @@ def _frame_pass_said(
     else:
         rows, columns = peaks.grid_shapes(job.padded, frame)
         said = f"tiles of {frame.size} px, {columns} across, {rows} down"
+    cap = FRAME_ENCODE_TILE_MAX if phase == "encode" else FRAME_DECODE_TILE_MAX
+    # Whether the frames' pass, where it is the plan's own, is over the cap: untiled, where a
+    # tile of the cap's side wouldn't cover the frame (shot_plan._alone_pass).
+    over = not peaks.covers(job.padded, Tiles(cap)) if frame is None else frame.size > cap
     if pin is not None:
         why = f"pinned by --{phase}-tile"
     elif recorded:
         why = _KEPT
+    elif frame == tiles and over:
+        why = f"the plan's own, no tile of at most {cap} px fitting by one frame's figures"
     elif frame is None:
-        why = "the whole frame fitting by one frame's figures, beside the same place of the DiT"
+        why = (
+            f"the whole frame, no side over a frame alone's {cap} px, fitting by one frame's"
+            " figures, beside the same place of the DiT"
+        )
     elif frame == tiles:
-        why = "the plan's own, none larger fitting by one frame's figures"
+        why = f"the plan's own, none larger up to {cap} px fitting by one frame's figures"
     else:
-        why = "the largest that fit by one frame's figures, beside the same place of the DiT"
+        why = (
+            f"the largest of at most {cap} px that fit by one frame's figures, beside the same"
+            " place of the DiT"
+        )
     whose = (
         "the calibration's passes" if framed else "the calibration's passes and the packed shots"
     )

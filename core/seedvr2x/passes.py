@@ -165,14 +165,16 @@ class Plan:
     vae_floor: int | None = field(default=None, repr=False)
 
     # What shapes the output of a job's shots of one frame (FrameTiles): the tiles a frame alone
-    # takes, the largest that fit each VAE phase by one frame's figures beside the place the
-    # plan's own tiles (encode_tiles, decode_tiles) were planned with, never smaller than them;
-    # those the calibration's passes over 5 and 13 frames and the job's longer shots take; a
-    # pinned tile is the frames' too. None: a frame alone takes the plan's own, in a job without
-    # a shot of one frame, compiled (a compiled pass of one frame is not measured), or begun
-    # before the frames' tiles (2026-12-01), whose record holds one pair. A resume takes them as
-    # recorded; the record holds their keys only when they are set, so that every other plan's
-    # record is as before.
+    # takes, of at most 1280 px to encode and 832 px to decode, the largest that fit each VAE
+    # phase by one frame's figures beside the place the plan's own tiles (encode_tiles,
+    # decode_tiles) were planned with, never smaller than the plan's own where those are within
+    # that cap, the plan's own where none fits (shot_plan._alone_pass, decided on 2026-12-04), the
+    # plan's own being those the calibration's passes over 5 and 13 frames and the job's longer
+    # shots take; a pinned tile is the frames' too. None: a frame alone takes the plan's own, in
+    # a job without a shot of one frame, compiled (a compiled pass of one frame is not measured),
+    # or begun before the frames' tiles (2026-12-01), whose record holds one pair. A resume takes
+    # them as recorded; the record holds their keys only when they are set, so that every other
+    # plan's record is as before.
     frame_tiles: FrameTiles | None = field(default=None, repr=False)
 
     @property

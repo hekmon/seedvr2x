@@ -310,8 +310,8 @@ def test_an_int8_run_is_refused_where_torch_s_tf32_is_forced_in_cublas(
 @pytest.mark.parametrize(
     ("total", "packed", "framed"),
     [
-        (8.0, "decode 576 px · encode 640 px · 24", "decode 1088 px · encode whole · 23"),
-        (12.0, "decode 640 px · encode 896 px · 15", "decode whole · encode whole · 13"),
+        (8.0, "decode 576 px · encode 640 px · 24", "decode 832 px · encode 1280 px · 23"),
+        (12.0, "decode 640 px · encode 896 px · 15", "decode 832 px · encode 1280 px · 13"),
     ],
 )  # fmt: skip
 def test_a_frame_alones_plan_takes_the_frames_tiles(
@@ -320,9 +320,10 @@ def test_a_frame_alones_plan_takes_the_frames_tiles(
     # A 1080p clip on a small stand-in card: at standard its shot's VAE passes are planned by the
     # video slice's figures and tiled; at deghost the plan's place is the slice's too, and each
     # frame's tiles by one frame's figures beside it (DESIGN.md, Each frame on its own, "Its VAE
-    # plan, a frame's"): larger tiles or none, which the line says. A clip of one frame at
-    # standard is a frame's plan too, its frame in the frames' tiles, which the line says as well
-    # (design's second review of impl-fix-6, R2-L1, 2026-12-02).
+    # plan, a frame's"): larger tiles, of at most 1280 px to encode and 832 px to decode (decided
+    # on 2026-12-04; 1088/whole at 8 GB and whole/whole at 12 GB before), which the line says. A
+    # clip of one frame at standard is a frame's plan too, its frame in the frames' tiles, which
+    # the line says as well (design's second review of impl-fix-6, R2-L1, 2026-12-02).
     management.card.total = round(total * GIB)
     frames = torch.zeros((5, 1080, 1920, 3), dtype=torch.float32)
     said: dict[str, str] = {}

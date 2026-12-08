@@ -28,7 +28,7 @@ from test_peaks import (
     vae_fits,
 )
 
-from seedvr2x import memory, peaks, shot_plan, weights
+from seedvr2x import memory, peaks, shot_plan, still_plan, weights
 from seedvr2x.errors import (
     CompileRefused,
     HostShort,
@@ -3271,25 +3271,27 @@ def side(tiles: Tiles | None) -> float:
     [
         # The place a frame's plan had before 03, the video slice's figures (its tiles the
         # calibration's, its swapped blocks, what of the DiT the encode and the decode keep, the
-        # decoder's tail at 8 GB), kept; the frames' tiles, by one frame's figures beside it.
+        # decoder's tail at 8 GB), kept; the frames' tiles, by one frame's figures beside it, at
+        # most 1280 px to encode and 832 px to decode (decided on 2026-12-04: whole frames at 12
+        # and 16 GB, 2048/1792 at 16 GB in 4K, before the cap).
         (8, HD, Plan(1, Tiles(512), Tiles(512), 25, 1, 0, vae_in_dit=False, tail_frames=True),
          FrameTiles(Tiles(1024), Tiles(832))),
         (12, HD, Plan(1, Tiles(768), Tiles(640), 16, 2, 0, vae_in_dit=False),
-         FrameTiles(None, None)),
+         FrameTiles(Tiles(1280), Tiles(832))),
         (16, HD, Plan(1, Tiles(1088), Tiles(832), 6, 0, 0, vae_in_dit=False),
-         FrameTiles(None, None)),
+         FrameTiles(Tiles(1280), Tiles(832))),
         (16, UHD, Plan(1, Tiles(1088), Tiles(832), 10, 0, 0, vae_in_dit=False),
-         FrameTiles(Tiles(2048), Tiles(1792))),
+         FrameTiles(Tiles(1280), Tiles(832))),
     ],
 )  # fmt: skip
-def test_a_frames_plan_keeps_the_slices_place_its_frames_take_larger_tiles(
+def test_a_frames_plan_keeps_the_slices_place_its_frames_take_their_own_tiles(
     card: int, target: tuple[int, int], place: Plan, frames: FrameTiles
 ) -> None:
+    # The pairs held exactly: the cap can give the frames smaller tiles than the plan's own (the
+    # RTX 5090 at 4K, test_a_plans_own_tiles_over_the_cap_give_its_frames_smaller_ones).
     made, _ = frame_plan(EMULATED[card], target)
     assert replace(bare(made), frame_tiles=None) == place
     assert made.frame_tiles == frames
-    assert side(frames.encode) >= side(place.encode_tiles)
-    assert side(frames.decode) >= side(place.decode_tiles)
 
 
 @pytest.mark.parametrize("card", CARDS)
@@ -3452,22 +3454,131 @@ def test_a_resume_places_the_dit_around_the_frames_tiles_too() -> None:
     # at 11.9: the place planned around the recorded frames' tiles as well as the plan's own,
     # the decode keeping one block of the DiT where the same record without the frames' pair
     # keeps two (design's second review of impl-fix-6, R2-L4, 2026-12-02), both within the
-    # budget.
+    # budget. The record holds the pair that plan chose before the frames' cap (2026-12-04),
+    # 1536/1152, over the cap: a recorded pair is taken as recorded.
     new, _ = frame_plan(held_at(12), UHD)
-    assert new.frame_tiles == FrameTiles(Tiles(1536), Tiles(1152))
+    assert new.frame_tiles == FrameTiles(Tiles(1280), Tiles(832))
     assert (new.encode_tiles, new.decode_tiles) == (Tiles(704), Tiles(512))
-    record = new.record()
+    record = replace(new, frame_tiles=FrameTiles(Tiles(1536), Tiles(1152))).record()
     without = {name: value for name, value in record.items() if not name.startswith("frame_")}
     kept: dict[str, tuple[Plan, Any]] = {
         name: frame_plan(held_at(11.9), UHD, recorded=Plan.recorded(each))
         for name, each in (("with", record), ("without", without))
     }
-    assert kept["with"][0].frame_tiles == new.frame_tiles
+    assert kept["with"][0].frame_tiles == FrameTiles(Tiles(1536), Tiles(1152))
     assert kept["without"][0].frame_tiles is None
     assert [kept[name][0].resident_decode for name in ("with", "without")] == [1, 2]
     for _, predicted in kept.values():
         for phase in ("encode", "dit", "decode"):
             assert predicted.need(phase) <= predicted.budget, phase
+
+
+# The 96 GB card alone, 94.26 GiB free, as impl-box-19's runs read it (2026-12-04), a driver that
+# refuses; the RTX 5090 beside its desktop under WSL2, 26.58 GiB free on the whole card by NVML,
+# its driver reporting 30.03 to the process, the plan counting on 26.08 (impl-wsl2-14's 4K plan).
+BOX_19 = round(94.26 * GIB)
+WSL2N = Reading(
+    round(30.03 * GIB), round(26.58 * GIB), round(26.08 * GIB), True, GIB // 2, memory.SEGMENTS
+)
+CAPPED = FrameTiles(Tiles(shot_plan.FRAME_ENCODE_TILE_MAX), Tiles(shot_plan.FRAME_DECODE_TILE_MAX))
+
+
+def test_the_frames_caps_are_the_decided_sides() -> None:
+    # A frame alone takes tiles of at most 1280 px to encode and 832 px to decode (decided on
+    # 2026-12-04, research/docs/frame-tiles.md), each on the planner's grid of tiles.
+    assert CAPPED == FrameTiles(Tiles(1280), Tiles(832))
+    for side in (shot_plan.FRAME_ENCODE_TILE_MAX, shot_plan.FRAME_DECODE_TILE_MAX):
+        assert peaks.TILE_MIN <= side <= peaks.TILE_MAX
+        assert side % peaks.TILE_STEP == 0
+
+
+@pytest.mark.parametrize(
+    ("target", "own"), [(HD, (None, None)), (UHD, (None, Tiles(2048)))]
+)  # fmt: skip
+def test_a_card_that_holds_the_whole_frame_gives_its_frames_the_capped_tiles(
+    target: tuple[int, int], own: tuple[Tiles | None, Tiles | None]
+) -> None:
+    # On the 96 GB card a frame alone fits whole, and took it before the cap; its pass is slower
+    # whole than in tiles of the capped sides (research/docs/frame-tiles.md), so it takes those.
+    made, predicted = frame_plan(BOX_19, target)
+    assert (made.encode_tiles, made.decode_tiles) == own
+    assert made.frame_tiles == CAPPED
+    for phase in ("encode", "dit", "decode"):
+        assert predicted.need(phase) <= predicted.budget, phase
+
+
+def test_a_frames_largest_tiles_under_the_cap_are_taken_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An emulated 8 GB card at 4K: the largest a frame alone fits, 1088/832, is within the cap,
+    # the same pair as with no cap.
+    made, _ = frame_plan(EMULATED[8], UHD)
+    assert made.frame_tiles == FrameTiles(Tiles(1088), Tiles(832))
+    monkeypatch.setattr(shot_plan, "FRAME_ENCODE_TILE_MAX", peaks.TILE_MAX)
+    monkeypatch.setattr(shot_plan, "FRAME_DECODE_TILE_MAX", peaks.TILE_MAX)
+    assert frame_plan(EMULATED[8], UHD)[0].frame_tiles == made.frame_tiles
+
+
+def test_a_plans_own_tiles_over_the_cap_give_its_frames_smaller_ones() -> None:
+    # The RTX 5090 at 4K beside its desktop: the plan's own 1472/1088 (the calibration's passes),
+    # its frames whole/2048 before the cap, 1280/832 now, each smaller than the plan's own.
+    made, predicted = frame_plan(WSL2N, UHD)
+    assert (made.encode_tiles, made.decode_tiles) == (Tiles(1472), Tiles(1088))
+    assert made.frame_tiles == CAPPED
+    for phase in ("encode", "dit", "decode"):
+        assert predicted.need(phase) <= predicted.budget, phase
+
+
+def test_a_frame_within_the_cap_on_one_pass_takes_it_whole() -> None:
+    # A 720p output: its padded 1280-px side is covered by an encode tile of the cap's side, so
+    # the encode is whole (never a tile that covers the frame, which a record refuses); the
+    # decode, whose cap is under it, in 832-px tiles.
+    target = (720, 1280)
+    assert peaks.covers(padded_size(target), Tiles(shot_plan.FRAME_ENCODE_TILE_MAX))
+    made, _ = frame_plan(BOX_19, target)
+    assert made.frame_tiles == FrameTiles(None, Tiles(832))
+
+
+@pytest.mark.parametrize(
+    ("pins", "frames"),
+    [
+        (Pins(decode_tile=1024), FrameTiles(Tiles(1280), Tiles(1024))),
+        (Pins(encode_tile=0), FrameTiles(None, Tiles(832))),
+        (Pins(encode_tile=1536, decode_tile=0), FrameTiles(Tiles(1536), None)),
+    ],
+)  # fmt: skip
+def test_a_pinned_pass_gives_its_frames_the_pin_over_the_cap(
+    pins: Pins, frames: FrameTiles
+) -> None:
+    # A pin is the frames' too, whatever the cap; the pass not pinned is capped.
+    made, _ = shot_plan.plan(BOX_19, HD, [Shot(0, 1)], pins, None, split=True)
+    assert made.frame_tiles == frames
+
+
+def test_a_compiled_frames_plan_has_no_frames_tiles_as_before() -> None:
+    # --compile: a compiled pass of one frame is not measured, so a frame takes the plan's own.
+    made, _ = shot_plan.plan(BOX_19, HD, [Shot(0, 1)], NO_PINS, None, split=True, compile_vae=True)
+    assert made.frame_tiles is None
+
+
+def test_a_resume_planned_again_keeps_recorded_whole_frames_where_they_fit() -> None:
+    # A record whose frames went whole (a job begun before the cap), planned again: each pass
+    # kept whole where a frame alone still fits whole, over the cap (one job, one tiling); on a
+    # card where it no longer does, chosen anew, capped.
+    whole = FrameTiles(None, None)
+    kept, _ = frame_plan(BOX_19, HD, frame_tiles=whole)
+    assert kept.frame_tiles == whole
+    anew, _ = frame_plan(EMULATED[8], HD, frame_tiles=whole)
+    assert anew.frame_tiles == FrameTiles(Tiles(1024), Tiles(832))
+
+
+def test_a_pictures_plan_keeps_the_largest_tiles_that_fit() -> None:
+    # Pictures are not capped (still_plan): on the 96 GB card a 1080p picture is whole both ways.
+    plan = still_plan.plan(
+        (1920, 1080), BOX_19, None, process=round(2.4 * GIB), input_pixels=1920 * 1080
+    )
+    tiles = still_plan.tiles(plan, HD)
+    assert (tiles.encode, tiles.decode) == (None, None)
 
 
 def test_frames_tiles_that_are_the_plans_own_count_the_slices_figure_alone() -> None:
