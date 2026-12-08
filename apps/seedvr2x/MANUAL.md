@@ -827,7 +827,10 @@ latent of its own, so that no drawing is packed with another:
   about 90% of the time and the picture was clean.
 - **What it costs:** about twice `standard`'s time, measured over an episode on a 96 GB card and
   on an RTX 5090, a frame's memory, and no frames kept on disk between runs. `--plan` prints its
-  time on your card with every level's.
+  time on your card with every level's. Its frames take tiles of at most 1280 pixels to encode
+  and 832 to decode, within 6% of the fastest side measured, where the largest tiles measured ran
+  7 to 34% slower and the whole frame 14 to 76% slower ([the plan](#the-plan)); the episodes were
+  measured before that.
 - **For animation:** nothing was measured on live action. Which level an animated source wants,
   and when to add `--deband`, is [animation](#animation)'s.
 
@@ -1427,7 +1430,13 @@ own, of one latent ([still pictures](#still-pictures)).
 - **Then the largest tiles,** for the decode, then for the encode, and none where the whole
   frame fits. The DiT leaves the GPU for the VAE's phases before a tile shrinks. Tiles are
   squares of 512 to 2048 pixels, in steps of 64, overlapping by 64, cut off at the picture's
-  edges. A frame takes the same time whatever the tile.
+  edges. A shot's frames take about the same time whatever the tile: within about 6% at
+  `standard` on the 96 GB card. A frame upscaled on its own, at `deghost`, is the exception: its
+  passes ran slower in the largest tiles that fit and slower still whole, so it takes tiles of at
+  most 1280 pixels to encode and 832 to decode, the largest of those that fit, and the whole frame
+  only where it is no larger. In tiles of those sides or near them its units ran 8.5% shorter on
+  an RTX 5090 at 1080p (1088/832 against whole frames) to 19.6% on the 96 GB card at 4K (1280/832
+  against a 2048-px decode).
 - **Every VAE pass keeps 1.25 GiB of the budget free,** the VAE's room, for the large pieces of
   memory a pass asks for at once. Packed closer, a pass can run and give other frames without a
   word: cuDNN, refused a workspace, falls back to other kernels
