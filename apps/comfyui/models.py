@@ -40,12 +40,13 @@ import gc
 import logging
 import os
 import random
+import sys
 import traceback
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import comfy.model_management as management
 import numpy as np
@@ -65,6 +66,7 @@ from .progress import (
     FAILED,
     FREEING,
     FREEING_SAID,
+    NO_CPU,
     STOPPED,
     STOPPED_SAID,
     Preparing,
@@ -170,6 +172,90 @@ def decide_keeping(handle: Handle) -> plans.Keeping:
 # ---- The card and the machine behind a run -------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Hardware:
+    """What the machine is, as the nodes' refusal of one they don't run on reads it
+    (refuse_unsupported): `platform` is sys.platform; `hip` is a ROCm build of torch; `device_type`
+    is the type of the device ComfyUI runs on ("cuda", "cpu", "xpu", ...), `index` its index; `cuda`
+    whether torch finds a CUDA device; `bf16` whether it computes in bfloat16 and `integrated`
+    whether its memory is the system's, both read only where there is a CUDA device (True and
+    False elsewhere, unread), and `name` its name."""
+
+    platform: str
+    hip: bool
+    device_type: str
+    index: int
+    cuda: bool
+    bf16: bool
+    integrated: bool
+    name: str
+
+
+_hardware: Hardware | None = None
+
+
+def hardware() -> Hardware:
+    """The machine as torch and ComfyUI find it (read_hardware), read at the first node's run and
+    kept for the process: the machine doesn't change while ComfyUI runs, and a card asked again
+    at every run would be asked after an error had failed it (refuse_unsupported refuses a failed
+    card before this). The one place the refusal of an unsupported machine reads, so that no
+    logic of it touches torch."""
+    global _hardware
+    if _hardware is None:
+        _hardware = read_hardware()
+    return _hardware
+
+
+def read_hardware() -> Hardware:
+    """The machine as torch and ComfyUI find it, read now. The card is asked only where ComfyUI's
+    device is CUDA's and torch finds one, so that no other machine meets a CUDA call; its
+    bfloat16 with it made the current device, since torch's is_bf16_supported takes no device and
+    reads the current one (torch 2.12 to 2.14)."""
+    device = management.get_torch_device()
+    device_type = str(getattr(device, "type", ""))
+    index = int(getattr(device, "index", None) or 0)
+    hip = torch.version.hip is not None
+    cuda = bool(torch.cuda.is_available())
+    bf16, integrated, name = False, False, ""
+    if cuda and device_type == "cuda" and not hip:
+        with torch.cuda.device(index):
+            bf16 = bool(torch.cuda.is_bf16_supported())
+        properties = cast(Any, torch.cuda.get_device_properties)(index)  # pyright: ignore[reportUnknownMemberType]
+        integrated = bool(properties.is_integrated)
+        name = str(torch.cuda.get_device_name(index))
+    return Hardware(sys.platform, hip, device_type, index, cuda, bf16, integrated, name)
+
+
+def refuse_unsupported() -> None:
+    """Raises words.Refused where the machine is none the nodes run on: every node calls it first,
+    before anything is downloaded, read or built (the nodes are listed on any machine, and refuse
+    at their run). In this order: a system other than Linux and Windows, a ROCm build of torch, a
+    device of ComfyUI's that is not CUDA's (the CPU in the words of before, an Intel card, any
+    other by its type), no CUDA device found by torch, a card whose memory is the system's, a card
+    without bfloat16 (the number format the model runs in). A card a CUDA error failed
+    (waiting.failed) is never asked: a run made on it already, so the machine is one the nodes run
+    on, and each node's own refusal of a failed card follows as before this check (the upscale
+    nodes' session, Cuts; the Models node never touches the card)."""
+    device = management.get_torch_device()
+    if getattr(device, "type", "") == "cuda" and waiting.failed(int(device.index or 0)) is not None:
+        return
+    found = hardware()
+    if found.platform not in ("linux", "win32"):
+        raise words.unsupported_system(found.platform)
+    if found.hip:
+        raise words.unsupported_amd()
+    if found.device_type == "cpu":
+        raise words.no_cuda("ComfyUI is running on the CPU", NO_CPU)
+    if found.device_type != "cuda":
+        raise words.unsupported_device(found.device_type)
+    if not found.cuda:
+        raise words.no_cuda("torch finds no CUDA device")
+    if found.integrated:
+        raise words.shared_memory(found.name)
+    if not found.bf16:
+        raise words.no_bf16()
+
+
 class Machine(Protocol):
     """What a run reads of the machine and does on its card: the real one (CudaMachine) and the
     tests' on the CPU. `device` is the card, the one ComfyUI loads its models on."""
@@ -208,15 +294,10 @@ class CudaMachine:
     to torch's own allocator."""
 
     def __init__(self) -> None:
+        # The refusal of a machine the nodes don't run on, in its order and words (the nodes call
+        # it at their start too): nothing is built on such a machine.
+        refuse_unsupported()
         device = management.get_torch_device()
-        if getattr(device, "type", "") != "cuda":
-            raise words.no_cuda("ComfyUI is running on the CPU")
-        if not torch.cuda.is_available():
-            raise words.no_cuda("torch finds no CUDA device")
-        if not torch.cuda.is_bf16_supported():
-            raise words.no_cuda(
-                "this graphics card can't compute in bfloat16, the number format the model runs in"
-            )
         self.torch = torch
         self.device = device
         _startup()

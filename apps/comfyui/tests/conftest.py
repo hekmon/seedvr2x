@@ -15,7 +15,7 @@ from comfy.utils import ProgressBar
 from comfyui import console, models, progress
 from library_fixtures import no_card_failed, no_driver_asked, one_to_one_clock  # noqa: F401
 from stand_ins import cpu_models  # noqa: F401
-from standins import Lines, machine, not_a_status, on_the_cpu  # noqa: F401
+from standins import SUPPORTED, Lines, machine, not_a_status, on_the_cpu  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
@@ -121,3 +121,13 @@ def comfy_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     folder.mkdir()
     monkeypatch.setattr(folder_paths, "temp_directory", str(folder))
     return folder
+
+
+@pytest.fixture(autouse=True)
+def a_supported_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The machine every test runs on is one the nodes run on (Linux, an NVIDIA card with its own
+    memory and bfloat16, ComfyUI's device CUDA's): models.hardware is read through one seam, and
+    the tests that hold a refusal of another machine set their own (tests/test_unsupported.py)."""
+    monkeypatch.setattr(models, "hardware", lambda: SUPPORTED)
+    # The reading kept for the process (models.hardware) starts unread in every test.
+    monkeypatch.setattr(models, "_hardware", None)

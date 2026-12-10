@@ -123,7 +123,9 @@ apps/comfyui/            seedvr2x's ComfyUI nodes: not a uv project, they run in
                          auto/on/off against ComfyUI's cap; the inputs' values as pins and
                          the plan in the nodes' words (`LEVELS`, the library's four; at
                          deghost a frame's plan, each frame upscaled on its own said where the
-                         windows are)
+                         windows are); what the machine is (`hardware`, the one seam) and
+                         its refusal where the nodes don't run (`refuse_unsupported`), which
+                         every node and `CudaMachine` call first
   progress.py            what the nodes show while they run: the upscale's bar as its expected
                          time, the text on the node (TWO lines at most: where the run is and
                          what it does, never trimmed, over the time, at most 40 characters,
@@ -1665,6 +1667,33 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `test_detector_close.py` the exit on an abandoned card (nothing called, the model kept), on a
   card answering and at a normal end as before; `test_compile.py` the warm-up's VAE on an
   exception, sent away on a card answering and left on an abandoned one.
+- A machine the nodes don't run on (DESIGN.md, Repository and apps, the nodes' registry
+  conditions: they refuse by themselves wherever they can't run, before any download): every
+  node calls `models.refuse_unsupported` first (Models before `provide`, Cuts, Upscale Image
+  and Upscale Video, plan only too), and so does `CudaMachine`; it reads the machine through
+  one seam, `models.hardware` (the platform, a ROCm build, ComfyUI's device type, CUDA, and
+  on a CUDA device its bfloat16, `is_integrated` and name), and refuses, in this order, each
+  in words of its own and with a line of its own (`progress.NO_SYSTEM` and the rest): a
+  system other than Linux and Windows (macOS named), a ROCm build (an AMD card), ComfyUI's
+  device not CUDA's (the CPU in the words of before, an Intel card, any other by its type),
+  no CUDA device, a card whose memory is the system's, a card without bfloat16; the words say
+  what the machine is and that seedvr2x's nodes run on an NVIDIA card with its own memory,
+  on Linux and Windows, and promise nothing of a later version. The import never fails: the
+  nodes are listed and refuse at their run. torch 2.12.1, the floor, declares
+  `_CudaDeviceProperties.is_integrated` (its stubs: its CPU build has no CUDA class to read).
+  `tests/test_unsupported.py` holds each case refused by each node before any download, file,
+  frame or machine, Hugging Face's cache never made, the order of the cases, `hardware()` on
+  the CPU build and on a faked card, and `CudaMachine` through the seam; conftest's autouse
+  `a_supported_machine` (`standins.SUPPORTED`) gives every other test a supported machine;
+  `tests/test_lines.py` holds the seven lines and `tests/test_words.py` the refusals. The
+  Cuts node's branch that runs the detector on the CPU where torch finds no CUDA is the
+  tests' alone. The reading is made once a process and kept (`models.hardware`; the reading
+  itself `read_hardware`): the machine doesn't change while ComfyUI runs. A card
+  `waiting.failed` marks is never asked: the check returns, and each node's own refusal of a
+  failed card follows as before it. torch's `is_bf16_supported` takes no device and reads the
+  current one, so it is asked with ComfyUI's card made current. `tests/test_unsupported.py`
+  also holds the reading made once over several runs and a failed card refused in
+  `words.card_failed`'s words with the machine never read.
 - The card read on Windows itself (`seedvr2x/memory.py`: `NVML_WINDOWS`, `CUDA_WINDOWS`,
   `_libraries`, `_unread`): NVML through `nvml.dll` (System32, or NVSMI's directory) and the
   driver through `nvcuda.dll`, the probe's too; a reading NVML can't make said at INFO the first

@@ -14,6 +14,7 @@ from standins import (
     GIB,
     PICTURE,
     RESOLUTION,
+    SUPPORTED,
     StandIn,
     comfy_model,
     handle,
@@ -386,16 +387,18 @@ def test_startup_is_given_the_allocator_torch_runs_and_the_environment_is_left_a
 def test_the_cuda_machine_refuses_a_comfyui_that_runs_on_the_cpu_or_without_a_card(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(management, "device", torch.device("cpu"))
+    # Through models.hardware, the one seam of what the machine is (models.refuse_unsupported,
+    # held case by case in tests/test_unsupported.py); the words of before are kept.
+    monkeypatch.setattr(
+        models, "hardware", lambda: replace(SUPPORTED, device_type="cpu", cuda=False)
+    )
     with pytest.raises(words.Refused, match="ComfyUI is running on the CPU") as refused:
         models.CudaMachine()
     assert "--" not in str(refused.value)
-    monkeypatch.setattr(management, "device", torch.device("cuda", 0))
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(models, "hardware", lambda: replace(SUPPORTED, cuda=False))
     with pytest.raises(words.Refused, match="torch finds no CUDA device"):
         models.CudaMachine()
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda: False)
+    monkeypatch.setattr(models, "hardware", lambda: replace(SUPPORTED, bf16=False))
     with pytest.raises(words.Refused, match="bfloat16"):
         models.CudaMachine()
 

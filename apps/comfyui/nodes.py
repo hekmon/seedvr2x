@@ -220,6 +220,7 @@ class Models(io.ComfyNode):
         is kept in RAM; the files' places go to the console."""
         show = _shower(_node_id(cls))
         with _refusing(show):
+            models_module.refuse_unsupported()
             handle = models_module.Handle(
                 DIT_BY_LABEL[model], models_module.model_folder(model_dir), keep_in_ram_between_runs
             )
@@ -632,6 +633,7 @@ class UpscaleImage(io.ComfyNode):
     ) -> io.NodeOutput:
         show = _shower(_node_id(cls))
         with _refusing(show):
+            models_module.refuse_unsupported()
             show(progress.PLANNING)
             _checked(models)
             settings = _settings(
@@ -943,6 +945,7 @@ class UpscaleVideo(io.ComfyNode):
     ) -> io.NodeOutput:
         show = _shower(_node_id(cls))
         with _refusing(show):
+            models_module.refuse_unsupported()
             show(progress.PLANNING)
             _checked(models)
             if quality not in plans.LEVELS:
@@ -1497,8 +1500,8 @@ class Cuts(io.ComfyNode):
                 "Finds where a clip changes scene, for seedvr2x Upscale Video, which upscales each"
                 " shot on its own so that no two scenes blend. seedvr2x's shot detector, TransNetV2"
                 " (about 30 MB, provided by seedvr2x Models, which takes it from its model folder"
-                " or Hugging Face's cache), runs on your graphics card while the node runs, and on"
-                " the processor without one; a video loaded from a file is read from it a few"
+                " or Hugging Face's cache), runs on your graphics card while the node runs;"
+                " a video loaded from a file is read from it a few"
                 " frames at a time, each shrunk to the detector's small input, never in memory"
                 " all at once."
                 " It gives the cut list, which ComfyUI's Preview as Text shows one line a cut,"
@@ -1554,6 +1557,7 @@ class Cuts(io.ComfyNode):
     ) -> io.NodeOutput:
         show = _shower(_node_id(cls))
         with _refusing(show):
+            models_module.refuse_unsupported()
             _checked(models, words.CUTS)
             if isinstance(threshold, bool) or not isinstance(threshold, int | float):  # pyright: ignore[reportUnnecessaryIsInstance]
                 raise words.Refused(f"threshold {threshold!r}: must be a number")
@@ -1584,8 +1588,9 @@ class Cuts(io.ComfyNode):
         (words.detector_missing: nothing fetched, the cache not read, a folder being the user's
         choice of neither); without, Hugging Face's cache's, fetched again, on the node's bar and
         text, where the cache has lost it; checked against its pin, loaded onto the card ComfyUI
-        runs on (the processor where that is not a card), run (the frames scanned on a bar of their
-        own, a batch at a time, and ComfyUI's Cancel honoured between batches) and given back. Three
+        runs on (models.refuse_unsupported refused any other machine at the node's start), run
+        (the frames scanned on a bar of their own, a batch at a time, and ComfyUI's Cancel
+        honoured between batches) and given back. Three
         channels of the images: an alpha is of no use to it. On a card a CUDA error failed
         (waiting.fail) or one an earlier run left a wait on (models.settle_left, which the upscale
         nodes call too) it is refused at its start, as the upscale nodes are; one it meets marks the
@@ -1624,6 +1629,9 @@ class Cuts(io.ComfyNode):
             cache = None if directory is not None else pull.cache()
             pull.check_pin(name, path, pin, hashes, cache, "detector", load=True)
             if getattr(device, "type", "") != "cuda" or not torch.cuda.is_available():
+                # Only the tests reach this (standins.on_the_cpu hides CUDA from torch): a real
+                # run on a machine without a CUDA device was refused at the node's start
+                # (models.refuse_unsupported).
                 device = torch.device("cpu")
             # ComfyUI's Cancel the check of the detector's waits on the card, its close's among
             # them (detector.Detector.close waits through the poll): a card that stops answering

@@ -53,7 +53,17 @@ from seedvr2x.probe import ProbeRefusal
 from seedvr2x.weights import AGAIN
 
 from . import plans
-from .progress import FAILED, REFUSED, STOPPED
+from .progress import (
+    FAILED,
+    NO_AMD,
+    NO_BF16,
+    NO_CARD,
+    NO_DEVICE,
+    NO_OWN_MEMORY,
+    NO_SYSTEM,
+    REFUSED,
+    STOPPED,
+)
 
 # The module ComfyUI's error report names the nodes' exceptions by (Refused, plans.BadSetting).
 ERRORS_MODULE = plans.ERRORS_MODULE
@@ -670,10 +680,76 @@ def _too_small(error: TargetTooSmall) -> str:
 # ---- What the nodes refuse themselves ------------------------------------------------------------
 
 
-def no_cuda(reason: str) -> Refused:
+def no_cuda(reason: str, line: str = NO_CARD) -> Refused:
     return Refused(
         f"seedvr2x's nodes run on an NVIDIA GPU with CUDA, and {reason}: start ComfyUI on the GPU,"
-        " without its CPU option"
+        " without its CPU option",
+        line=line,
+    )
+
+
+# What every refusal of a machine says: what the nodes run on, with no promise of a later version.
+_RUN_ON = (
+    "seedvr2x's nodes run on an NVIDIA graphics card with its own memory, on Linux and Windows"
+)
+
+
+def unsupported_system(platform: str) -> Refused:
+    """The nodes on a system that is neither Linux nor Windows (`platform`: sys.platform): macOS
+    named as such, any other by its name. Refused at the node's run, so that ComfyUI lists the
+    nodes and the user is told why one doesn't run."""
+    name = "macOS" if platform == "darwin" else platform
+    return Refused(
+        f"this ComfyUI runs on {name}, and {_RUN_ON}. Nothing was downloaded, read or run",
+        line=NO_SYSTEM,
+    )
+
+
+def unsupported_amd() -> Refused:
+    """The nodes on a ROCm build of torch (torch.version.hip): an AMD card."""
+    return Refused(
+        f"this ComfyUI runs torch built for AMD graphics cards (ROCm), and {_RUN_ON}. Nothing was"
+        " downloaded, read or run",
+        line=NO_AMD,
+    )
+
+
+def unsupported_device(device_type: str) -> Refused:
+    """ComfyUI's device is neither the CPU (no_cuda's words) nor CUDA's: an Intel card ("xpu"),
+    any other named by its type."""
+    # The article by the word's sound: a name of three letters or fewer is spelt out ("mps",
+    # "xla", "hpu": "an em-pee-ess"), and letters whose names begin with a vowel take "an".
+    first = device_type[:1].lower()
+    spelt = len(device_type) <= 3 and first in "aefhilmnorsx"
+    article = "an" if spelt or (first and first in "aeiou") else "a"
+    what = (
+        "an Intel graphics card (xpu)"
+        if device_type == "xpu"
+        else f"{article} {device_type!r} device"
+    )
+    return Refused(
+        f"ComfyUI is running on {what}, and {_RUN_ON}. Nothing was downloaded, read or run",
+        line=NO_DEVICE,
+    )
+
+
+def no_bf16() -> Refused:
+    """A CUDA device that can't compute in bfloat16 (torch's is_bf16_supported): the way out of
+    no_cuda's words, ComfyUI started on the GPU, is no way out for it."""
+    return Refused(
+        "this graphics card can't compute in bfloat16, the number format the model runs in, and"
+        f" {_RUN_ON}, one that computes in it. Nothing was downloaded, read or run",
+        line=NO_BF16,
+    )
+
+
+def shared_memory(card: str) -> Refused:
+    """A CUDA device whose memory is the system's (torch's is_integrated): seedvr2x's plans count
+    on a card's own memory, beside the system's."""
+    return Refused(
+        f"this graphics card ({card}) uses the system's memory as its own, and {_RUN_ON}. Nothing"
+        " was downloaded, read or run",
+        line=NO_OWN_MEMORY,
     )
 
 

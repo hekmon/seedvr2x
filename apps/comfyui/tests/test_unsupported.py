@@ -1,0 +1,372 @@
+"""A machine the nodes don't run on (models.hardware, models.refuse_unsupported; words.py's
+refusals of one): every node refuses it first, in words of its own and a line of its own, before
+anything is downloaded, read, planned or built; the Models node never calls models.machine before
+its download; CudaMachine's own refusals go through the same check. conftest.py's autouse fixture
+makes every other test's machine a supported one (standins.SUPPORTED); each case here sets its own,
+as the stand-ins fake the card. The reading itself (models.hardware) is held on the CPU build."""
+
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import comfy.model_management as management
+import pytest
+import server
+import torch
+from comfyui import models, nodes, plans, progress, words
+from standins import (
+    KEPT_HARDWARE,
+    REAL_HARDWARE,
+    RESOLUTION,
+    SUPPORTED,
+    StandIn,
+    execute,
+    frames_video,
+    handle,
+    upscale_image,
+    upscale_video,
+)
+from test_cuts_node import clip_images
+
+from seedvr2x import pull, waiting
+
+# (name, what differs from the supported machine, the words it is refused in, the node's line)
+CASES: list[tuple[str, dict[str, Any], str, str]] = [
+    ("macOS", {"platform": "darwin"}, "this ComfyUI runs on macOS, and", progress.NO_SYSTEM),
+    (
+        "freebsd",
+        {"platform": "freebsd14"},
+        "this ComfyUI runs on freebsd14, and",
+        progress.NO_SYSTEM,
+    ),
+    ("rocm", {"hip": True}, "runs torch built for AMD graphics cards (ROCm), and", progress.NO_AMD),
+    (
+        "cpu",
+        {"device_type": "cpu", "cuda": False},
+        "ComfyUI is running on the CPU: start ComfyUI on the GPU, without its CPU option",
+        progress.NO_CPU,
+    ),
+    (
+        "xpu",
+        {"device_type": "xpu", "cuda": False},
+        "ComfyUI is running on an Intel graphics card (xpu), and",
+        progress.NO_DEVICE,
+    ),
+    (
+        "mps",
+        {"device_type": "mps", "cuda": False},
+        "ComfyUI is running on an 'mps' device, and",
+        progress.NO_DEVICE,
+    ),
+    ("no cuda", {"cuda": False}, "torch finds no CUDA device", progress.NO_CARD),
+    (
+        "integrated",
+        {"integrated": True, "name": "a stand-in APU"},
+        "this graphics card (a stand-in APU) uses the system's memory as its own, and",
+        progress.NO_OWN_MEMORY,
+    ),
+    (
+        "no bfloat16",
+        {"bf16": False},
+        "this graphics card can't compute in bfloat16, the number format the model runs in",
+        progress.NO_BF16,
+    ),
+]
+RUN_ON = "seedvr2x's nodes run on an NVIDIA graphics card with its own memory, on Linux and Windows"
+IDS = [each[0] for each in CASES]
+
+
+def on(monkeypatch: pytest.MonkeyPatch, **changes: Any) -> None:
+    found = replace(SUPPORTED, **changes)
+    monkeypatch.setattr(models, "hardware", lambda: found)
+
+
+@pytest.fixture
+def untouched(
+    machine: StandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, list[Any]]:
+    """Everything a node could do before refusing, made to fail the test and recorded: the
+    downloads, the files' reading, the machine, the plan's session, the frames' reading; and
+    Hugging Face's cache, a fresh directory the test checks stays empty."""
+    from huggingface_hub import constants
+
+    home = tmp_path / "hf"
+    monkeypatch.setenv("HF_HOME", str(home))
+    monkeypatch.setenv("HF_HUB_CACHE", str(home / "hub"))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(home / "hub"))
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+    asked: dict[str, list[Any]] = {"calls": []}
+
+    def never(name: str) -> Any:
+        def call(*args: Any, **kwargs: Any) -> Any:
+            asked["calls"].append(name)
+            raise AssertionError(f"{name} called on a machine the nodes don't run on")
+
+        return call
+
+    for owner, names in (
+        (pull, ("fetch", "cached", "check_pin")),
+        (models, ("provide", "machine", "session", "_prepare")),
+        (nodes, ("_video_source", "_array")),
+    ):
+        for name in names:
+            monkeypatch.setattr(owner, name, never(f"{owner.__name__}.{name}"))
+    return asked
+
+
+def shown(node: str) -> list[str]:
+    instance = server.PromptServer.instance
+    assert instance is not None
+    return [text for text, each in instance.texts if each == node]
+
+
+def runs(tmp_path: Path) -> dict[str, Any]:
+    """Each node's run, as a function of nothing."""
+    h = handle(tmp_path)
+    settings = plans.Settings()
+    return {
+        "models": lambda: execute(
+            nodes.Models,
+            "1",
+            model=plans.DIT_LABELS[plans.DEFAULT_DIT],
+            keep_in_ram_between_runs="on",
+        ),
+        "cuts": lambda: execute(
+            nodes.Cuts,
+            "2",
+            video=frames_video(clip_images(12)),
+            models=h,
+            threshold=0.3,
+        ),
+        "image": lambda: upscale_image(h, settings, clip_images(1), RESOLUTION, "3"),
+        "image plan only": lambda: upscale_image(
+            h, settings, clip_images(1), RESOLUTION, "3", plan_only=True
+        ),
+        "video": lambda: upscale_video(h, settings, clip_images(5), RESOLUTION, "4"),
+        "video plan only": lambda: upscale_video(
+            h, settings, clip_images(5), RESOLUTION, "4", plan_only=True
+        ),
+    }
+
+
+NODE_IDS = {
+    "models": "1",
+    "cuts": "2",
+    "image": "3",
+    "image plan only": "3",
+    "video": "4",
+    "video plan only": "4",
+}
+
+
+@pytest.mark.parametrize("node", list(NODE_IDS))
+@pytest.mark.parametrize(("case", "changes", "words_", "line"), CASES, ids=IDS)
+def test_every_node_refuses_a_machine_it_does_not_run_on_in_its_words_before_anything(
+    node: str,
+    case: str,
+    changes: dict[str, Any],
+    words_: str,
+    line: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    untouched: dict[str, list[Any]],
+) -> None:
+    on(monkeypatch, **changes)
+    run = runs(tmp_path)[node]
+    with pytest.raises(words.Refused) as refused:
+        run()
+    text = str(refused.value)
+    assert words_ in text and "--" not in text and text.count("seedvr2x Models") == 0
+    assert refused.value.line == line
+    if case not in ("cpu", "no cuda"):
+        assert RUN_ON in text
+    # The node says its line and the text of the refusal is the error's: nothing was downloaded,
+    # read or planned, and Hugging Face's cache was not made.
+    assert shown(NODE_IDS[node])[-1] == line
+    assert untouched["calls"] == []
+    assert not (tmp_path / "hf").exists()
+
+
+def test_the_cases_are_refused_in_the_order_of_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    everything = {
+        "platform": "darwin",
+        "hip": True,
+        "device_type": "xpu",
+        "cuda": False,
+        "integrated": True,
+        "bf16": False,
+    }
+    expected = [
+        ("platform", "macOS"),
+        ("hip", "ROCm"),
+        ("device_type", "Intel"),
+        ("cuda", "no CUDA device"),
+        ("integrated", "system's memory"),
+        ("bf16", "bfloat16"),
+    ]
+    # Each case's own cause is lifted in turn from the machine that is wrong in every way.
+    left = dict(everything)
+    for key, said in expected:
+        on(monkeypatch, **left)
+        with pytest.raises(words.Refused) as refused:
+            models.refuse_unsupported()
+        assert said in str(refused.value), (key, str(refused.value))
+        left[key] = getattr(SUPPORTED, key)
+    on(monkeypatch, **left)
+    models.refuse_unsupported()
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_linux_and_windows_with_a_card_are_run_as_before(
+    platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: StandIn
+) -> None:
+    on(monkeypatch, platform=platform)
+    models.refuse_unsupported()
+    out, _ = upscale_image(handle(tmp_path), plans.Settings(), clip_images(1), RESOLUTION, "3")
+    assert out.shape[0] == 1
+
+
+def test_the_models_node_downloads_on_a_supported_machine_without_the_machine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: StandIn
+) -> None:
+    # The Models node never builds the machine (it reads the card and runs memory.startup) before
+    # its download: provide runs, models.machine is never called.
+    provided: list[models.Handle] = []
+    monkeypatch.setattr(models, "provide", lambda handle_, show: provided.append(handle_))
+    monkeypatch.setattr(
+        models, "machine", lambda: pytest.fail("the machine was made by the Models node")
+    )
+    execute(
+        nodes.Models, "1", model=plans.DIT_LABELS[plans.DEFAULT_DIT], keep_in_ram_between_runs="on"
+    )
+    assert len(provided) == 1
+
+
+def test_the_nodes_are_listed_whatever_the_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Nothing at import or registration reads the machine: the refusal is the run's.
+    on(monkeypatch, platform="darwin", hip=True)
+    monkeypatch.setattr(
+        models, "hardware", lambda: pytest.fail("the machine was read before a node ran")
+    )
+    schemas = [each.define_schema() for each in (nodes.Models, nodes.Cuts, nodes.UpscaleImage)]
+    assert len(schemas) == 3
+
+
+@pytest.mark.parametrize(("case", "changes", "words_", "line"), CASES[3:], ids=IDS[3:])
+def test_the_cuda_machine_refuses_through_the_same_check(
+    case: str, changes: dict[str, Any], words_: str, line: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on(monkeypatch, **changes)
+    with pytest.raises(words.Refused) as refused:
+        models.CudaMachine()
+    assert words_ in str(refused.value) and refused.value.line == line
+
+
+# ---- The reading ---------------------------------------------------------------------------------
+
+
+def test_the_reading_on_the_cpu_build_says_no_cuda_without_an_error() -> None:
+    found = REAL_HARDWARE()
+    assert found.platform == sys.platform and found.hip is False
+    assert found.device_type == "cuda", "the stand-in's device is CUDA's"
+    assert found.cuda is False and found.bf16 is False and found.integrated is False
+    assert found.name == ""
+
+
+def test_the_card_is_asked_only_where_there_is_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    def asked(*args: Any) -> Any:
+        pytest.fail("the card was asked")
+
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", asked)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", asked)
+    assert REAL_HARDWARE().cuda is False
+    # ComfyUI's device not CUDA's: torch's card is not asked either, though torch finds one.
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(management, "device", torch.device("cpu"))
+    assert REAL_HARDWARE().device_type == "cpu"
+
+
+@pytest.mark.parametrize("integrated", [False, True])
+def test_the_reading_of_a_card_is_its_properties_on_the_device_comfyui_runs_on(
+    integrated: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(management, "device", torch.device("cuda", 1))
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    current: list[int] = []
+    asked_on: list[list[int]] = []
+
+    @contextmanager
+    def made_current(index: int) -> Generator[None]:
+        current.append(index)
+        try:
+            yield
+        finally:
+            current.pop()
+
+    def bf16() -> bool:
+        asked_on.append(list(current))
+        return True
+
+    monkeypatch.setattr(torch.cuda, "device", made_current)
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", bf16)
+    seen: list[int] = []
+
+    def properties(index: int) -> Any:
+        seen.append(index)
+        return SimpleNamespace(is_integrated=integrated)
+
+    monkeypatch.setattr(torch.cuda, "get_device_properties", properties)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda index: f"card {index}")
+    found = REAL_HARDWARE()
+    assert found == replace(
+        SUPPORTED, index=1, integrated=integrated, name="card 1", bf16=True, cuda=True
+    )
+    assert seen == [1]
+    # torch's is_bf16_supported reads the current device: asked with ComfyUI's card current.
+    assert asked_on == [[1]] and current == []
+
+
+def test_the_machine_is_read_once_a_process(
+    machine: StandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reading kept: several nodes' runs read the machine once (the machine doesn't change
+    while ComfyUI runs; design's check of impl-nodes-9)."""
+    reads: list[int] = []
+
+    def read() -> models.Hardware:
+        reads.append(1)
+        return SUPPORTED
+
+    monkeypatch.setattr(models, "hardware", KEPT_HARDWARE)
+    monkeypatch.setattr(models, "read_hardware", read)
+    for _ in range(3):
+        models.refuse_unsupported()
+    upscale_image(
+        handle(tmp_path), plans.Settings(), clip_images(1), RESOLUTION, "3", plan_only=True
+    )
+    upscale_image(
+        handle(tmp_path), plans.Settings(), clip_images(1), RESOLUTION, "3", plan_only=True
+    )
+    assert reads == [1]
+
+
+@pytest.mark.parametrize("node", ["cuts", "image", "image plan only", "video", "video plan only"])
+def test_a_failed_card_is_refused_as_before_and_never_asked(
+    node: str, machine: StandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A card a CUDA error failed: the machine is not read (the reading would ask the card) and
+    each node refuses as before the check, in words.card_failed's words."""
+    monkeypatch.setattr(models, "hardware", KEPT_HARDWARE)
+    monkeypatch.setattr(
+        models, "read_hardware", lambda: pytest.fail("the machine was read on a failed card")
+    )
+    error = "CUDA error: an illegal memory access was encountered"
+    waiting.fail(0, RuntimeError(error))
+    with pytest.raises(words.Refused) as refused:
+        runs(tmp_path)[node]()
+    assert str(refused.value) == str(words.card_failed(error, earlier=True))

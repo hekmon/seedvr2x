@@ -226,6 +226,25 @@ def comfy_model(
     return patcher
 
 
+# The machine's reading as the module makes it (read_hardware), and the reading kept for the
+# process (hardware), before conftest's autouse fixture replaces the latter.
+REAL_HARDWARE = models.read_hardware
+KEPT_HARDWARE = models.hardware
+
+# The machine the nodes run on, as models.hardware reads it: conftest's autouse fixture gives it
+# to every test, and the tests of a machine they refuse set their own.
+SUPPORTED = models.Hardware(
+    platform="linux",
+    hip=False,
+    device_type="cuda",
+    index=0,
+    cuda=True,
+    bf16=True,
+    integrated=False,
+    name="a stand-in card",
+)
+
+
 # torch's own check of CUDA, as the process found it: the suite's guard (on_the_cpu) replaces it.
 TORCH_CUDA_AVAILABLE = torch.cuda.is_available
 

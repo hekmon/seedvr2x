@@ -274,6 +274,25 @@ def test_a_refusal_shows_a_line_the_cards_states_their_own() -> None:
         one_line(each)
 
 
+def test_a_machine_the_nodes_do_not_run_on_has_a_line_of_its_own_for_each_kind() -> None:
+    lines = {
+        "unsupported system: see the error": words.unsupported_system("darwin"),
+        "AMD cards unsupported: see the error": words.unsupported_amd(),
+        "ComfyUI is on the CPU: see the error": words.no_cuda(
+            "ComfyUI is running on the CPU", progress.NO_CPU
+        ),
+        "unsupported device: see the error": words.unsupported_device("xpu"),
+        "no CUDA device: see the error": words.no_cuda("torch finds no CUDA device"),
+        "GPU memory is the system's: see the error": words.shared_memory("a card"),
+        "no bfloat16: see the error": words.no_bf16(),
+    }
+    for line, refused in lines.items():
+        assert refused.line == line
+        one_line(line)
+    assert len(lines) == len({each.line for each in lines.values()}) == 7
+    assert progress.REFUSED not in lines
+
+
 # ---- The files before the upscale ----------------------------------------------------------
 
 

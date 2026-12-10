@@ -99,6 +99,16 @@ PLANNING = "planning\u2026"
 # What a refused run's node says; the refusal's text is in ComfyUI's error and in the console.
 REFUSED = "refused: see the error"
 
+# What the node says where the machine is none seedvr2x's nodes run on (words.unsupported_*): one
+# line for each kind of machine, the refusal's text being in ComfyUI's error and in the console.
+NO_SYSTEM = "unsupported system: see the error"
+NO_AMD = "AMD cards unsupported: see the error"
+NO_DEVICE = "unsupported device: see the error"
+NO_CPU = "ComfyUI is on the CPU: see the error"
+NO_CARD = "no CUDA device: see the error"
+NO_BF16 = "no bfloat16: see the error"
+NO_OWN_MEMORY = "GPU memory is the system's: see the error"
+
 # The longest second line a node shows: its default width in characters (the user, 2026-11-08),
 # and the separator of a line's parts (U+00B7). The first line has no limit.
 LIMIT = 40

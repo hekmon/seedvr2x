@@ -484,6 +484,12 @@ def test_every_class_of_errors_py_is_worded_without_an_option() -> None:
 def test_what_the_nodes_refuse_themselves() -> None:
     for refused in (
         words.no_cuda("ComfyUI is running on the CPU"),
+        words.unsupported_system("darwin"),
+        words.unsupported_system("freebsd14"),
+        words.unsupported_amd(),
+        words.unsupported_device("xpu"),
+        words.unsupported_device("mps"),
+        words.shared_memory("a stand-in card"),
         words.not_freed(need=20 * GIB, there=7 * GIB, comfy=2 * GIB),
         words.not_freed(need=20 * GIB, there=7 * GIB, comfy=0),
         words.transparent(),
@@ -504,6 +510,28 @@ def test_what_the_nodes_refuse_themselves() -> None:
         words.not_freed(need=20 * GIB, there=7 * GIB, comfy=0)
     )
     assert peaks.BLOCKS == 36 and plans.DIT_LABELS
+    # A machine the nodes don't run on: what it is, then what they run on, nothing promised.
+    run_on = "NVIDIA graphics card with its own memory, on Linux and Windows"
+    assert "runs on macOS, and seedvr2x's nodes run on an " + run_on in str(
+        words.unsupported_system("darwin")
+    )
+    assert "runs on freebsd14, and" in str(words.unsupported_system("freebsd14"))
+    assert "(ROCm)" in str(words.unsupported_amd()) and run_on in str(words.unsupported_amd())
+    assert "an Intel graphics card (xpu)" in str(words.unsupported_device("xpu"))
+    assert "an 'mps' device" in str(words.unsupported_device("mps"))
+    assert "a 'mtia' device" in str(words.unsupported_device("mtia"))
+    assert "an 'hpu' device" in str(words.unsupported_device("hpu"))
+    assert "(a stand-in card) uses the system's memory as its own" in str(
+        words.shared_memory("a stand-in card")
+    )
+    for refused in (
+        words.unsupported_system("darwin"),
+        words.unsupported_amd(),
+        words.unsupported_device("xpu"),
+        words.shared_memory("a card"),
+    ):
+        assert run_on in str(refused) and "later" not in str(refused)
+        assert type(refused).__module__ == words.ERRORS_MODULE
     # The cut list made for another video: the words speak of the video, not of a clip's images.
     wrong = str(words.cuts_wrong(100, 120))
     assert "the cut list covers 100 frames and the video has 120" in wrong
