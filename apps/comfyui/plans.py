@@ -747,25 +747,32 @@ def clip_text(
         # frame), which every frame takes, the plan's own with its figure elsewhere (_clip_tiles).
         _clip_tiles("encode_tile", settings.encode_tile is not None, plan, expected.encode),
         _clip_tiles("decode_tile", settings.decode_tile is not None, plan, expected.decode),
-        *_slower(plan),
+        *_slower(plan, alone),
         keeping.line,
         _host(room.host, keeping, held, counts),
     ]
     return "\n".join(lines)
 
 
-def _slower(plan: Plan) -> list[str]:
+def _slower(plan: Plan, alone: bool = False) -> list[str]:
     """The line of the plan's last rungs (shot_plan.plan), in a ComfyUI user's words: what was
     done to fit this card and what it costs. Nothing for a plan that fits without them. The costs
     are the measured ones (the decode 1.06 to 1.17 times as long with the tail, about 1.2 times
     as long with the room; the tail's frames other than the usual decoder's at tiles of 512, 576
-    and 960 px, measured 2026-11-06)."""
+    and 960 px, measured 2026-11-06). alone: the plan is a frame's (each frame upscaled on its
+    own), whose frames the tail changed no bit of where measured (one frame on the CPU, 192 in
+    768 px tiles on an RTX 5090, 2026-12-08), its bits at the other tiles unmeasured."""
     done: list[str] = []
     if plan.tail_frames:
+        effect = (
+            "in tiles of 768 px, where it was measured, it changed no bit of a picture"
+            if alone
+            else "at tiles of 512, 576 and 960 px its pictures differ a little from the usual"
+            " decoder's, the same in every run"
+        )
         done.append(
             "the end of the video decoder runs one frame at a time (its memory about a quarter"
-            " lower, the decode about 1.1 times as long; at tiles of 512, 576 and 960 px its"
-            " pictures differ a little from the usual decoder's, the same in every run)"
+            f" lower, the decode about 1.1 times as long; {effect})"
         )
     if plan.vae_floor is not None:
         done.append(

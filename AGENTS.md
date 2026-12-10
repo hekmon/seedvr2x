@@ -2481,16 +2481,18 @@ marker. The image server, Linux's alone by its lock, has no such line.
   by the frames' tiles alone, which runs take which by `run._passes`' one rule
   (`Manifest.takes_frame_tiles`), every run of the job counted, made or not, so that a run already
   made still gives its reason; its reasons each once, a packed run's colour drift first, then "a
-  frame encoded in other tiles is drawn a little differently" or, its encode tile kept, "a frame
-  decoded in other tiles differs slightly" (research/docs/frame-tiles.md: a frame alone's encode
-  tiles moved its output 40 to 45 dB PSNR-Y from untiled, its decode tiles alone 51 to 55, another
-  seed 36 to 38); none where no run's bits move, a frame's plan whose frames' tiles are kept:
-  `tests/test_deghost_cli.py` a job at `deghost` resumed with its own tiles changed and its frames'
-  kept (no sentence, no blank line), a frame alone's encode tile changed and its decode tile alone,
-  in the run's warning and in `--plan`'s, and `tests/test_levels_cli.py` a job of marked levels with
-  both kinds, the reasons joined (the refusal and the plan made again stood in for, as
-  `tests/test_cli_run.py`'s colour case stands in for the plan made again); the packed jobs'
-  sentences as before.
+  frame encoded in other tiles is drawn a little differently" where a frame alone's encode tile
+  changes and "a frame decoded in other tiles differs slightly" where its decode tile does,
+  both where both do, the encode's first (a job's first shot, its encode made in the old
+  tiles, drifted by its decode tiles alone: RTX 5090, 2026-12-08) (research/docs/frame-tiles.md: a
+  frame alone's encode tiles moved its output 40 to 45 dB PSNR-Y from untiled, its decode tiles
+  alone 51 to 55, another seed 36 to 38); none where no run's bits move, a frame's plan whose
+  frames' tiles are kept: `tests/test_deghost_cli.py` a job at `deghost` resumed with its own tiles
+  changed and its frames' kept (no sentence, no blank line), a frame alone's encode tile changed,
+  its decode tile alone and both, in the run's warning and in `--plan`'s, and
+  `tests/test_levels_cli.py` a job of marked levels with both kinds, the reasons joined (the refusal
+  and the plan made again stood in for, as `tests/test_cli_run.py`'s colour case stands in for the
+  plan made again); the packed jobs' sentences as before.
 - The measured table's thousandths (`seedvr2x/peaks.py`'s `MEASURED`;
   `research/docs/planner-limits.md`'s tables of 2026-10-11 and, for the passes the one-output
   convolution takes, of 2026-10-17): `core/tests/test_peaks.py`'s `THOUSANDTHS` holds the 45 tiles'
@@ -2565,8 +2567,13 @@ marker. The image server, Linux's alone by its lock, has no such line.
   the least the plan takes", where the same jobs pinned to 2048 px planned and ran without it
   (impl-box-19, 2026-12-04; `tests/test_shot_plan.py` the tail's and the room's cases, each tile
   named fitting without its rung and needing it, in the library's words and the CLI's, and the CLI's
-  `tests/test_planner.py` that refusal in its words). The tail shapes the output (its frames differ
-  from the plain decoder's at tiles of 512, 576 and 960 px, the same in every run), so the plan
+  `tests/test_planner.py` that refusal in its words). The tail shapes the output of the shots'
+  frames decoded together (its frames differ from the plain decoder's at tiles of 512, 576 and 960
+  px, the same in every run); of a frame decoded alone it changed no bit where measured (one frame
+  untiled on the CPU, 192 in 768-px tiles on the RTX 5090, 2026-12-08; the other sides
+  unmeasured), and the plan's line says each where it applies (`planner._rungs_said`'s
+  `alone` and `packed`, its defaults the packed job's words; the nodes' `plans._slower`'s
+  `alone`: `tests/test_planner.py`, `tests/test_plans.py`). The plan
   records it and a resume takes it as recorded, the key written only when it is on and every other
   plan's record as before; the room is planned again. `core/tests/test_tail_frames.py` holds the
   vendored `Decoder3D.tail_frames` on the CPU against the plain decoder bit for bit, on

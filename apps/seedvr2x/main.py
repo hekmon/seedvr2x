@@ -5298,7 +5298,9 @@ def _drift(record: "Manifest", change: dict[str, Any], old: "Plan", new: "Plan")
     the joins, which no reason claims to correct); a frame alone's encode in other tiles is drawn a
     little differently, its decode in other tiles differs slightly: a frame alone's encode tiles
     moved its output 40 to 45 dB PSNR-Y from untiled, its decode tiles alone 51 to 55 dB, another
-    seed 36 to 38 (research/docs/frame-tiles.md)."""
+    seed 36 to 38 (research/docs/frame-tiles.md). Both said, the encode's first, where both
+    change: a job's first shot, its encode already made in the old tiles, drifted by its decode
+    tiles alone (RTX 5090, 2026-12-08)."""
     from seedvr2x.passes import FRAME_TILES
 
     parts = change["after"]["plan"]
@@ -5317,7 +5319,7 @@ def _drift(record: "Manifest", change: dict[str, Any], old: "Plan", new: "Plan")
     if any(runs):
         if encode in parts:
             reasons.append("a frame encoded in other tiles is drawn a little differently")
-        elif decode in parts:
+        if decode in parts:
             reasons.append("a frame decoded in other tiles differs slightly")
     if not moved and not reasons:
         return None

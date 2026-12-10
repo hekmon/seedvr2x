@@ -853,6 +853,28 @@ def test_a_clip_that_fits_this_card_only_with_the_last_rungs_says_so_in_a_users_
     )
     assert "--" not in line and "tile_" not in line
 
+    # A frame's plan (Upscale Video at deghost, each frame upscaled on its own): the tail changed no
+    # bit of a frame where it was measured, one frame on the CPU and 192 in 768 px tiles on an RTX
+    # 5090 (2026-12-08), and nothing is said of the other tiles.
+    framed = plans.clip_text(
+        cuts=[Shot(0, 100)],
+        source=(1920, 1080),
+        output=(1920, 1080),
+        resolution=1080,
+        dit="seedvr2x_ema_7b_sharp_fp16.safetensors",
+        plan=replace(made, tail_frames=True),
+        expected=expected,
+        room=ROOM,
+        settings=settings,
+        keeping=KEPT,
+        quality="deghost",
+    )
+    assert [line for line in framed.splitlines() if "slower" in line] == [
+        "slower decode to fit this card: the end of the video decoder runs one frame at a time"
+        " (its memory about a quarter lower, the decode about 1.1 times as long; in tiles of 768"
+        " px, where it was measured, it changed no bit of a picture)"
+    ]
+
 
 def test_the_text_says_what_each_auto_became_and_what_a_value_wired_in_was_taken_as() -> None:
     text = picture_text(plans.Settings(decode_tile=1024, swap_blocks=0))

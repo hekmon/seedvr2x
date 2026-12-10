@@ -836,7 +836,7 @@ def said(
             "the VAE's room: what each VAE pass leaves free, for the large pieces of memory a pass"
             f" asks for at once: {_gib(room)} GiB of the budget"
         )
-    lines.extend(_rungs_said(plan))
+    lines.extend(_rungs_said(plan, alone=alone > 0, packed=not each))
     if predicted.scratch:
         # A scratch over the allowance goes whole to its file (scratch.Scratch).
         allowed = plan.scratch_allowance
@@ -914,21 +914,41 @@ def said(
     return [f"plan: {line}" for line in lines]
 
 
-def _rungs_said(plan: Plan) -> list[str]:
+def _rungs_said(plan: Plan, *, alone: bool = False, packed: bool = True) -> list[str]:
     """The lines of the plan's last rungs (shot_plan.plan, DESIGN.md, Allocator, Small cards,
     "The floor, last rungs"), one for each taken, with its cost: the decoder's tail a frame at a
     time (Plan.tail_frames), then, under expandable segments, the VAE passes' reserve floor down
     to 0.5 GiB (Plan.vae_floor). Neither is taken by a plan that fits without it; the costs are
     the measured ones (the decode 1.06 to 1.17 times as long with the tail, about 1.2 times as
     long with the room; the tail's frames other than the plain decoder's at tiles of 512, 576
-    and 960 px, the same in every run: measured 2026-11-06 at every side from 512 to 1152 px)."""
+    and 960 px, the same in every run: measured 2026-11-06 at every side from 512 to 1152 px).
+
+    alone, packed: whether some runs of the job take each frame alone (a level that does,
+    shotruns.each_frame) and whether some take the shot's frames together. A frame decoded alone
+    gave the same bits with the tail and without, measured on one frame untiled on the CPU
+    (core's tests/test_tail_frames.py, oneDNN off) and on 192 frames in 768 px tiles on an RTX
+    5090 (2026-12-08); its bits at 512, 576 and 960 px are unmeasured, so the line claims no more
+    than where it was measured. The defaults say a job of packed shots."""
     lines: list[str] = []
     if plan.tail_frames:
+        other = "its frames other than the plain decoder's at 512, 576 and 960 px tiles"
+        unchanged = (
+            "no bit of a frame decoded alone changed by it where measured (in 768 px tiles on a"
+            " card, one frame on the CPU)"
+        )
+        if not alone:
+            result = f"{other} (the same in every run)"
+        elif not packed:
+            result = unchanged
+        else:
+            result = (
+                f"{other} in the runs of the shots' frames together (the same in every run), and"
+                f" {unchanged} in the runs that take each frame alone"
+            )
         lines.append(
             "the decoder's tail: its last blocks a frame at a time, taken because the plain decode"
             " does not fit this card: its peak about a quarter lower, the decode about 1.1 times"
-            " as long, its frames other than the plain decoder's at 512, 576 and 960 px tiles"
-            " (the same in every run)"
+            f" as long, {result}"
         )
     if plan.vae_floor is not None:
         lines.append(

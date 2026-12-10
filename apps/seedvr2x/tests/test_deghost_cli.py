@@ -501,7 +501,11 @@ def test_a_frames_plan_planned_again_says_no_drift_where_its_frames_tiles_are_ke
     ("frames", "reason"),
     [
         ((Tiles(96), None), "a frame encoded in other tiles is drawn a little differently"),
-        ((Tiles(96), Tiles(96)), "a frame encoded in other tiles is drawn a little differently"),
+        (
+            (Tiles(96), Tiles(96)),
+            "a frame encoded in other tiles is drawn a little differently; a frame decoded in"
+            " other tiles differs slightly",
+        ),
         ((None, Tiles(96)), "a frame decoded in other tiles differs slightly"),
     ],
     ids=["encode", "both", "decode alone"],
@@ -517,8 +521,10 @@ def test_a_frames_plan_planned_again_says_how_a_frame_alone_moves(
     looking: bool,
 ) -> None:
     # A frame alone's encode in other tiles is drawn a little differently, its decode alone in
-    # other tiles differs slightly (research/docs/frame-tiles.md), said once, in the run's warning
-    # and in --plan's; no colour drift, no packed run being there.
+    # other tiles differs slightly (research/docs/frame-tiles.md), each said once, in the run's
+    # warning and in --plan's, the encode's first where both change (a first shot whose encode was
+    # made in the old tiles drifted by its decode alone, RTX 5090, 2026-12-08); no colour drift,
+    # no packed run being there.
     def frames_changed(plan: Plan) -> Plan:
         return replace(plan, frame_tiles=FrameTiles(*frames))
 

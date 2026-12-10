@@ -43,7 +43,7 @@ from seedvr2x.memory import Reading
 from seedvr2x.passes import FrameTiles, Plan, Tiles
 from seedvr2x.peaks import BLOCK, GIB, MARGIN
 from seedvr2x.shot_plan import Peaks, Pins, PlanError
-from seedvr2x.shotruns import planned_shots
+from seedvr2x.shotruns import each_frame, planned_shots
 from seedvr2x.shots import Shot, shot_layout
 
 
@@ -2151,6 +2151,56 @@ def test_a_plan_says_the_tail_it_takes_and_what_it_costs() -> None:
     assert lines[place + 1] == TAIL_LINE
     assert "at least 1.25 GiB of the budget" in lines[place]
     assert "least room" not in "".join(lines)
+
+
+ALONE_TAIL = (
+    "no bit of a frame decoded alone changed by it where measured (in 768 px tiles on a card,"
+    " one frame on the CPU)"
+)
+TAIL_START = (
+    "plan: the decoder's tail: its last blocks a frame at a time, taken because the plain decode"
+    " does not fit this card: its peak about a quarter lower, the decode about 1.1 times as long, "
+)
+
+
+def _tail_said(free: float, shots_: list[Shot], quality: str, levels: list[str] | None) -> str:
+    # The plan the job's levels make (shotruns.planned_shots), said with them as the job says it.
+    planned = planned_shots(shots_, levels or quality)
+    alone: dict[str, Any] = {"alone": True} if any(each_frame(x) for x in levels or []) else {}
+    made, predicted = planner.plan(
+        _segments_card(free), HD, planned, NO_PINS, 64 * GIB, split=True, **alone
+    )
+    assert made.tail_frames
+    lines = planner.said(
+        made, predicted, "a card", HD, shots_, NO_PINS, quality=quality, levels=levels
+    )
+    (line,) = [each for each in lines if "decoder's tail" in each]
+    return line
+
+
+def test_a_plan_where_every_run_takes_each_frame_alone_claims_no_more_than_was_measured() -> None:
+    # A frame decoded alone gave the same bits with the tail and without, measured on one frame
+    # on the CPU and on 192 frames in 768 px tiles on an RTX 5090 (2026-12-08); at 512, 576 and
+    # 960 px unmeasured, so nothing is said of them.
+    line = _tail_said(8.0, [Shot(0, 19)], "deghost", None)
+    assert line == TAIL_START + ALONE_TAIL
+    assert "512" not in line and "the same bits" not in line
+
+
+def test_a_plan_where_some_runs_take_each_frame_alone_says_both() -> None:
+    shots_ = [Shot(0, 19), Shot(19, 38)]
+    line = _tail_said(8.0, shots_, "standard", ["standard", "deghost"])
+    assert line == (
+        TAIL_START + "its frames other than the plain decoder's at 512, 576 and 960 px tiles in the"
+        " runs of the shots' frames together (the same in every run), and "
+        + ALONE_TAIL
+        + " in the runs that take each frame alone"
+    )
+
+
+def test_a_plan_of_packed_shots_says_the_tail_as_before_whatever_the_level() -> None:
+    for quality in ("standard", "maximum"):
+        assert _tail_said(8.0, [Shot(0, 19)], quality, None) == TAIL_LINE
 
 
 def test_a_plan_says_the_room_it_takes_besides_the_tail() -> None:
