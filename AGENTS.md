@@ -834,7 +834,13 @@ marker. The image server, Linux's alone by its lock, has no such line.
   modules' buffers and the text embeddings copied to the CPU by release and back by place, equal
   to the bit, with a stand-in card and a walk of the models (`strays`) finding no tensor left on
   a device or in a cache. The
-  loader with `HELD` on the real weights is a GPU test, not yet written. The planners' `held`
+  loader with `HELD` on the real weights is `core/tests/test_held_gpu.py` (`-m gpu`, in a
+  process of its own, `SEEDVR2X_MODEL_DIR` with the sharp 7B fp16 and the VAE): the models
+  loaded for `HELD` and placed for the whole card and for 24 blocks swapped with the VAE
+  away, in turn, a 256-px picture's `still.upscale` equal bit for bit to models loaded for
+  each plan, each release leaving no tensor of the models (`strays`) and the memory
+  allocated back to its figure before the load; its body runs on the CPU with the
+  stand-ins in the default suite. Not yet run on a card. The planners' `held`
   (`shot_plan.plan`, `still_plan.plan`): `tests/test_shot_plan.py` and `tests/test_still_plan.py`
   hold the plan the card alone gives where the host is short, no pinned copy counted, a job the
   host refused planned, `held=False` changing no plan (the plan matrix's 5,120 cases too), and
@@ -1297,7 +1303,13 @@ marker. The image server, Linux's alone by its lock, has no such line.
   its reciprocal, and the four divisions impl-video-2's fix had left moved 1,260 samples by
   one code in 225 of `tests/test_yuv_gpu.py`'s 252 cases (design's emulation on the CPU,
   2026-12-09; 0 once fixed); on the CPU the bits are the same (the 252 cases, the old
-  conversion against the new).
+  conversion against the new). `core/tests/test_yuv_gpu.py` (`-m gpu`, in a process of its own)
+  holds `to_rgb` on the card equal bit for bit to the CPU's for every format of the table in each
+  range it reads (three sitings, two matrices, the nodes' plane dtypes and int32: the
+  divisions by tensors on the frames' device, never run on a card before),
+  the same body on the CPU in the default suite, and prints its peak memory on the card for
+  a 1080p and a 4K frame of 8-bit 4:2:0, 10-bit 4:2:0 and 16-bit 4:4:4, a figure no plan
+  counts yet. Not yet run on a card.
   `core/tests/test_yuv.py` holds the table, the rules and the conversion on closed forms (limited
   and full white and black exact at every depth, 8-bit RGB as v * 257, the siting's geometry
   worked out by hand, a grey's channels within one code of each other, a 16-bit grey's G one code
@@ -1363,6 +1375,30 @@ marker. The image server, Linux's alone by its lock, has no such line.
   frames whole. The stand-in VIDEO classes are `tests/comfy_stand_in/comfy_api/latest/
   _input_impl.py` (0.45.3's behaviour, described), and ComfyUI's temp folder the test's own
   (`folder_paths`, conftest's `comfy_temp`).
+  `tests/test_stream_gpu.py` (`-m gpu`, in a pytest process of its own: `models.CudaMachine`
+  runs `memory.startup` in the test) holds the same on the card (DESIGN.md, To measure, "The
+  nodes' VIDEO path on the GPU"): Upscale Video through the stand-in ComfyUI on the real card and
+  `SEEDVR2X_MODEL_DIR`'s sharp 7B fp16 and VAE (seedvr2x's names, as the Models node's folder),
+  10 frames of 640x360 to 720p in shots of 6 and 4, at standard, maximum and deghost, the node's
+  own plan on an FFV1 source and both VAE passes pinned to 512-px tiles on an x264 one (8-bit
+  4:2:0, keyed), its planes bit for bit to `yuv.master_planes` on the CPU of `clip.upscale` on the
+  card with what the node gave `stream.upscale_shot` for each shot, on the frames `video.Decoded`
+  reads on the card and the node's kept models placed for its plan; the six cases in one test,
+  one load (conftest's `comfy_as_new` drops the kept weights before each test), each after a pass
+  of the library's own at its level and plan; ComfyUI's model manager, executor, bar, texts and
+  temp folder stay the stand-ins, its `soft_empty_cache` emptying torch's cache too. Skipped
+  without the variable, without either file, or without CUDA, each saying so. An allocation refused
+  while the node's pass or the library's runs (torch's `num_ooms`, read before and after) fails the
+  case as a refusal, not as other bits, as `test_clip_cli.py`'s GPU cases do. Its allocator is
+  torch's own unless `PYTORCH_CUDA_ALLOC_CONF` names another (`memory.startup`), cudaMallocAsync by
+  `backend:cudaMallocAsync`. Natively on Windows a test marked gpu keeps the process's own
+  platform: conftest's `linux_memory_unless_faked` leaves its memory module alone, as
+  `standins.on_the_cpu` leaves it CUDA (with Linux's, `memory.startup` would ask NVML through
+  libnvidia-ml.so). The default suite runs its body once on the CPU with the stand-ins (at
+  maximum, three shots, one of a single frame, the planner's plan and `tiled_plans`).
+  `tests/test_machine_gpu.py` (`-m gpu`) reads the card through `models.read_hardware`, unfaked:
+  CUDA, bfloat16 and not integrated, the platform Linux's or Windows', no HIP build, and
+  `models.refuse_unsupported` passing it. Neither run on a card yet.
 - The shot detector in the first pass (`media/scan.py`) is held by `tests/test_detection.py`, a
   recording stand-in in its place: its frames are the official extraction command's byte for
   byte, on 18 pixel formats whatever the official command's scaler threads (1, 4, or ffmpeg's

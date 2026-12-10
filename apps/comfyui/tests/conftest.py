@@ -100,12 +100,17 @@ class _Platform:
 
 
 @pytest.fixture(autouse=True)
-def linux_memory_unless_faked(monkeypatch: pytest.MonkeyPatch) -> None:
+def linux_memory_unless_faked(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Natively on Windows, the library's memory module reads Linux's platform, so that the
     nodes' cases of a Linux driver hold their words there (the allocator's notes); Windows' own
     cases fake it as on Linux (`memory.sys.platform`, tests/test_machine.py). On Linux nothing is
-    replaced. The proxy is never the process's `sys`, which subprocess and pathlib read."""
-    if sys.platform == "win32":
+    replaced. The proxy is never the process's `sys`, which subprocess and pathlib read. A test
+    marked gpu reads the real card through the real libraries, so it keeps the process's own
+    platform, as standins.on_the_cpu leaves it CUDA: natively on Windows, Windows' (with Linux's,
+    memory.startup would ask NVML through libnvidia-ml.so, design's check of impl-nodes-9)."""
+    if sys.platform == "win32" and request.node.get_closest_marker("gpu") is None:
         from seedvr2x import memory
 
         monkeypatch.setattr(memory, "sys", _Platform("linux"))
