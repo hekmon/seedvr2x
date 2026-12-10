@@ -373,20 +373,25 @@ def to_rgb(planes: Sequence["torch.Tensor"], read: Reading) -> "torch.Tensor":
     device = first.device
     out = torch.empty((frames, height, width, 3), dtype=torch.float32, device=device)
     location = read.chroma_location
+
+    def number(value: float) -> "torch.Tensor":
+        # Every division's divisor, a 0-dim tensor on the frames' device (below, at the last one).
+        return torch.full((), value, dtype=torch.float32, device=device)
+
     across = _taps(columns, _centre(location, columns, False), small[2], width, device)
     down = _taps(rows, _centre(location, rows, True), small[1], height, device)
     for index in range(frames):
         a = first[index].to(torch.float32)
         if read.matrix == "gbr":
-            top = float((1 << depth) - 1)
+            top = number((1 << depth) - 1)
             g, b, r = (plane[index].to(torch.float32) / top for plane in planes)
             rgb = (r, g, b)
         else:
             black, span, neutral, chroma_span = _span(depth, read.color_range == "limited")
-            luma = (a - black) / span
+            luma = (a - black) / number(span)
             # Cb and Cr together, (2, h, w).
             chroma = torch.stack((second[index].to(torch.float32), third[index].to(torch.float32)))
-            chroma = (chroma - neutral) / chroma_span
+            chroma = (chroma - neutral) / number(chroma_span)
             if columns > 1:
                 chroma = _upsampled(chroma, across, -1)
             if rows > 1:
@@ -396,16 +401,19 @@ def to_rgb(planes: Sequence["torch.Tensor"], read: Reading) -> "torch.Tensor":
             kg = 1 - kr - kb
             r = luma + (2 * (1 - kr)) * red
             b = luma + (2 * (1 - kb)) * blue
-            g = (luma - kr * r - kb * b) / kg
+            g = (luma - kr * r - kb * b) / number(kg)
             rgb = (r, g, b)
         for channel, values in enumerate(rgb):
             out[index, ..., channel] = torch.round(values.clamp(0, 1) * 65535)
-    # Divided by a tensor on the frames' device, not by a number: CUDA's true division by a CPU
-    # scalar multiplies by its reciprocal (PyTorch's BinaryDivTrueKernel.cu, read, not run on a
-    # card), which leaves 512 of the 65,536 codes an ulp off code / 65535 in float32 (impl-video-2's
-    # review, measured on the CPU), so that frames made on the card and their 16-bit codes read
-    # back (the nodes' stream.Copy) would differ.
-    out /= torch.full((), 65535.0, dtype=torch.float32, device=device)
+    # Every division here is by a tensor on the frames' device (number), never by a Python number:
+    # CUDA's true division by a CPU scalar multiplies by its reciprocal (PyTorch's
+    # BinaryDivTrueKernel.cu, read, not run on a card), which leaves 512 of the 65,536 codes an ulp
+    # off code / 65535 in float32 (impl-video-2's review, measured on the CPU), so that frames made
+    # on the card and their 16-bit codes read back (the nodes' stream.Copy) would differ; the
+    # reciprocal in the four divisions above moved 1,260 samples by one code in 225 of 252 cases
+    # of tests/test_yuv_gpu.py (design's emulation on the CPU, 2026-12-09). On the CPU the tensor
+    # divides as the number did, to the bit.
+    out /= number(65535.0)
     return out
 
 
@@ -425,14 +433,20 @@ def master_planes(rgb: "torch.Tensor") -> "torch.Tensor":
     kr, kb = WEIGHTS["709"]
     kg = 1 - kr - kb
     out = torch.empty((frames, 3, height, width), dtype=torch.uint16, device=rgb.device)
+    # Divided by tensors on the frames' device, as to_rgb divides: a CPU scalar's division on the
+    # card is a product with its reciprocal.
+    blue_span, red_span = (
+        torch.full((), value, dtype=torch.float32, device=rgb.device)
+        for value in (2 * (1 - kb), 2 * (1 - kr))
+    )
     for index in range(frames):
         frame = rgb[index].to(torch.float32).clamp(0, 1)
         r, g, b = frame[..., 0], frame[..., 1], frame[..., 2]
         luma = kr * r + kg * g + kb * b
         planes = (
             black + span * luma,
-            neutral + chroma_span * (b - luma) / (2 * (1 - kb)),
-            neutral + chroma_span * (r - luma) / (2 * (1 - kr)),
+            neutral + chroma_span * (b - luma) / blue_span,
+            neutral + chroma_span * (r - luma) / red_span,
         )
         for plane, values in enumerate(planes):
             out[index, plane] = torch.round(values).clamp(0, 65535).to(torch.uint16)

@@ -1292,7 +1292,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `_sides_refusal` in `declare`), naming its size, format and subsampling and giving the lossless
   crop (`rate.crop_remake`): the library's `tests/test_yuv.py` holds the rule, the CLI's
   `tests/test_sides.py` the words, the remake run and read back, and that nothing is planned or
-  loaded first.
+  loaded first. `to_rgb` and `master_planes` divide by 0-dim float32 tensors on the frames'
+  device, never by a Python number: CUDA's true division by a CPU scalar is a product with
+  its reciprocal, and the four divisions impl-video-2's fix had left moved 1,260 samples by
+  one code in 225 of `tests/test_yuv_gpu.py`'s 252 cases (design's emulation on the CPU,
+  2026-12-09; 0 once fixed); on the CPU the bits are the same (the 252 cases, the old
+  conversion against the new).
   `core/tests/test_yuv.py` holds the table, the rules and the conversion on closed forms (limited
   and full white and black exact at every depth, 8-bit RGB as v * 257, the siting's geometry
   worked out by hand, a grey's channels within one code of each other, a 16-bit grey's G one code

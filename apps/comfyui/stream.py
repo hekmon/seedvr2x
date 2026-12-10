@@ -10,7 +10,7 @@ and the frames of the earlier runs that wait for the frames before them (Order).
 (shotruns.each_frame) each frame of a shot goes alone through the three passes, frame after frame,
 as clip.upscale runs it: the frame is all it keeps for its correction, in memory, and its files are
 a frame's (its window, a tiled pass's scratch). Each frame decoded is written to the node's file as
-it comes, its planes made on the card (yuv.master_planes) and its FFV1 encode in a thread of its own
+it comes, its planes made on the CPU (yuv.master_planes) and its FFV1 encode in a thread of its own
 (Writer), beside the card's work.
 
 So the plan is the command line's (shot_plan.plan, its windows in files, in_memory False), and
