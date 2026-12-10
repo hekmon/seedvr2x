@@ -1124,6 +1124,19 @@ def _settle(card: int) -> None:
         raise words.card_busy()
 
 
+def settle_left(card: int) -> None:
+    """What an earlier run left on `card`, settled before this one reads or places anything: the
+    upscale nodes' sessions and the Cuts node call it alike, so that the one rule holds for every
+    node that uses the card. Nothing is left on a healthy card, and then nothing is done and no
+    machine is made."""
+    # Process-wide until runs go to other cards: models left on any card refuse every run.
+    if waiting.abandoned(card) or _left_on_card:
+        # An earlier run left a wait on the GPU (a second Cancel): the work it was waiting for is
+        # asked about without waiting, and nothing is read from the card, placed or waited on
+        # while it is pending.
+        _settle(card)
+
+
 @contextmanager
 def _freeing(show: Callable[[str], None] | None) -> Generator[None]:
     """The release of the models after a run an exception ended, in the with block: the node says
@@ -1229,12 +1242,7 @@ def _session[T](
         # Nothing is read from the card, placed, freed or waited on: an earlier run's CUDA error
         # failed it (waiting.fail).
         raise words.card_failed(failed, earlier=True)
-    # Process-wide until runs go to other cards: models left on any card refuse every run.
-    if waiting.abandoned(card) or _left_on_card:
-        # An earlier run left a wait on the GPU (a second Cancel): the work it was waiting for is
-        # asked about without waiting, and nothing is read from the card, placed or waited on
-        # while it is pending.
-        _settle(card)
+    settle_left(card)
     _allocator_note(machine_)
     keeping = decide_keeping(handle)
     keep = keeping.kept

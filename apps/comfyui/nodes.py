@@ -1587,7 +1587,8 @@ class Cuts(io.ComfyNode):
         runs on (the processor where that is not a card), run (the frames scanned on a bar of their
         own, a batch at a time, and ComfyUI's Cancel honoured between batches) and given back. Three
         channels of the images: an alpha is of no use to it. On a card a CUDA error failed
-        (waiting.fail) it is refused at its start, as the upscale nodes are; one it meets marks the
+        (waiting.fail) or one an earlier run left a wait on (models.settle_left, which the upscale
+        nodes call too) it is refused at its start, as the upscale nodes are; one it meets marks the
         card, and nothing is emptied from torch's cache after it (the detector keeps its model:
         detector.Detector.close), nor after a run on a card a wait was abandoned on."""
         device = management.get_torch_device()
@@ -1595,6 +1596,9 @@ class Cuts(io.ComfyNode):
         failed = waiting.failed(card)
         if failed is not None:
             raise words.card_failed(failed, earlier=True)
+        # An earlier run's left wait, as the upscale nodes settle it (models.settle_left): refused
+        # while the work is pending, nothing of the detector's file or the frames read.
+        models_module.settle_left(card)
         directory = handle.directory
         name, pin = pull.DETECTOR, pull.PINNED[pull.DETECTOR]
         hashes = pull.Hashes()

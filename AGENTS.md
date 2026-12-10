@@ -1643,14 +1643,23 @@ marker. The image server, Linux's alone by its lock, has no such line.
   closed (`clip._merged`, `stream._windows`), the detector's `__exit__` on an exception (the
   model kept, unpolled; `close()` itself as before), `compiling._on_the_device` on an exception
   (nothing waited for or sent away), and the Cuts node's torch cache emptied only on a card not
-  abandoned (`nodes.py`, as `models.session`'s end). What they held goes with the process (the
-  command line, the image server) or with the release the nodes complete at the next run
-  (`models._settle`, `Models.release`'s `forget`). A card is abandoned only by an exception, so the
-  normal path's waits are as they were. `core/tests/test_abandoned.py` holds each site on a stand-in
-  poll (a wait on an event that never completes, its unit named, on a clock whose sleep raises the
-  stop before the bound or past it, or a CUDA error): past the bound and failed, no poll after the
-  stall and what the pass held kept (the RoPE tables cleared once, at the shot's start; the
-  untiled decode open, the causal memory of a decode or an encode, untiled and in a tile's pass,
+  abandoned (`nodes.py`, as `models.session`'s end). The Cuts node settles what an
+  earlier run left on the card as the upscale nodes do, through the one function they
+  share (`models.settle_left`, which `models._session` calls too; DESIGN.md's decision of
+  2026-11-22): on a healthy card nothing, no machine made; work still pending refused in
+  `words.card_busy`'s words, nothing of the detector's file or the frames read, the node's
+  line `progress.STOPPED`; the work finished, the models held given back and the mark
+  cleared, said at INFO, and the run made. `tests/test_cuts_node.py` holds it after an
+  upscale run a Cancel left past its bound (`test_release.left_wait`) and after the Cuts
+  node's own detector wait left past its bound, which refuses the next Cuts run and the
+  next upscale run alike until settled, then both run, in either order. What they held goes with the
+  process (the command line, the image server) or with the release the nodes complete at the next
+  run (`models._settle`, `Models.release`'s `forget`). A card is abandoned only by an exception, so
+  the normal path's waits are as they were. `core/tests/test_abandoned.py` holds each site on a
+  stand-in poll (a wait on an event that never completes, its unit named, on a clock whose sleep
+  raises the stop before the bound or past it, or a CUDA error): past the bound and failed, no poll
+  after the stall and what the pass held kept (the RoPE tables cleared once, at the shot's start;
+  the untiled decode open, the causal memory of a decode or an encode, untiled and in a tile's pass,
   the traceback's locals), before the bound as before (polled, closed, cleared), and a clip's bits
   the same with the polls stood in; on the code before, its 9 abandoned cases fail.
   `test_detector_close.py` the exit on an abandoned card (nothing called, the model kept), on a

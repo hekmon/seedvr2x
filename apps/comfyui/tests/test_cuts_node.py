@@ -18,7 +18,7 @@ import numpy.typing as npt
 import pytest
 import server
 import torch
-from comfyui import console, models, nodes, plans, words
+from comfyui import console, models, nodes, plans, progress, words
 from standins import (
     PICTURE,
     RESOLUTION,
@@ -30,6 +30,7 @@ from standins import (
     frames_video,
     handle,
     nodes_console,
+    upscale_image,
     upscale_video,
 )
 from test_detector import untrained_weights
@@ -690,6 +691,137 @@ def test_comfyuis_cancel_is_the_check_of_the_detectors_waits_its_close_among_the
     run_cuts(clip_images(12), model_dir=str(weights_dir))
     assert checks == [management.throw_exception_if_processing_interrupted]
     assert getattr(waiting._named, "check", None) is None  # pyright: ignore[reportPrivateUsage]
+
+
+# ---- A card an earlier run left a wait on --------------------------------------------------------
+# models.settle_left, which the upscale nodes' sessions call and the Cuts node calls at its start
+# (DESIGN.md, Allocator, "A stall at `deghost`, and the stop's cleaning").
+
+
+def nothing_read(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The detector's file and the frames made to fail any test that reads them, the attempts
+    recorded: a card still busy is refused before the file is looked at."""
+    attempts: list[Any] = []
+
+    def never(*args: Any, **kwargs: Any) -> Any:
+        attempts.append(args)
+        raise AssertionError("read although the card was busy")
+
+    for name in ("fetch", "cached", "check_pin"):
+        monkeypatch.setattr(pull, name, never)
+    monkeypatch.setattr(shot_detector, "Detector", never)
+    monkeypatch.setattr(shot_detector, "probabilities", never)
+    monkeypatch.setattr(shot_detector, "shrink", never)
+    return attempts
+
+
+def test_a_cuts_run_after_a_run_a_cancel_left_past_its_bound_is_refused_with_nothing_read(
+    machine: StandIn, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, weights_dir: Path
+) -> None:
+    from test_release import left_wait
+
+    toy, _, sim = left_wait(machine, tmp_path, monkeypatch)
+    sim.drain(sim.main)
+    assert sim.sides[0].queue, "work is still queued behind the wait"
+    loads, emptied = len(toy.loads), len(management.empties)
+    attempts = nothing_read(monkeypatch)
+    for _ in range(2):
+        with pytest.raises(words.Refused) as refused:
+            run_cuts(clip_images(12), model_dir=str(weights_dir))
+        assert str(refused.value) == str(words.card_busy())
+    assert attempts == []
+    assert shown_on("7")[-1] == progress.STOPPED
+    assert waiting.abandoned() and len(models._left_on_card) == 1  # pyright: ignore[reportPrivateUsage]
+    assert len(toy.loads) == loads and len(management.empties) == emptied
+
+
+def test_a_cuts_run_once_the_card_has_finished_gives_the_models_back_and_runs(
+    machine: StandIn,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    weights_dir: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from test_release import left_wait
+
+    toy, _, sim = left_wait(machine, tmp_path, monkeypatch)
+    monkeypatch.setattr(waiting, "sleep", lambda seconds: sim.settle())
+    scripted(monkeypatch, {5: 0.9}, 12)
+    caplog.set_level(logging.INFO)
+    sim.settle()
+    shots, _ = run_cuts(clip_images(12), model_dir=str(weights_dir))
+    assert [each.start for each in shots] == [0, 6]
+    assert not waiting.abandoned() and models._left_on_card == []  # pyright: ignore[reportPrivateUsage]
+    assert "the card finished the work an earlier run left" in caplog.text
+    # Nothing was read again: the models the release gave back are the kept ones.
+    assert len(toy.loads) == 1
+
+
+@pytest.mark.parametrize("first", ["cuts", "upscale"])
+def test_a_cuts_wait_a_cancel_left_refuses_the_next_cuts_and_the_next_upscale_alike(
+    machine: StandIn,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    weights_dir: Path,
+    first: str,
+) -> None:
+    scripted(monkeypatch, {}, 12)
+    finished = [False]
+    clock = [0.0]
+    polls: list[int] = []
+    monkeypatch.setattr(waiting, "monotonic", lambda: clock[0])
+
+    def sleep(seconds: float) -> None:
+        # The first poll puts the wait past its bound (60 s), the second is ComfyUI's Cancel.
+        clock[0] += 100.0
+        polls.append(1)
+        if len(polls) > 1:
+            raise management.InterruptProcessingException()
+
+    def stalled(found: Any, images: Any, progress: Any = None) -> Any:
+        waiting.unit("scan", 1.0)
+        waiting.wait(lambda: finished[0], 0.01)
+        return np.zeros(12, np.float32)
+
+    monkeypatch.setattr(waiting, "sleep", sleep)
+    monkeypatch.setattr(shot_detector, "probabilities", stalled)
+    with pytest.raises(management.InterruptProcessingException):
+        run_cuts(clip_images(12), model_dir=str(weights_dir))
+    assert waiting.abandoned() and models._left_on_card == []  # pyright: ignore[reportPrivateUsage]
+    h = handle(tmp_path)
+    with monkeypatch.context() as inside:
+        attempts = nothing_read(inside)
+        for _ in range(2):
+            with pytest.raises(words.Refused, match="still busy with the last work"):
+                run_cuts(clip_images(12), model_dir=str(weights_dir))
+            with pytest.raises(words.Refused, match="still busy with the last work") as refused:
+                upscale_image(h, plans.Settings(), clip_images(1), RESOLUTION, "9")
+            assert refused.value.line == progress.STOPPED
+    assert attempts == [] and machine.loads == []
+    # The wait's work finished: whichever node comes first clears the mark, and both run.
+    finished[0] = True
+    monkeypatch.setattr(waiting, "sleep", lambda seconds: None)
+    scripted(monkeypatch, {}, 12)
+    runs = {
+        "cuts": lambda: run_cuts(clip_images(12), model_dir=str(weights_dir)),
+        "upscale": lambda: upscale_image(h, plans.Settings(), clip_images(1), RESOLUTION, "9"),
+    }
+    order = [first, "upscale" if first == "cuts" else "cuts"]
+    runs[order[0]]()
+    assert not waiting.abandoned()
+    runs[order[1]]()
+
+
+def test_a_healthy_card_makes_the_cuts_node_build_no_machine(
+    monkeypatch: pytest.MonkeyPatch, weights_dir: Path
+) -> None:
+    # Nothing was left on the card: settle_left does nothing, and no machine (which reads the card
+    # and runs memory.startup) is made by the Cuts node.
+    made: list[int] = []
+    monkeypatch.setattr(models, "machine", lambda: made.append(1))
+    scripted(monkeypatch, {}, 12)
+    run_cuts(clip_images(12), model_dir=str(weights_dir))
+    assert made == []
 
 
 # ---- A VIDEO backed by a file, read by streaming ------------------------------------------------
