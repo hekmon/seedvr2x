@@ -19,8 +19,8 @@ loads.
 > masters.
 
 > **Not published yet.** The nodes are built and tested against ComfyUI v0.44.0 (their video path
-> against v0.45.3) and are installed by hand, as below; they are published with version 0.2.0
-> ([DESIGN.md](../../DESIGN.md)).
+> against v0.45.3) and are installed by hand, as below; they are published in ComfyUI's registry
+> with version 0.1.0 ([DESIGN.md](../../DESIGN.md)).
 
 ## The nodes
 
@@ -163,7 +163,7 @@ the folder alone, under the name `transnetv2.safetensors`: a folder without it i
 when it runs, which says where to get the file (nothing is downloaded and the cache is not read
 when a folder is given). Cuts takes Models' output, so a clip that needs cuts wires Models into
 both. The detector runs on the card ComfyUI
-uses while the node runs, and on the processor where there is none, and frees its memory after.
+uses while the node runs, and frees its memory after.
 `threshold` is how sure the detector must be that a frame starts a new shot: 0.3 by default, the
 command line's. A cut found for nothing only gives a shot its own windows, so the default errs
 toward cutting.
@@ -294,6 +294,11 @@ The node shows how far it has got, in what ComfyUI gives a node:
   as that file has finished downloading.
 
 ## Install
+
+The nodes run on an NVIDIA graphics card with its own memory, under Linux or Windows. Elsewhere
+(macOS, an AMD or Intel card, a graphics chip that shares the computer's memory, ComfyUI started on
+the CPU) ComfyUI still lists them, and each refuses when it runs, before anything is downloaded,
+saying what it found.
 
 Nothing is published, so install by hand. Link or copy this folder, `apps/comfyui`, into ComfyUI's
 `custom_nodes` folder, under any name. Then, with ComfyUI's own Python (in Comfy Desktop's
