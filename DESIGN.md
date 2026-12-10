@@ -292,8 +292,14 @@ seedvr2x/                the repository
     whether ComfyUI's Manager hides or refuses a node by them), on these conditions, each built
     and tested before the entry is published:
     - classifiers for Windows, Linux and NVIDIA's CUDA; macOS's with v0.2.0;
-    - the nodes refuse by themselves wherever they can't run (macOS, an AMD or Intel card, no
-      card, a CPU and GPU sharing one memory), in their words, before any download;
+    - the nodes refuse by themselves wherever they can't run (macOS, an AMD or Intel card, no card,
+      a CPU and GPU sharing one memory), in their words, before any download; built on 2026-12-09
+      (impl-nodes-9): one check each node makes first, the Models node's before its download,
+      refusing any system but Linux and Windows, a ROCm build of torch, ComfyUI on the CPU or on a
+      device other than CUDA's, no CUDA device, a card whose memory is the system's (torch's
+      `is_integrated`) and one without bfloat16, the machine read once a process and never asked of
+      a card a CUDA error failed; a real card read as one they run on, on both cards and natively on
+      Windows, on the night of 2026-12-09/10;
     - the install the registry runs, built and tested on fresh setups (ComfyUI Desktop, the
       portable build, Linux), never moves ComfyUI's own packages (the registry's standards:
       nothing installed by pip at run time, nothing done to other nodes);
@@ -641,10 +647,11 @@ seedvr2x/                the repository
         rotation) and the tests' stand-ins of its classes are written from a description of its
         behaviour, never from its code: decided that day, when design's check found such
         functions copied, which were written again so before the commit.
-      - Left: on the GPU, the streamed pass against `clip.upscale` and the conversion's memory
-        ([To measure](#to-measure), the nodes' VIDEO path); a cover picture and attachments,
-        which PyAV 19 can attach and 17 can't; the audio of Create Video's frames, a waveform
-        with no packets to copy; the user's own run.
+      - Run on the GPU on the night of 2026-12-09/10 (both cards, the RTX 5090 natively too): the
+        streamed pass's file holding the planes of `clip.upscale` on the card, bit for bit, and the
+        conversion's memory measured ([To measure](#to-measure), the nodes' VIDEO path). Left: a
+        cover picture and attachments, which PyAV 19 can attach and 17 can't; the audio of Create
+        Video's frames, a waveform with no packets to copy; the user's own run.
     - No node saves: Upscale Image gives ComfyUI's image, float32, which ComfyUI's savers or
       others write, and Upscale Video its VIDEO, which Save Video copies or re-encodes; a 16-bit
       PNG with seedvr2x's record is the CLI's. Writing no file, Upscale Image carries no record;
@@ -2714,14 +2721,17 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   as `clip.plan` makes it, and a Window Length linked there is refused before anything is
   read, planned or loaded, as `--window` is. The bar counts a shot's frames as one pass of a
   frame's units, made again for each frame, its sums kept as the units are made, so that
-  moving the bar costs the same however long the clip; it prices them at a picture's rates
-  until the run has measured its own, a frame alone sharing no causal memory with other
-  frames, as a picture shares none. The nodes run a frame's three passes (encode, DiT, decode)
-  before the next frame, as `clip.upscale` does, where the command line makes all of a shot's
-  encodes, then all its windows, then all its decodes. So the nodes change phase three times a
-  frame: that moves nothing where the plan keeps both models on the card, and moves weights
-  where it swaps blocks or sends the VAE away during the DiT, at a cost not measured
-  ([To measure](#to-measure), the nodes' VIDEO path on the GPU).
+  moving the bar costs the same however long the clip; it prices them at a picture's rates until the
+  run has measured its own, a frame alone sharing no causal memory with other frames, as a picture
+  shares none (rates 1.4 to 1.5 times a run's for the encode and the decode, kept: [To
+  measure](#to-measure), the nodes' VIDEO path on the GPU). The nodes run a frame's three passes
+  (encode, DiT, decode) before the next frame, as `clip.upscale` does, where the command line makes
+  all of a shot's encodes, then all its windows, then all its decodes. So the nodes change phase
+  three times a frame: that moves nothing where the plan keeps both models on the card, and moves
+  weights where it swaps blocks or sends the VAE away during the DiT, 0.23 to 0.34 s a frame at
+  1080p on cards of 12 to 24 GiB emulated on the 96 GB card, a frame 17 to 24% longer than on the
+  whole card (impl-box-21, 2026-12-09/10; [To measure](#to-measure), the nodes' VIDEO path on the
+  GPU).
 - **Why.** The packing that makes `maximum` worth its runs (above) also blends drawings. On
   six shots of an animated episode, 720p to 1080p with the sharp 7B (impl-box-7, 2026-11-17),
   every frame was a new drawing in 132 of the 170 groups (some 16-px block changing its mean
@@ -2973,31 +2983,33 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   and said nothing of a drift, its 192 frames those of the job run whole, bit for bit; one begun on
   an 8 GB card, its frames in 1152/832, and resumed on a card of 7.5 GB took 1024/768 under the cap,
   with the decoder's tail and the least room, said that a frame encoded in other tiles is drawn a
-  little differently, and gave each shot the frames of a job pinned on the whole card to the tiles
-  that shot took, without the tail (the tail moved no bit of a frame decoded alone in 768-px tiles,
-  as on the CPU); one begun on the whole card and resumed on 8 GB was refused, a resume never taking
-  the decoder's tail its record lacks, the job kept, and finished on the whole card with the frames
-  of the job run whole; a job at `standard` on 12 GB whose cut list marks a shot `deghost` took
-  1280/832 for that shot's frames beside the packed shots' 768/576, each shot's frames those of a
-  job at its level alone; the command line's 8 GPU tests passed. On the 96 GB card (impl-box-20), a
-  frame alone took 1280/832 at 1080p and 4K, its frames those of jobs pinned to 1280/832 bit for
-  bit, its units 65.4 and 256.9 s, 13 and 20% under jobs untiled and with a 2048-px decode on the
-  night of 2026-12-03/04 (75.5 and 321.4 s), the plan's time about 4% short at 1080p and 2.5% at 4K;
-  on its emulated cards of 8 to 48 GB at 1080p and 16 to 48 GB at 4K, every unit at or under its
-  phase's plan, the place and the plan's own tiles as before the cap, the frames in 1280/832 but on
-  the 8 GB card at 1080p, where 1024/832 fit as before, and the whole card's bit for bit wherever
-  they took its tiles, the jobs 5.5 to 13% shorter at 1080p (2% on 8 GB) and 10 to 22% at 4K than on
-  the night of 2026-12-02/03; milestone 1's regression bit for bit and the GPU tests passed. Pinned
-  in turn to the pairs around the cap (encodes of 1024 to 1536 px with 832, decodes of 704 to 960 px
-  with 1280; the study's 48 frames at 1080p and 4K, 51 jobs on the 96 GB card and 40 on the RTX
-  5090), no pair's units ran more than 0.3% faster than 1280/832's on the 96 GB card, nor 0.7% on
-  the RTX 5090; decodes in 896- and 960-px tiles took 2 to 10% longer, and in 768-px tiles 6 to 7%
-  longer at 4K; encodes in 1536-px tiles took 17% longer at 4K on the 96 GB card, where the RTX
-  5090's plan refused them. Watched blind on 2026-12-08 by the user (the fast scenes on the RTX 5090
-  and the passage on the 96 GB card, each at `deghost` with a frame alone's tiles capped against
-  whole frames, in an order drawn at random), each pair's two looked very alike played and paused;
-  paused and zoomed, the capped one looked a little sharper if one had to choose: in the fast scenes
-  overall, in the passage on one group of faces alone.
+  little differently (its first shot, its encode made in the old tiles, had drifted by its decode
+  tiles alone: both reasons are said since 2026-12-09, Pause and resume), and gave each shot the
+  frames of a job pinned on the whole card to the tiles that shot took, without the tail (the tail
+  moved no bit of a frame decoded alone in 768-px tiles, as on the CPU); one begun on the whole card
+  and resumed on 8 GB was refused, a resume never taking the decoder's tail its record lacks, the
+  job kept, and finished on the whole card with the frames of the job run whole; a job at `standard`
+  on 12 GB whose cut list marks a shot `deghost` took 1280/832 for that shot's frames beside the
+  packed shots' 768/576, each shot's frames those of a job at its level alone; the command line's 8
+  GPU tests passed. On the 96 GB card (impl-box-20), a frame alone took 1280/832 at 1080p and 4K,
+  its frames those of jobs pinned to 1280/832 bit for bit, its units 65.4 and 256.9 s, 13 and 20%
+  under jobs untiled and with a 2048-px decode on the night of 2026-12-03/04 (75.5 and 321.4 s), the
+  plan's time about 4% short at 1080p and 2.5% at 4K; on its emulated cards of 8 to 48 GB at 1080p
+  and 16 to 48 GB at 4K, every unit at or under its phase's plan, the place and the plan's own tiles
+  as before the cap, the frames in 1280/832 but on the 8 GB card at 1080p, where 1024/832 fit as
+  before, and the whole card's bit for bit wherever they took its tiles, the jobs 5.5 to 13% shorter
+  at 1080p (2% on 8 GB) and 10 to 22% at 4K than on the night of 2026-12-02/03; milestone 1's
+  regression bit for bit and the GPU tests passed. Pinned in turn to the pairs around the cap
+  (encodes of 1024 to 1536 px with 832, decodes of 704 to 960 px with 1280; the study's 48 frames at
+  1080p and 4K, 51 jobs on the 96 GB card and 40 on the RTX 5090), no pair's units ran more than
+  0.3% faster than 1280/832's on the 96 GB card, nor 0.7% on the RTX 5090; decodes in 896- and
+  960-px tiles took 2 to 10% longer, and in 768-px tiles 6 to 7% longer at 4K; encodes in 1536-px
+  tiles took 17% longer at 4K on the 96 GB card, where the RTX 5090's plan refused them. Watched
+  blind on 2026-12-08 by the user (the fast scenes on the RTX 5090 and the passage on the 96 GB
+  card, each at `deghost` with a frame alone's tiles capped against whole frames, in an order drawn
+  at random), each pair's two looked very alike played and paused; paused and zoomed, the capped one
+  looked a little sharper if one had to choose: in the fast scenes overall, in the passage on one
+  group of faces alone.
 - **Its source as it is, the deband a switch again** (the user, 2026-11-19). From 2026-11-17
   the level debanded its source, taking `--deband`'s place
   ([Banded sources](#banded-sources---deband)), and the nodes were to get a deband in torch.
@@ -4773,15 +4785,17 @@ first pass, whose shots are its input, and before the models load:
         not. The warning says so and why, each reason once: smaller tiles drift slightly in
         colour, which `split` corrects for the most part (a window cap alone moves the joins,
         which no reason claims to correct); a frame encoded in other tiles is drawn a little
-        differently, or, its encode tile kept, one decoded in other tiles differs slightly
-        (above, A plan shapes the output a little). Where no run's bits move, as at `deghost`
-        where the frames keep their tiles, it says nothing of a drift (decided on 2026-12-04,
-        design's review of impl-fix-7: the sentence came wherever a tile changed, the frames'
-        kept included, and gave a frame alone's other draw a packed run's colour words).
-        Without the flag the refusal names it, a third way out. The new shape is written
-        with the next unit made, as a new environment is, both then: a run stopped before one
-        leaves the manifest as it was, nothing discarded, and the next start plans from the
-        memory free then, the recorded shape kept where it fits again. `--plan` with the flag
+        differently, and one decoded in other tiles differs slightly, each said where its tile
+        changes and both where both do (above, A plan shapes the output a little; decided on
+        2026-12-09: the encode's words alone were said where both changed, and on the RTX 5090 such
+        a job's first shot, its encode made in the old tiles, had drifted by its decode tiles
+        alone). Where no run's bits move, as at `deghost` where the frames keep their tiles, it says
+        nothing of a drift (decided on 2026-12-04, design's review of impl-fix-7: the sentence came
+        wherever a tile changed, the frames' kept included, and gave a frame alone's other draw a
+        packed run's colour words). Without the flag the refusal names it, a third way out. The new
+        shape is written with the next unit made, as a new environment is, both then: a run stopped
+        before one leaves the manifest as it was, nothing discarded, and the next start plans from
+        the memory free then, the recorded shape kept where it fits again. `--plan` with the flag
         says the shape it would take and the windows it would make again, and writes nothing
         of the job, its cut list aside (2026-10-28). As built: the planner pins the recorded
         window cap and tiles, then releases the part of the refusing phase, up to three times
@@ -5143,8 +5157,11 @@ run in one line, before the models load as after.
       down to 0.5 GiB, where its frames still hold (its decode about 1.2 times as long).
       Measured again through the shipped code at 1080p, every side from 512 to 1152 px
       (impl-place, 2026-11-06): the tail's decode 1.06 to 1.17 times as long, its frames the
-      plain decoder's at 640 to 896, 1024 and 1088 px and other at 512, 576 and 960, the same
-      in every run. Built so: a plan refused for its decode takes the tail, then the tail with
+      plain decoder's at 640 to 896, 1024 and 1088 px and other at 512, 576 and 960, the same in
+      every run. A frame decoded alone, as at `deghost`, gave the same bits with the tail and
+      without where it was measured (one frame on the CPU; 192 frames in 768-px tiles on the RTX
+      5090, 2026-12-08), and the plan's line says so of the runs that take each frame alone, no more
+      (2026-12-09). Built so: a plan refused for its decode takes the tail, then the tail with
       the room; one refused for its encode takes the room alone, then the tail too if the
       decode refuses next; the room on a held run under the segments alone, where it was
       measured (elsewhere a pass packed that close can give other frames and say nothing, as
@@ -5627,8 +5644,9 @@ run in one line, before the models load as after.
   `window-stall` and `frame-stall`); on the code before, the process was still there 30 s
   after the signal, in a second wait. The Cuts node still ran on a card whose wait was
   abandoned, where the upscale nodes refuse a run until the card's work has finished
-  ([Repository and apps](#repository-and-apps), the nodes). Decided: it settles and refuses
-  as they do, to build with the nodes' next pass.
+  ([Repository and apps](#repository-and-apps), the nodes). Decided: it settles and refuses as they
+  do; built on 2026-12-09 (impl-nodes-9), through the one function the upscale nodes' sessions call
+  (`models.settle_left`), guarded as theirs, so that a healthy card makes no machine.
 
 ## Pause and resume
 
@@ -6526,10 +6544,15 @@ is measured and tested on it, and on emulated cards of the sizes users have (see
   with the system's commit. Left for Windows:
   - whether the plan counts the GPU's memory against the system's commit limit: a run
     committed 31.2 GiB at its peak on the RTX 5090, the system 71 GiB of its 94.7, and a
-    system with little page file could refuse a plan the card holds. The commit run out
-    showed three ways: torch's out of memory (said now as the driver's), a cuDNN error ("GET
-    was unable to find an engine") and a crash with no message (0xC0000005, an access
-    violation);
+    system with little page file could refuse a plan the card holds. The commit run out showed three
+    ways: torch's out of memory (said now as the driver's), a cuDNN error ("GET was unable to find
+    an engine") and a crash with no message (0xC0000005, an access violation). The GPU tests of the
+    library, the command line and the nodes, run natively one after another (impl-wsl2-17,
+    2026-12-09/10), brought the system's commit within 0.10 GiB of its limit, Windows growing its
+    page file as the commit neared it (the limit from 105.67 to 109.74 GiB, the commit's peak
+    108.49), and no allocation was refused (the commit read natively, not under WSL2): whether a
+    ComfyUI keeping its models in RAM beside other programs meets a refusal no plan sees is to
+    measure with the user's runs;
   - torch's own allocator there (`backend:native`, not the default; ComfyUI's
     `--disable-cuda-malloc` gives it): its flat 4.5 GiB fell short in the calibration's
     window by fragmentation, 20.19 GiB allocated and 6.02 reserved beyond it, of 27.32
@@ -6702,15 +6725,38 @@ is measured and tested on it, and on emulated cards of the sizes users have (see
   environment's. The upscale took the same time under both within a second; the start before
   the first pass took 52 to 60 s more under 2.14.1's, both environments on a Windows drive
   under WSL2, no line of the log inside it (not isolated).
-- **The nodes' VIDEO path on the GPU** (see [Repository and apps](#repository-and-apps), the
-  nodes' VIDEO path, built on the CPU on 2026-11-13): the streamed pass's file against
-  `clip.upscale` on the card, at standard, maximum and deghost; at deghost what a frame's three
-  changes of phase cost where the plan swaps blocks or sends the VAE away during the DiT, and
-  the bar's first rates, a picture's, against a run's own; `yuv.to_rgb`'s division there (CUDA
-  divides by a number from the host as a product with its reciprocal, 512 of the 65,536
-  16-bit codes an ulp off in float32: divided by a tensor on the card since, unrun there); the
-  source frame's conversion on the card, in no plan; the file's bytes a pixel on real content
-  (4.8 counted); Cuts' probabilities on the library's frames against the command line's.
+- **The nodes' VIDEO path on the GPU** (see [Repository and apps](#repository-and-apps), the nodes'
+  VIDEO path, built on the CPU on 2026-11-13). Measured on the night of 2026-12-09/10 (impl-box-21
+  on the 96 GB card, impl-wsl2-17 on the RTX 5090 natively and under WSL2, on impl-nodes-9's code),
+  every test passing:
+  - Upscale Video's file, 10 frames to 720p in two shots, holding the planes of `clip.upscale` on
+    the card bit for bit, at standard, maximum and deghost, in the node's own plan on an FFV1 source
+    and in 512-px tiles on an x264 one, natively under torch's own allocator and cudaMallocAsync
+    alike;
+  - `yuv.to_rgb` on the card the CPU's to the bit for every planar format in each range it reads
+    (CUDA divides by a number from the host as a product with its reciprocal; that product, emulated
+    on the CPU, put 225 of 252 cases one code off, so every division of `to_rgb` and `master_planes`
+    is by a tensor on the frames' device since, impl-nodes-9);
+  - the source frame's conversion on the card, in no plan: 0.093 to 0.094 GiB above its planes at
+    1080p and 0.374 at 4K, 0.070 and 0.281 beside the output, whatever its format and on both cards;
+  - the models kept between runs, loaded from the real weights and placed in turn for the whole card
+    and for 24 blocks swapped: a picture's bits those of models loaded for each plan, and after each
+    release nothing of theirs found on the card and its allocated memory back within 64 MiB;
+  - Cuts' probabilities on the frames the nodes decode (PyAV, `yuv.to_rgb` on the card) against the
+    command line's (ffmpeg, zscale), on the 96 GB card, over two short clips of earlier nights (115
+    and 48 frames) and two passages of a live-action source (4,317 and 4,321 frames): the same cuts
+    at 0.3 and the same possible cuts on all four, the largest difference 0.031, the two decoders'
+    (inferred);
+  - at deghost in the nodes (the 96 GB card, 48 frames to 1080p, cards of 24, 16 and 12 GiB
+    emulated), where the plan moves weights: a frame took 1.56 to 1.65 s against 1.34 on the whole
+    card, 17 to 24% longer, most of it each frame's change of phase into its window (0.18 to
+    0.28 s), each pass's own work within 5% of the whole card's;
+  - the bar's first rates at deghost, a picture's, 1.4 to 1.5 times the run's for the encode and the
+    decode, kept (decided on 2026-12-10): they price the run until its first frame is made, the bar
+    taking the frames' own rates from then on, the first frame's warm-up among them (just after it
+    the encode's 2.7 to 3.9 times the run's, the window's 1.6 to 2.0), by the end the window's and
+    the decode's within 2.1% of the run's and the encode's 10 to 13% over;
+  - left: the file's bytes a pixel on real content (4.8 counted).
 - **A detail scale, not in v1.** The user proposed a "detail recreation" scale for the
   over-rendering at 4K. With the sharp 7B the eyes' main complaint, invented skin texture, is
   gone, and what remains goes both ways with the content: the 7B's sharper thin cel lines, the
