@@ -46,7 +46,6 @@ import contextlib
 import ctypes
 import functools
 import hashlib
-import importlib.metadata
 import itertools
 import json
 import logging
@@ -60,6 +59,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+import seedvr2x
 from seedvr2x import memory, waiting, weights
 from seedvr2x.errors import Refusal
 
@@ -238,16 +238,10 @@ def driver_version() -> str | None:
     return None
 
 
-def _version(distribution: str) -> str | None:
-    try:
-        return importlib.metadata.version(distribution)
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
 def fingerprint(device: "torch.device") -> dict[str, str]:
     """The environment's parts, each text, "unknown" where a part can't be read (logged):
-    - seedvr2x: the installed seedvr2x-core's version; code: the library's SHA-256
+    - seedvr2x: the library's version (seedvr2x.__version__, its distribution's where one is
+      installed, and the code's own in ComfyUI's registry's archive); code: the library's SHA-256
       (library_code_sha256), since a version does not change with the code;
     - torch: torch.__version__; cuda: torch.version.cuda ("none" for a build without);
     - driver: the NVIDIA driver (driver_version); on a device that is not CUDA, "none";
@@ -261,10 +255,7 @@ def fingerprint(device: "torch.device") -> dict[str, str]:
     import torch
 
     parts: dict[str, str] = {}
-    version = _version("seedvr2x-core")
-    if version is None:
-        logger.warning("seedvr2x-core's version is unknown: not an installed distribution")
-    parts["seedvr2x"] = version or UNKNOWN
+    parts["seedvr2x"] = seedvr2x.__version__
     parts["code"] = library_code_sha256()
     parts["torch"] = torch.__version__
     parts["cuda"] = torch.version.cuda or "none"

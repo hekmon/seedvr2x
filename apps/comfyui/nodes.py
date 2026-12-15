@@ -72,6 +72,7 @@ from comfy.utils import ProgressBar
 from comfy_api.latest import ComfyExtension, InputImpl, io
 from comfy_execution.graph_utils import ExecutionBlocker
 
+import seedvr2x
 from seedvr2x import detector as shot_detector
 from seedvr2x import files as seedvr2x_files
 from seedvr2x import frames, peaks, pull, shotcuts, still, still_plan, waiting
@@ -1472,14 +1473,13 @@ def _record(
 
 
 # The record's app, the nodes' (DESIGN.md, The record in each output); their version is the
-# library's distribution's, the apps being released at one version.
+# library's, the apps being released at one version: read from its code, since ComfyUI's registry
+# ships the library beside the nodes with no distribution of it installed (seedvr2x.__version__).
 APP = "seedvr2x-comfyui"
 
 
 def _version() -> str:
-    from importlib import metadata
-
-    return metadata.version("seedvr2x-core")
+    return seedvr2x.__version__
 
 
 # ---- seedvr2x Cuts -------------------------------------------------------------------------------

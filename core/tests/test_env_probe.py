@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 import torch
 
+import seedvr2x
 from seedvr2x import int8, kquant, memory, probe, weights
 from seedvr2x.probe import ProbeRefusal
 
@@ -93,7 +94,7 @@ class CudaReadings:
         monkeypatch.setattr(torch.version, "cuda", "13.0")
         monkeypatch.setattr(probe, "driver_version", lambda: "580.82.07")
         monkeypatch.setattr(probe, "library_code_sha256", lambda: "c0de")
-        monkeypatch.setattr(probe, "_version", lambda name: {"seedvr2x-core": "0.1.0"}.get(name))
+        monkeypatch.setattr(seedvr2x, "__version__", "0.1.0")
 
 
 def test_the_fingerprint_s_parts_on_a_card(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,12 +105,11 @@ def test_the_fingerprint_s_parts_on_a_card(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "backend:native")
     monkeypatch.setenv("PYTORCH_ALLOC_CONF", "expandable_segments:True")
     # FlashAttention 2 is no part of the fingerprint (it went on 2026-11-08).
-    monkeypatch.setattr(probe, "_version", lambda name: None)
     parts = probe.fingerprint(torch.device("cuda:0"))
     assert parts["alloc_conf"] == (
         "PYTORCH_CUDA_ALLOC_CONF=backend:native;PYTORCH_ALLOC_CONF=expandable_segments:True"
     )
-    assert "flash_attn" not in parts and parts["seedvr2x"] == probe.UNKNOWN
+    assert "flash_attn" not in parts and parts["seedvr2x"] == "0.1.0"
 
 
 def test_a_part_that_cannot_be_read_is_unknown_and_logged(
@@ -716,3 +716,15 @@ def test_the_checks_on_cuda_pass_for_each_layout(
         assert result.passed
     print(json.dumps(probed.fingerprint, indent=2))
     assert probe.check(device, architecture, path=path).cached
+
+
+def test_the_version_is_the_distribution_s_read_from_the_code() -> None:
+    """seedvr2x.__version__ is core/pyproject.toml's: ComfyUI's registry ships the library beside
+    the nodes with no distribution of it installed, so the probe and the nodes' record read it
+    from the code."""
+    import tomllib
+
+    pyproject = Path(seedvr2x.__file__).parents[1] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert seedvr2x.__version__ == project["version"]
+    assert probe.fingerprint(CPU)["seedvr2x"] == seedvr2x.__version__
