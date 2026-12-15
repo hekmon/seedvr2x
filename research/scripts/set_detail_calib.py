@@ -20,7 +20,8 @@ def frame_y(path, t):
     return 0.2126 * r + 0.7152 * g + 0.0722 * bb
 
 def score(y):
-    gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3); gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3)
+    gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3)
     m = np.sqrt(gx * gx + gy * gy) / 8
     return m.mean(), np.percentile(m, 90), (m >= 2).mean(), (m >= 4).mean(), y.mean()
 

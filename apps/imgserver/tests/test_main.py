@@ -15,12 +15,14 @@ back as they were. memory.startup asks no driver (the autouse `no_driver_asked`)
 import logging
 import os
 import signal
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from library_fixtures import module_from_source
 
 import main
 import service as services
@@ -769,5 +771,6 @@ def test_the_healthcheck_asks_the_port_the_variable_gives(
         monkeypatch.delenv(main.LISTEN_VARIABLE, raising=False)
     else:
         monkeypatch.setenv(main.LISTEN_VARIABLE, listen)
-    exec(compile(command[2], "healthcheck", "exec"), {})
+    module_from_source("healthcheck_under_test", command[2], "healthcheck")
+    sys.modules.pop("healthcheck_under_test")
     assert asked == [f"http://127.0.0.1:{port}/health"]

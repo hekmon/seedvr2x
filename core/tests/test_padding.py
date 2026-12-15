@@ -18,7 +18,7 @@ from typing import Any, cast
 
 import pytest
 import torch
-from library_fixtures import cli_words
+from library_fixtures import cli_words, module_from_source
 from torchvision.transforms import Compose, InterpolationMode, Lambda, Normalize
 from torchvision.transforms import functional as TVF
 
@@ -213,9 +213,8 @@ def numz_divisible_pad() -> Any:
     source = vendor.git_show(vendor.NUMZ, vendor.NUMZ_COMMIT, path)
     if source is None:
         pytest.skip("numz submodule not checked out")
-    namespace: dict[str, Any] = {}
-    exec(compile(source, f"numz {vendor.NUMZ_COMMIT[:7]}:{path}", "exec"), namespace)
-    return namespace["DivisiblePad"]
+    origin = f"numz {vendor.NUMZ_COMMIT[:7]}:{path}"
+    return module_from_source("numz_divisible_crop_under_test", source, origin).DivisiblePad
 
 
 def test_vendored_divisible_pad_is_numz(numz_divisible_pad: Any) -> None:

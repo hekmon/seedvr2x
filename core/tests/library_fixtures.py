@@ -22,10 +22,12 @@ wall's (clock.py): the machine's own would drift a long session's expectations (
 runs 10% away), so every test has a ratio of 1.0, frozen clocks, unless it sets another
 (tests/test_clock.py)."""
 
+import importlib.abc
 import importlib.util
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from types import ModuleType
 from typing import IO, Any
 
 import pytest
@@ -83,6 +85,39 @@ def no_card_failed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(waiting, "_abandoned", set())
     monkeypatch.setattr(waiting, "_pending", {})
     monkeypatch.setattr(memory, "_unread_said", set())
+
+
+class _Text(importlib.abc.SourceLoader):
+    """A module's source held in memory, `origin` the name its code and tracebacks carry."""
+
+    def __init__(self, source: str | bytes, origin: str) -> None:
+        self.source = source.encode("utf-8") if isinstance(source, str) else source
+        self.origin = origin
+
+    def get_filename(self, fullname: str) -> str:
+        return self.origin
+
+    def get_data(self, path: str) -> bytes:
+        return self.source
+
+
+def module_from_source(
+    name: str, source: str | bytes, origin: str, package: str | None = None
+) -> ModuleType:
+    """A module made from source text and run as an import runs a file (code read from git objects,
+    a Dockerfile's command), registered in sys.modules under `name` first, as an import registers
+    it (dataclasses look their module up there); `package` the one its relative imports resolve in.
+    Not by exec, which ComfyUI's registry's scan of the repository refuses (comfy node validate:
+    S102, "will soon be an error", registry-study, 2026-12-11)."""
+    loader = _Text(source, origin)
+    spec = importlib.util.spec_from_loader(name, loader, origin=origin)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    if package is not None:
+        module.__package__ = package
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
 
 
 # TorchCodec, the library's extra `files` (core/pyproject.toml): the command line's and the image

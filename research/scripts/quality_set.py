@@ -52,14 +52,17 @@ def lumas(p, w, h):
 
 
 def edges(y):
-    gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3); gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3)
+    gx = cv2.Sobel(y, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(y, cv2.CV_32F, 0, 1, ksize=3)
     return (np.sqrt(gx * gx + gy * gy) / 8 >= 4).astype(np.float32)
 
 
 def boxes(m, sw, sh, step):
     """{(x, y): mean of m over the sw x sh window} on a step grid."""
-    ii = cv2.integral(m.astype(np.float64)); h, w = m.shape
-    ys = np.arange(0, h - sh + 1, step); xs = np.arange(0, w - sw + 1, step)
+    ii = cv2.integral(m.astype(np.float64))
+    h, w = m.shape
+    ys = np.arange(0, h - sh + 1, step)
+    xs = np.arange(0, w - sw + 1, step)
     v = (ii[ys[:, None] + sh, xs[None, :] + sw] - ii[ys[:, None], xs[None, :] + sw] - ii[ys[:, None] + sh, xs[None, :]]
          + ii[ys[:, None], xs[None, :]]) / (sw * sh)
     return xs, ys, v
@@ -67,7 +70,8 @@ def boxes(m, sw, sh, step):
 
 def pick(dm, em, sw, sh, step):
     """(diff, x, y, rec, moved_from): the window of largest diff; if flat, the nearest recognisable one."""
-    xs, ys, v = boxes(dm, sw, sh, step); _, _, r = boxes(em, sw, sh, step)
+    xs, ys, v = boxes(dm, sw, sh, step)
+    _, _, r = boxes(em, sw, sh, step)
     j, i = np.unravel_index(np.argmax(v), v.shape)
     if r[j, i] >= REC:
         return float(v[j, i]), int(xs[i]), int(ys[j]), float(r[j, i]), None
@@ -75,7 +79,8 @@ def pick(dm, em, sw, sh, step):
     tag = (int(xs[i]), int(ys[j]), float(v[j, i]), float(r[j, i]))
     if len(ok) == 0:
         # motion blur all over (no window reaches REC): the frame's 10% of windows with the most detail
-        ok = np.argwhere(r >= np.quantile(r, 0.9)); tag = ("blur",) + tag
+        ok = np.argwhere(r >= np.quantile(r, 0.9))
+        tag = ("blur",) + tag
         if r[j, i] >= np.quantile(r, 0.9):
             return float(v[j, i]), int(xs[i]), int(ys[j]), float(r[j, i]), ("blur-kept",) + tag[1:]
     d2 = (ok[:, 0] - j) ** 2 + (ok[:, 1] - i) ** 2
@@ -103,7 +108,9 @@ def note(m, where):
 
 
 def balanced(n):
-    f = [True] * (n // 2) + [False] * (n - n // 2); RNG.shuffle(f); return f
+    f = [True] * (n // 2) + [False] * (n - n // 2)
+    RNG.shuffle(f)
+    return f
 
 
 os.makedirs(OUT, exist_ok=False)
@@ -112,16 +119,23 @@ blurnotes = []
 for sh, seed in SHOTS:
     seg = {}
     for q in ("standard", "maximum"):
-        ss = sorted(glob.glob(f"{DATA}/{sh}-{q}/seg_*.mkv")); assert len(ss) == 1, (sh, q, ss); seg[q] = ss[0]
+        ss = sorted(glob.glob(f"{DATA}/{sh}-{q}/seg_*.mkv"))
+        assert len(ss) == 1, (sh, q, ss)
+        seg[q] = ss[0]
     gt = f"{GTD}/{sh}.gt.mkv"
     w, h = map(int, probe(seg["standard"], "width,height").split(","))
     assert probe(gt, "width,height") == f"{w},{h}", (sh, probe(gt, "width,height"), w, h)
-    ya = lumas(seg["standard"], w, h); yb = lumas(seg["maximum"], w, h)
+    ya = lumas(seg["standard"], w, h)
+    yb = lumas(seg["maximum"], w, h)
     assert len(ya) == len(yb) == 45, (sh, len(ya), len(yb))
-    d = np.abs(ya - yb); del yb
-    motion = float(np.mean(np.abs(np.diff(ya, axis=0)))); del ya
-    yg = lumas(gt, w, h); assert len(yg) == 45
-    e = np.stack([edges(f) for f in yg]); del yg
+    d = np.abs(ya - yb)
+    del yb
+    motion = float(np.mean(np.abs(np.diff(ya, axis=0))))
+    del ya
+    yg = lumas(gt, w, h)
+    assert len(yg) == 45
+    e = np.stack([edges(f) for f in yg])
+    del yg
     per = [pick(d[t], e[t], S, S, STEP) + (t,) for t in range(4, 45)]
     # frames with no window reaching REC (motion blur all over) only when no other frame has one
     good = [p for p in per if not (p[4] and p[4][0] in ("blur", "blur-kept"))]
@@ -139,13 +153,15 @@ for sh, seed in SHOTS:
           f"loop x{lp[1]} y{lp[2]} (rec {lp[3]:.2f})", flush=True)
     del d, e
 info.sort(key=lambda r: -r[0])  # the most motion first
-units = balanced(len(info)); lflags = balanced(len(info))
+units = balanced(len(info))
+lflags = balanced(len(info))
 index, key, notes, n = [], [], list(blurnotes), 0
 for k, (motion, sh, seed, seg, gt, w, h, p1, p2, lp) in enumerate(info):
     for f in (units[k], not units[k]):
         p = p1 if f == units[k] else p2
         v, x, y, rec, moved, t = p
-        n += 1; o = ["standard", "maximum"] if f else ["maximum", "standard"]
+        n += 1
+        o = ["standard", "maximum"] if f else ["maximum", "standard"]
         key.append(f"place {n:02d}: A = {o[0]}, B = {o[1]} (mean |dY'| {v:.2f}, structure {rec:.2f})")
         index.append(f"place {n:02d}: shot {sh}, frame {t}, window x {x} y {y}")
         if moved:
@@ -162,7 +178,8 @@ for i, (motion, sh, seed, seg, gt, w, h, p1, p2, lp) in enumerate(info, 1):
     index.append(f"loop {i:02d}: shot {sh}, frames 0-44, the 1920x1080 window at x {lx} y {ly}, three times, A | B")
     if moved:
         notes.append(f"loop {i:02d}: " + note(moved, "the shot"))
-    fps = probe(seg[o[0]], "r_frame_rate"); num, den = fps.split("/")
+    fps = probe(seg[o[0]], "r_frame_rate")
+    num, den = fps.split("/")
     fc = (f"[0:v]crop=1920:1080:{lx}:{ly}[L];[1:v]crop=1920:1080:{lx}:{ly}[R];[L][R]hstack=inputs=2,"
           f"loop=loop=2:size=45:start=0,settb={den}/{num},setpts=N,fps={fps},{ZY}[v]")
     out = f"{OUT}/loop{i:02d}.mp4"

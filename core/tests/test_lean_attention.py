@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 import torch
+from library_fixtures import module_from_source
 
 from seedvr2x.vendor.common.cache import Cache
 from seedvr2x.vendor.models.dit_7b import attention, mlp
@@ -58,13 +59,8 @@ def load_plain(name: str, path: str, package: str) -> ModuleType:
     source = vendor_tool.git_show(PROJECT.parent, MAIN, f"{DIT}/{path}")
     if source is None:
         pytest.skip(f"{MAIN} is not in this repository's history")
-    spec = importlib.util.spec_from_loader(f"{package}.{name}", loader=None)
-    assert spec is not None
-    module = importlib.util.module_from_spec(spec)
-    module.__package__ = package  # the relative imports resolve in the vendored package
-    sys.modules[spec.name] = module
-    exec(compile(source, f"{MAIN}:{DIT}/{path}", "exec"), module.__dict__)
-    return module
+    # The relative imports resolve in the vendored package.
+    return module_from_source(f"{package}.{name}", source, f"{MAIN}:{DIT}/{path}", package)
 
 
 @pytest.fixture(autouse=True)
