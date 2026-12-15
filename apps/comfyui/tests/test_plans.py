@@ -995,6 +995,18 @@ def test_nodes_py_is_the_one_module_that_uses_comfy_api() -> None:
         assert uses == (each.name == "nodes.py"), each.name
 
 
+def test_the_nodes_import_the_numbered_comfy_api_they_were_tested_on() -> None:
+    """Published, the nodes pin a numbered comfy_api (DESIGN.md, the registry's conditions), never
+    `latest`, which ComfyUI marks unstable."""
+    import comfy_api.latest
+    import comfy_api.v0_0_2
+
+    text = Path(nodes.__file__).read_text(encoding="utf-8")
+    assert "from comfy_api.v0_0_2 import ComfyExtension, InputImpl, io" in text
+    assert "comfy_api.latest import" not in text
+    assert nodes.io is comfy_api.v0_0_2.io is comfy_api.latest.io
+
+
 def test_seed_problem_refuses_no_whole_number_and_nothing_else() -> None:
     for bad in (True, 1.0, 1.5, "7"):
         assert plans.seed_problem(bad) is not None, bad

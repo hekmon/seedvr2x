@@ -180,8 +180,8 @@ apps/comfyui/            seedvr2x's ComfyUI nodes: not a uv project, they run in
                          Models wired in), and the nodes' README, for users
   ruff.toml pyrightconfig.json pytest.ini     the checks' settings, the CLI's
   tests/                 the nodes', with standins.py, conftest.py and comfy_stand_in/ (ComfyUI's
-                         few modules, comfy, comfy_api.latest, folder_paths and server, written
-                         for the tests)
+                         few modules, comfy, comfy_api.latest and the v0_0_2 the nodes import,
+                         folder_paths and server, written for the tests)
 research/ models/ upstream/
 ```
 
@@ -2230,7 +2230,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   Cancel as a flag that raises a `BaseException`, torch's cache that a partial unload fills and
   `soft_empty_cache` empties; `comfy.model_patcher`; `comfy.utils`' ProgressBar, recording;
   `comfy_api.latest`: `io`'s types, `Schema`, `ComfyNode`, `NodeOutput`, `Hidden` and
-  `ComfyExtension`, with the executor's run of a node on a clone of its class that holds the
+  `ComfyExtension`, `comfy_api.v0_0_2` giving latest's objects, as ComfyUI 0.45.4 does (read at run
+  time, `tests/test_plans.py` holding the nodes' import to the numbered version), with the
+  executor's run of a node on a clone of its class that holds the
   hidden values; `server`'s `send_progress_text`, recording), and `tests/standins.py`
   the machine on the CPU (`models.Machine`: the card is the stand-in manager's, the models those
   of `core/tests/test_still.py` with place and release recorded) and ComfyUI's other models on the

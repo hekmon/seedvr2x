@@ -349,9 +349,12 @@ seedvr2x/                the repository
       validation (comfy-cli 1.30.0) then passes with no warning;
     - published by hand, from a workflow run on demand (`.github/workflows/comfy-registry.yml`),
       with the user's key as a secret of the repository; the publisher's id set by the user.
-    Left before publishing: the numbered `comfy_api` pinned and the smoke test in a ComfyUI of
-    the current stable release, the nodes on a card under Desktop's torches (2.10 to 2.13) and
-    its CUDA builds, and the user's runs from the registry's install.
+    - **`comfy_api.v0_0_2` pinned** (2026-12-14): in the user's seedvr2x instance, ComfyUI
+      0.45.4, every name the nodes import from it is `comfy_api.latest`'s own object (its
+      `InputImpl` a namespace of its own giving latest's `VideoFromFile`), read at run time.
+    Left before publishing: the nodes on a card under Desktop's torches (2.10 to 2.13) and its
+    CUDA builds, the smoke test in a ComfyUI of the current stable release (the v0_0_2 names
+    read there again), and the user's runs from the registry's install.
   - **ComfyUI runs SeedVR2 itself** since its v0.28.0 (July 2026, its pull request 14424): its
     own nodes, the 3B, the 7B and the sharp 7B in several precisions, int8 among them, on
     ComfyUI's model and memory management. numz's nodes load and place the models their own
@@ -708,8 +711,9 @@ seedvr2x/                the repository
     the RAM kept, the placement per run), `words.py` (the nodes' words for each refusal), the
     example workflows and a README; its tests against a stand-in for ComfyUI's few calls, in
     the CLI's environment. Not a uv project of its own, unlike the other apps: the nodes run
-    in ComfyUI's environment. They are written to ComfyUI's V3 schema (`comfy_api.latest`,
-    `io.ComfyNode`, `comfy_entrypoint`; the user, 2026-11-05): ComfyUI's own nodes use it, and
+    in ComfyUI's environment. They are written to ComfyUI's V3 schema (`comfy_api`, its
+    numbered v0_0_2 pinned since 2026-12-14, `io.ComfyNode`, `comfy_entrypoint`; the user,
+    2026-11-05): ComfyUI's own nodes use it, and
     its documentation says new node features come to it alone, the older dictionaries
     (`NODE_CLASS_MAPPINGS`) still loading. `comfy_api.latest` is marked unstable in v0.44.0,
     which is one more reason for the list of versions tested (below). The nodes' ids are kept
