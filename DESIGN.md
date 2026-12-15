@@ -312,10 +312,46 @@ seedvr2x/                the repository
     A baton of its own, after impl-anim-2.
     Published,
     they sit in this repository, where ComfyUI's own install (its Manager, its registry) finds
-    them. Only the bare minimum ComfyUI needs to find and import them sits at the root, a
-    `pyproject.toml` and an `__init__.py`, commented so: the `__init__.py` only imports the
-    nodes from `apps/comfyui/`, where all their code is. Real files, not symbolic links, which
-    Git on Windows checks out as text files.
+    them. Only the bare minimum ComfyUI needs to find, install and import them sits at the root,
+    commented so: a `pyproject.toml` (the registry's entry), an `__init__.py`, a
+    `requirements.txt` and a `.comfyignore`; the `__init__.py` puts `core/` on `sys.path` and
+    imports the nodes from `apps/comfyui/`, where all their code is. Real files, not symbolic
+    links, which Git on Windows checks out as text files.
+  - **The registry's entry, decided on 2026-12-14** (the user, from the registry-study of that
+    day; built the same day, CPU only):
+    - **the library ships in the nodes' archive, never on PyPI**: the archive `comfy node pack`
+      makes holds `core/seedvr2x/` beside `apps/comfyui/`, and the root's `__init__.py` puts
+      `core/` first on `sys.path`; its import refuses where ComfyUI would name the folder's
+      module `seedvr2x`, the library's own name, saying to rename the folder. The library's
+      version is in its code (`seedvr2x.__version__`), which the nodes' record and the probe's
+      fingerprint read: no distribution of it is installed there;
+    - **the current stable ComfyUI alone**, `requires-comfyui = ">=0.48.2"`, the stable release
+      of that day: an older ComfyUI is not refused by the nodes, only not offered them;
+    - **any torch Comfy Desktop offers from 2.10 on**: the library's floor torch 2.10.0 and
+      torchvision 0.25.0, the oldest of Desktop's torches its suites pass with on the processor
+      (2.10.0, 2.11.0, 2.12.1 and 2.13.0, 2026-12-14); under 2.9.1 the sampler's noise
+      (`randn_like` given a generator, sampling.py:81) fails, so the nodes refuse a torch below
+      2.10 at their start, before any download, saying to choose 2.10 or later (Desktop offers
+      2.9.1 to 2.13.0); a version that names no release is taken and said once;
+    - **the install's rows** (`requirements.txt`): the library's packages that ComfyUI's own
+      requirements lack, at the library's ranges (diffusers, omegaconf, rotary-embedding-torch,
+      safetensors); ComfyUI's torch, torchvision, transformers, huggingface_hub, numpy, Pillow
+      and einops never named. TorchCodec, the 16-bit PNG's decoder, is the library's extra
+      `files`, which the command line and the image server take: its 0.16.0 doesn't load under
+      torch 2.10.0, and the nodes read no file;
+    - **`.comfyignore`** leaves the research, the models' tools, the upstream trees, the
+      command line, the image server, the tests and the documents out, each entry anchored at
+      the root: an unanchored `models/` also left `core/seedvr2x/vendor/models/` out, and the
+      archive imported nothing;
+    - **no `eval`**: the vendored configs' `${eval:...}` expressions, which numz registered as
+      Python's `eval` under omegaconf, are computed by a resolver of literal arithmetic alone
+      (`vendor/common/config.py`), the same configs on omegaconf 2.3.1 and 2.4.0; the registry's
+      validation (comfy-cli 1.30.0) then passes with no warning;
+    - published by hand, from a workflow run on demand (`.github/workflows/comfy-registry.yml`),
+      with the user's key as a secret of the repository; the publisher's id set by the user.
+    Left before publishing: the numbered `comfy_api` pinned and the smoke test in a ComfyUI of
+    the current stable release, the nodes on a card under Desktop's torches (2.10 to 2.13) and
+    its CUDA builds, and the user's runs from the registry's install.
   - **ComfyUI runs SeedVR2 itself** since its v0.28.0 (July 2026, its pull request 14424): its
     own nodes, the 3B, the 7B and the sharp 7B in several precisions, int8 among them, on
     ComfyUI's model and memory management. numz's nodes load and place the models their own
@@ -798,11 +834,13 @@ seedvr2x/                the repository
     - the library on Python 3.12 and later (3.14 untested), each range's floor a version its
       suites pass with: torch 2.12.1 and torchvision 0.27.1 (the user's ComfyUI made for
       seedvr2x's tests; Comfy Desktop's 2.13.0 and 0.28.0 until impl-video-1 lowered them the
-      same day), numpy 2.2.6, Pillow 12.0.0 and einops 0.8.0 (Comfy Desktop's),
+      same day; 2.10.0 and 0.25.0 since 2026-12-14, the registry's entry above), numpy 2.2.6,
+      Pillow 12.0.0 and einops 0.8.0 (Comfy Desktop's),
       huggingface_hub 0.34.0 (transformers 4.57's own floor), diffusers 0.39.0 (the newest
       that takes huggingface_hub below 1.0), safetensors 0.8.0 (diffusers 0.39.0's own floor),
       TorchCodec 0.16.0 (the first release with the image decoder the library imports: 0.12.0,
-      made for torch 2.12, to 0.15.0 have none; its CPU build decodes under torch 2.12.1),
+      made for torch 2.12, to 0.15.0 have none; its CPU build decodes under torch 2.12.1; the
+      library's extra `files` since 2026-12-14, not loading under torch 2.10.0),
       omegaconf 2.3.1 and rotary-embedding-torch 0.9.1 (the command line's pins); the caps as
       before. The command line's environment, the one shipped, stays as it was: Python 3.13
       and its lock;
@@ -815,8 +853,8 @@ seedvr2x/                the repository
       lacks, at the versions tested; ComfyUI's torch, torchvision, transformers,
       huggingface_hub, numpy, Pillow and einops never moved; diffusers only where there is
       none, 0.39.0 under a huggingface_hub below 2 and 0.42 or later from 2; TorchCodec left
-      out, the nodes reading no file (pip check's one line about it expected; the command line
-      and the image server keep it);
+      out, the nodes reading no file (the command line and the image server keep it; since
+      2026-12-14 the install is the registry's, its rows above, the library in the archive);
     - a seed of any whole number (a generation's 64-bit seed, a negative one by a link) folded
       modulo 4,293,967,296, the plan's line giving the seed used beside the one given; a clip
       whose folded seed still takes a later shot's seed past the range is refused, naming
@@ -6709,7 +6747,8 @@ is measured and tested on it, and on emulated cards of the sizes users have (see
   Other window layouts were modelled on the 12 cut lists: none pays more than the balanced
   windows, and none has fewer lengths.
 - **The nodes' versions on the GPU** (see [Repository and apps](#repository-and-apps), the
-  nodes' install). The library at its floors (diffusers 0.39.0 and torch 2.12.1 today), as
+  nodes' install). The library at its floors (diffusers 0.39.0, and torch 2.10.0 since
+  2026-12-14, the registry's entry: unmeasured on a card), as
   ComfyUI's environments run it, against the references, made in the command line's
   environment (diffusers 0.40.0, torch 2.14.1): the same bits, or how close. Only the CPU
   suites ran there (impl-nodes-8, 2026-11-13). Before the nodes' publication, with v0.1.0,
