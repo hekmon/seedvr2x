@@ -1,7 +1,7 @@
 """seedvr2x's four ComfyUI nodes (DESIGN.md, Repository and apps, the ComfyUI nodes), in ComfyUI's
-V3 schema (`comfy_api.v0_0_2`, latest's at 0.45.4): a class a node, `define_schema` giving its
-`io.Schema` (id, display name, category, inputs and outputs in order, hidden inputs) and a
-classmethod `execute` giving an
+V3 schema (`comfy_api.v0_0_2`, latest's at 0.45.4 and 0.48.2): a class a node, `define_schema`
+giving its `io.Schema` (id, display name, category, inputs and outputs in order, hidden inputs)
+and a classmethod `execute` giving an
 `io.NodeOutput`; and the three that give the plan's settings. `comfy_entrypoint` gives ComfyUI the
 extension that lists them.
 
@@ -46,8 +46,8 @@ V3 classes hold no state (the executor runs `execute` on a clone of the class, a
 `__init__`): what the nodes keep between runs, the weights in RAM, is in models.py's registry.
 Every use of `comfy_api` is in this module, which is the one place to change for another version
 of it: the numbered `comfy_api.v0_0_2`, pinned for the registry (DESIGN.md, Repository and apps,
-the nodes' registry conditions), `comfy_api.latest` being unstable; at ComfyUI 0.45.4 its names
-are latest's own objects.
+the nodes' registry conditions), `comfy_api.latest` being unstable; at ComfyUI 0.45.4 and 0.48.2
+its names are latest's own objects.
 
 Upscale Image saves no file: it gives ComfyUI's image, float32, which its savers write, and so
 carries no seedvr2x record (the CLI's 16-bit PNG has one). Upscale Video's file, in ComfyUI's temp

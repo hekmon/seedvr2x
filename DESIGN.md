@@ -350,11 +350,13 @@ seedvr2x/                the repository
     - published by hand, from a workflow run on demand (`.github/workflows/comfy-registry.yml`),
       with the user's key as a secret of the repository; the publisher's id set by the user.
     - **`comfy_api.v0_0_2` pinned** (2026-12-14): in the user's seedvr2x instance, ComfyUI
-      0.45.4, every name the nodes import from it is `comfy_api.latest`'s own object (its
-      `InputImpl` a namespace of its own giving latest's `VideoFromFile`), read at run time.
+      0.45.4 and 0.48.2, every name the nodes import from it is `comfy_api.latest`'s own object
+      (its `InputImpl` a namespace of its own giving latest's `VideoFromFile`), read at run time.
+    - **Smoke test at the current stable** (2026-12-15): in that instance at ComfyUI 0.48.2, the
+      registry's archive and the whole repository each import with no error on the CPU and
+      register the seven nodes, the library their own `core/`.
     Left before publishing: the nodes on a card under Desktop's torches (2.10 to 2.13) and its
-    CUDA builds, the smoke test in a ComfyUI of the current stable release (the v0_0_2 names
-    read there again), and the user's runs from the registry's install.
+    CUDA builds, and the user's runs from the registry's install.
   - **ComfyUI runs SeedVR2 itself** since its v0.28.0 (July 2026, its pull request 14424): its
     own nodes, the 3B, the 7B and the sharp 7B in several precisions, int8 among them, on
     ComfyUI's model and memory management. numz's nodes load and place the models their own

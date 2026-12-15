@@ -2230,9 +2230,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   Cancel as a flag that raises a `BaseException`, torch's cache that a partial unload fills and
   `soft_empty_cache` empties; `comfy.model_patcher`; `comfy.utils`' ProgressBar, recording;
   `comfy_api.latest`: `io`'s types, `Schema`, `ComfyNode`, `NodeOutput`, `Hidden` and
-  `ComfyExtension`, `comfy_api.v0_0_2` giving latest's objects, as ComfyUI 0.45.4 does (read at run
-  time, `tests/test_plans.py` holding the nodes' import to the numbered version), with the
-  executor's run of a node on a clone of its class that holds the
+  `ComfyExtension`, `comfy_api.v0_0_2` giving latest's objects, as ComfyUI 0.45.4 and 0.48.2 do
+  (read at run time, `tests/test_plans.py` holding the nodes' import to the numbered version),
+  with the executor's run of a node on a clone of its class that holds the
   hidden values; `server`'s `send_progress_text`, recording), and `tests/standins.py`
   the machine on the CPU (`models.Machine`: the card is the stand-in manager's, the models those
   of `core/tests/test_still.py` with place and release recorded) and ComfyUI's other models on the
@@ -2508,8 +2508,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   among the custom nodes imported with no error, and a script that imports ComfyUI's `nodes`
   as the server does, awaits `init_external_custom_nodes` and checks the seven ids registered from
   the extension with their schemas (`GET_NODE_INFO_V1`) and run on the executor's locked clone.
-  Run on 2026-12-14 in the user's seedvr2x instance (ComfyUI 0.45.4, Windows, its rows already
-  there), both ways the nodes are installed: the registry's archive (`comfy node pack`) unpacked as
+  Run in the user's seedvr2x instance (ComfyUI 0.45.4 on 2026-12-14, and 0.48.2, the current
+  stable, on 2026-12-15; Windows, torch 2.12.1+cu130, its rows already there), both ways the nodes
+  are installed: the registry's archive (`comfy node pack`) unpacked as
   `custom_nodes/seedvr2x`, and the whole repository dropped as `custom_nodes/seedvr2x-main`, as
   GitHub's ZIP names it: imported with no error, the seven ids registered, the module keyed by the
   folder's path, the library the folder's own `core/` over the seedvr2x-core installed there.

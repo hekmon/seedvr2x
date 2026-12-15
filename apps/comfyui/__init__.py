@@ -9,8 +9,8 @@ nodes, core/, on sys.path and imports this package. The folders are not on sys.p
 imported, so the modules import each other by relative imports.
 
 The registration is V3, ComfyUI's current schema (`comfy_api`'s numbered v0_0_2, pinned for the
-registry, latest's own objects at 0.45.4: `io.ComfyNode`, `io.Schema`, `comfy_entrypoint`; the
-user, 2026-11-05): ComfyUI's own nodes use it, and its
+registry, latest's own objects at 0.45.4 and 0.48.2: `io.ComfyNode`, `io.Schema`,
+`comfy_entrypoint`; the user, 2026-11-05): ComfyUI's own nodes use it, and its
 documentation says new node features come to it alone, the older dictionaries
 (NODE_CLASS_MAPPINGS) still loading. ComfyUI v0.44.0 marks `comfy_api.latest` unstable
 (`STABLE = False`), which is one more reason for the list of versions the nodes are tested
