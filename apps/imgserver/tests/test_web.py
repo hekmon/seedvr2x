@@ -6,6 +6,7 @@ library makes of the same picture."""
 import io
 import re
 import socket
+import sys
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -492,6 +493,29 @@ def test_a_body_over_the_limit_is_a_413_the_client_reads(
             rest += client.recv(4096)
     assert head_part.startswith(b"HTTP/1.0 413")
     assert f"{limit:,}" in rest.decode()
+
+
+def test_a_16_bit_picture_without_torchcodec_is_the_servers_failure_not_the_pictures(
+    server: Live, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """TorchCodec, the library's extra `files`, decodes a 16-bit PNG; the server's lock pins it.
+    Where its environment lacks it anyway, the picture is no worse: 500, said and logged, and the
+    server goes on (an 8-bit picture upscaled after it)."""
+    for module in [m for m in sys.modules if m.split(".")[0] == "torchcodec"]:
+        monkeypatch.delitem(sys.modules, module)
+    monkeypatch.setitem(sys.modules, "torchcodec", None)
+    pixels = np.random.default_rng(3).random((24, 40, 3), dtype=np.float32)
+    data = png.write(pixels, bits=16, grey=False, icc=None, chunks=())
+    status, _, body = server.upscale(data, 48, seed=1)
+    text = body.decode()
+    assert status == 500
+    assert text.startswith(
+        "The server can't read this picture: A 16-bit PNG is decoded by TorchCodec"
+    )
+    assert "is not installed here" in text and "the picture" not in text
+    assert any("TorchCodec" in r.getMessage() and r.levelname == "ERROR" for r in caplog.records)
+    eight = png.write(pixels, bits=8, grey=False, icc=None, chunks=())
+    assert server.upscale(eight, 48, seed=1)[0] == 200
 
 
 # ---- 422 ------------------------------------------------------------------------------------

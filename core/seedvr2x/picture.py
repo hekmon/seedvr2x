@@ -20,7 +20,7 @@ import numpy as np
 import numpy.typing as npt
 from PIL import Image
 
-from seedvr2x.errors import PictureRefused, Refusal, shell_word
+from seedvr2x.errors import ExtraMissing, PictureRefused, Refusal, shell_word
 
 logger = logging.getLogger(__name__)
 
@@ -313,7 +313,14 @@ def _decoded16(data: bytes, png: "_Png", name: str) -> tuple[npt.NDArray[np.floa
     # libraries where there are any, which no other picture and no video run should ever do
     # (its image decoders bundle libpng and need no FFmpeg). decode_image is its documented
     # public name, which its typing marks as private to _image_decoders (torchcodec 0.17.0).
-    from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
+    # TorchCodec is the library's extra `files`: where it is missing, or its build doesn't load
+    # under this torch (0.16.0's CPU build under torch 2.10.0: "undefined symbol:
+    # torch_from_blob", 2026-12-14), the environment is refused, not the picture, which read()
+    # would otherwise call damaged.
+    try:
+        from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
+    except Exception as error:
+        raise _no_torchcodec(name, error, torch.__version__) from error
 
     # TorchCodec always applies the EXIF orientation (torchvision's switch to leave it is gone):
     # a picture is processed as stored, its orientation read apart (_orientation) and written
@@ -721,6 +728,23 @@ def _damaged(name: str, error: Exception) -> PictureRefused:
         "damaged",
         f"is damaged or truncated, and cannot be decoded ({error})",
         "Make a good copy of it, or save it again from the program that made it",
+    )
+
+
+def _no_torchcodec(name: str, error: Exception, torch_version: str) -> ExtraMissing:
+    missing = isinstance(error, ModuleNotFoundError) and (error.name or "").startswith("torchcodec")
+    state = "is not installed here" if missing else "doesn't load here"
+    reason = (
+        f"a 16-bit PNG is decoded by TorchCodec, the library's extra `files`, which {state}"
+        f" ({error})"
+    )
+    return ExtraMissing(
+        f"{name}: {reason}. Install TorchCodec 0.16 or later, a release made for this torch"
+        f" ({torch_version}), then read it again; a PNG of 8 bits needs none",
+        reason=reason,
+        extra="files",
+        package="torchcodec",
+        found=str(error),
     )
 
 

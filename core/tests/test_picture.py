@@ -4,6 +4,7 @@ against ffmpeg's decode where ffmpeg is 7.1 or later), the metadata carried, and
 with its way out, the commands in them run. The files are made here: Pillow writes most, and a
 16-bit PNG is written by hand, so that the reader is held to bytes written apart from it."""
 
+import importlib.abc
 import io
 import json
 import logging
@@ -25,7 +26,7 @@ from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC
 from PIL import Image, ImageCms
 
 from seedvr2x import picture, png
-from seedvr2x.errors import PictureRefused, Refusal
+from seedvr2x.errors import ExtraMissing, PictureRefused, Refusal
 
 
 def _ffmpeg_reason() -> str | None:
@@ -1532,3 +1533,57 @@ def test_a_refusal_is_a_value_error_with_parts_that_may_be_left_out() -> None:
     assert (plain.kind, plain.reason, plain.way) == ("", "", "")
     with pytest.raises(TypeError):
         Refusal("m", "kind")  # type: ignore[misc]
+
+
+# The decode itself, before library_fixtures' autouse fixture replaces it where TorchCodec is
+# missing.
+DECODED16 = picture._decoded16  # pyright: ignore[reportPrivateUsage]
+
+
+class _Unloadable(importlib.abc.MetaPathFinder):
+    """TorchCodec found but failing to load, as 0.16.0's CPU build does under torch 2.10.0."""
+
+    def find_spec(self, fullname: str, path: object, target: object = None) -> None:
+        if fullname.split(".")[0] == "torchcodec":
+            raise RuntimeError("Could not load libtorchcodec: undefined symbol: torch_from_blob")
+
+
+def _without_torchcodec(monkeypatch: pytest.MonkeyPatch, unloadable: bool) -> None:
+    monkeypatch.setattr(picture, "_decoded16", DECODED16)
+    for module in [m for m in sys.modules if m.split(".")[0] == "torchcodec"]:
+        monkeypatch.delitem(sys.modules, module)
+    if unloadable:
+        monkeypatch.setattr(sys, "meta_path", [_Unloadable(), *sys.meta_path])
+    else:
+        monkeypatch.setitem(sys.modules, "torchcodec", None)  # import raises ModuleNotFoundError
+
+
+@pytest.mark.parametrize(
+    ("unloadable", "state", "found"),
+    [
+        (False, "is not installed here", "torchcodec"),
+        (True, "doesn't load here", "undefined symbol: torch_from_blob"),
+    ],
+)
+def test_a_16_bit_png_without_torchcodec_refuses_the_environment_not_the_picture(
+    monkeypatch: pytest.MonkeyPatch, unloadable: bool, state: str, found: str
+) -> None:
+    """TorchCodec is the library's extra `files`: missing, or not loading under this torch, a
+    16-bit PNG is refused saying so and how to install it, never called damaged; an 8-bit PNG
+    reads without it."""
+    _without_torchcodec(monkeypatch, unloadable)
+    with pytest.raises(ExtraMissing) as raised:
+        picture.read(png16(RGB16, 2), "scan.png")
+    error = raised.value
+    assert error.kind == "extra-missing" and isinstance(error, Refusal)
+    assert not isinstance(error, PictureRefused)
+    assert (error.extra, error.package) == ("files", "torchcodec") and found in error.found
+    message = str(error)
+    assert message.startswith(
+        "scan.png: a 16-bit PNG is decoded by TorchCodec, the library's extra `files`, which"
+        f" {state}"
+    )
+    assert "Install TorchCodec 0.16 or later, a release made for this torch" in message
+    assert "damaged" not in message and "--" not in message
+    assert "scan.png" not in error.reason and error.reason.startswith("a 16-bit PNG is decoded")
+    assert picture.read(FORMAT_FILES["PNG"](), "eight.png").bits == 8

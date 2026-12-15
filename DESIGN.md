@@ -3759,7 +3759,10 @@ measured that day on test files, against ffmpeg 9.0's decode.
     there: Pillow, which cuts it to 8 bits, reads every other picture with its metadata in the
     same pass, which TorchCodec doesn't return. TorchCodec is imported on that path alone, its
     import loading the system's FFmpeg libraries where present; it always applies an EXIF
-    orientation, so the PNG reaches it as stored. Held to ffmpeg's decode bit for bit.
+    orientation, so the PNG reaches it as stored. Held to ffmpeg's decode bit for bit. Since
+    2026-12-14 the library's extra `files`, not one of its requirements (the registry's entry):
+    where it is missing or doesn't load, the 16-bit PNG is refused saying so and how to install
+    it, an error of the environment and not of the picture (the image server's 500, not 422).
   - A camera's raw file built on TIFF (DNG, NEF, CR2 and the like) is refused, told by its
     markers (DNG's version tag, a first image marked as a reduced-resolution preview), to be
     developed first, to a 16-bit PNG: Pillow reads its preview as a TIFF, which seedvr2x

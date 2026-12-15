@@ -496,7 +496,11 @@ beside it; the `__init__.py` is seedvr2x's.
   ("undefined symbol: torch_from_blob", 2026-12-14): hence an extra, not a range of the base, and
   the floors' environment without it. Where it is not installed, a test that reaches a 16-bit
   PNG's decode skips, saying so (`library_fixtures.sixteen_bits_need_torchcodec`, `TORCHCODEC`);
-  PyPI's 0.16.0 is CUDA's build, which asks for `libc10_cuda.so`.
+  PyPI's 0.16.0 is CUDA's build, which asks for `libc10_cuda.so`. Where TorchCodec is missing or
+  doesn't load, a 16-bit PNG is refused as the environment's, `errors.ExtraMissing` (kind
+  "extra-missing", the extra and the import's error its facts), never called damaged, an 8-bit
+  one read as before, and the image server answers it 500 and logs it (`tests/test_picture.py`,
+  `tests/test_errors.py`, `apps/imgserver/tests/test_web.py`, the import stood in for).
 - ffmpeg and ffprobe on PATH, 7.1 or later (for setparams' chroma_location), with zscale
   (libzimg), idet and ffv1: seedvr2x checks the build at startup and refuses to run without
   them, or without any other filter, encoder, decoder or muxer it uses (`media/ffmpeg.py`;

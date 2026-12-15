@@ -12,6 +12,7 @@ from seedvr2x import errors, frames, picture, shot_plan, still_plan, weights
 from seedvr2x.errors import (
     SETTINGS,
     CompileRefused,
+    ExtraMissing,
     HostMemoryError,
     HostShort,
     InputTooLarge,
@@ -211,6 +212,13 @@ def test_the_model_errors_are_of_a_kind_and_carry_their_facts() -> None:
     assert several.kind == "several" and str(several) == "a\nb" and several.words(cli_say) == "a\nb"
     assert HostMemoryError("x", need=3, available=1).kind == "host-memory"
     assert isinstance(PictureRefused("x", kind="raw"), Refusal)
+    missing = ExtraMissing("x", reason="r", extra="files", package="torchcodec", found="f")
+    assert (missing.kind, missing.extra, missing.package, missing.found) == (
+        "extra-missing",
+        "files",
+        "torchcodec",
+        "f",
+    )
 
 
 def test_the_files_refusals_are_raised_by_their_kind_and_name_no_option(tmp_path: Path) -> None:

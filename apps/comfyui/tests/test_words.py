@@ -16,6 +16,7 @@ from library_fixtures import tf32_turned_on
 from standins import GIB, execute, frames_video
 
 from seedvr2x import clip, frames, peaks, pull, still_plan, weights, yuv
+from seedvr2x import picture as pictures
 from seedvr2x.errors import (
     CompileRefused,
     HostMemoryError,
@@ -192,6 +193,12 @@ def refusals() -> dict[str, Refusal]:
         "too small": too_small,
         "source": source,
         "tf32": tf32,
+        # The nodes read no file, so never meet it; worded as any refusal all the same.
+        "extra": pictures._no_torchcodec(  # pyright: ignore[reportPrivateUsage]
+            "the picture",
+            ModuleNotFoundError("No module named 'torchcodec'", name="torchcodec"),
+            "2.12.1",
+        ),
         **models_refused(),
         "host copies": HostMemoryError(
             "the weights that leave the GPU need 15.81 GiB of host memory, pinned, and the host has"

@@ -561,6 +561,24 @@ class PictureRefused(Refusal):
         self.frames = frames
 
 
+class ExtraMissing(Refusal):
+    """A package of one of the library's extras is needed and can't be imported (kind
+    "extra-missing"): the environment's, not the input's, so an application answers it as its own
+    failure. TorchCodec, the extra `files` (core/pyproject.toml), decodes a 16-bit PNG
+    (picture._decoded16); the CLI and the image server install it, ComfyUI's nodes read no file.
+    The facts: `extra`, the extra's name; `package`, the package's import name; `found`, what its
+    import raised (`No module named 'torchcodec'`, or a build that doesn't load under this
+    torch)."""
+
+    def __init__(
+        self, message: Message, *, reason: str, extra: str, package: str, found: str
+    ) -> None:
+        super().__init__(message, kind="extra-missing", reason=reason)
+        self.extra = extra
+        self.package = package
+        self.found = found
+
+
 class SourceRefused(Refusal):
     """A video source's frames seedvr2x refuses to read (kind in yuv.KINDS: its pixel format, its
     matrix, a range its family contradicts), the reason a complete clause naming no option of the

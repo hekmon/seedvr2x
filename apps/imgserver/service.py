@@ -53,7 +53,7 @@ from seedvr2x import (
     webp,
 )
 from seedvr2x import record as records
-from seedvr2x.errors import Refusal
+from seedvr2x.errors import ExtraMissing, Refusal
 from seedvr2x.memory import Reading
 from seedvr2x.passes import ModelPlan
 from seedvr2x.pull import ModelFiles
@@ -603,6 +603,11 @@ class Service:
             )
         try:
             read = picture.read(data, "the picture")
+        except ExtraMissing as error:
+            # The server's environment lacks the library's extra (TorchCodec, which its lock pins):
+            # its failure, not the picture's, answered 500 and logged.
+            logger.error("%s", error)
+            raise Failed(f"The server can't read this picture: {answers.refused(error)}") from None
         except Refusal as error:
             raise Unprocessable(answers.refused(error), error.kind) from None
         chosen = formats.first
