@@ -61,6 +61,7 @@ from .progress import (
     NO_DEVICE,
     NO_OWN_MEMORY,
     NO_SYSTEM,
+    NO_TORCH,
     REFUSED,
     STOPPED,
 )
@@ -711,6 +712,19 @@ def unsupported_amd() -> Refused:
         f"this ComfyUI runs torch built for AMD graphics cards (ROCm), and {_RUN_ON}. Nothing was"
         " downloaded, read or run",
         line=NO_AMD,
+    )
+
+
+def old_torch(version: str, floor: tuple[int, int]) -> Refused:
+    """The nodes on a torch older than their floor (models.TORCH_FLOOR): `version` as torch says it.
+    Comfy Desktop lets its user choose torch's version, 2.9.1 among them (2026-12-14), so the way
+    out is the choice of another, never an install of seedvr2x's."""
+    oldest = f"{floor[0]}.{floor[1]}"
+    return Refused(
+        f"this ComfyUI runs torch {version}, and seedvr2x's nodes run on torch {oldest} or later:"
+        f" choose torch {oldest} or later for this ComfyUI (Comfy Desktop lets you choose its"
+        " version), then run again. Nothing was downloaded, read or run",
+        line=NO_TORCH,
     )
 
 

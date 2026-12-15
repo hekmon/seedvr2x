@@ -285,11 +285,12 @@ def test_a_machine_the_nodes_do_not_run_on_has_a_line_of_its_own_for_each_kind()
         "no CUDA device: see the error": words.no_cuda("torch finds no CUDA device"),
         "GPU memory is the system's: see the error": words.shared_memory("a card"),
         "no bfloat16: see the error": words.no_bf16(),
+        "torch too old: see the error": words.old_torch("2.9.1+cu130", (2, 10)),
     }
     for line, refused in lines.items():
         assert refused.line == line
         one_line(line)
-    assert len(lines) == len({each.line for each in lines.values()}) == 7
+    assert len(lines) == len({each.line for each in lines.values()}) == 8
     assert progress.REFUSED not in lines
 
 

@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
+from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC
 from PIL import Image, ImageCms
 
 from seedvr2x import picture, png
@@ -1385,6 +1386,7 @@ assert "torchvision.io" not in sys.modules, "torchvision.io loaded by a 16-bit c
 """
 
 
+@pytest.mark.skipif(not TORCHCODEC, reason=WITHOUT_TORCHCODEC)
 def test_torchcodec_is_imported_by_a_16_bit_colour_png_alone() -> None:
     """TorchCodec's import loads the system's FFmpeg libraries where there are any: neither the
     import of picture.py nor any other picture may load it, nor torchvision's image decoding,

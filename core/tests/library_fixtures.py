@@ -22,6 +22,7 @@ wall's (clock.py): the machine's own would drift a long session's expectations (
 runs 10% away), so every test has a ratio of 1.0, frozen clocks, unless it sets another
 (tests/test_clock.py)."""
 
+import importlib.util
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -29,7 +30,7 @@ from typing import IO, Any
 
 import pytest
 
-from seedvr2x import clock, memory, peaks, waiting
+from seedvr2x import clock, memory, peaks, picture, waiting
 from seedvr2x.errors import Refusal, Setting
 
 
@@ -82,6 +83,27 @@ def no_card_failed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(waiting, "_abandoned", set())
     monkeypatch.setattr(waiting, "_pending", {})
     monkeypatch.setattr(memory, "_unread_said", set())
+
+
+# TorchCodec, the library's extra `files` (core/pyproject.toml): the command line's and the image
+# server's environments have it; the floors' environment, at a torch its builds don't load under
+# (0.16.0's CPU build under torch 2.10.0: "undefined symbol: torch_from_blob", 2026-12-14), and the
+# nodes' install leave it out.
+TORCHCODEC = importlib.util.find_spec("torchcodec") is not None
+WITHOUT_TORCHCODEC = "TorchCodec is not installed (the library's extra `files`)"
+
+
+@pytest.fixture(autouse=True)
+def sixteen_bits_need_torchcodec(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where TorchCodec is not installed, a 16-bit PNG's decode skips the test that reached it,
+    saying so, rather than failing it as a damaged file (picture._decoded16 imports TorchCodec
+    inside the function): its 16-bit cases are run wherever it is installed."""
+    if not TORCHCODEC:
+
+        def skipped(*args: Any, **kwargs: Any) -> Any:
+            pytest.skip(WITHOUT_TORCHCODEC)
+
+        monkeypatch.setattr(picture, "_decoded16", skipped)
 
 
 @pytest.fixture

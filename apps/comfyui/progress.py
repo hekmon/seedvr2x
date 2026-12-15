@@ -103,6 +103,7 @@ REFUSED = "refused: see the error"
 # line for each kind of machine, the refusal's text being in ComfyUI's error and in the console.
 NO_SYSTEM = "unsupported system: see the error"
 NO_AMD = "AMD cards unsupported: see the error"
+NO_TORCH = "torch too old: see the error"
 NO_DEVICE = "unsupported device: see the error"
 NO_CPU = "ComfyUI is on the CPU: see the error"
 NO_CARD = "no CUDA device: see the error"

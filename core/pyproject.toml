@@ -9,22 +9,20 @@ license-files = ["LICENSE", "NOTICE", "seedvr2x/transnetv2/LICENSE"]
 requires-python = ">=3.12"
 # Ranges, so that the library runs in another program's environment (DESIGN.md, Repository and
 # apps), ComfyUI's first: each floor the version the library's and the nodes' suites pass with in
-# the floors' environment (AGENTS.md, Tests), on Python 3.12: torch 2.12.1 and torchvision 0.27.1,
-# the ComfyUI instance made for seedvr2x's tests (2026-11-13), a Comfy Desktop's versions where it
-# has the other packages (2026-11-12: numpy 2.2.6, Pillow 12.0.0, einops 0.8.0), huggingface-hub
-# at the 0.34.0 its transformers 4.57.3 takes (below 1.0), diffusers at the 0.39.0 that takes it
-# (0.40 takes 1.23 or later), safetensors at the 0.8.0 diffusers 0.39.0 takes, torchcodec at
-# 0.16.0, the first release with the image decoder the library imports (0.12.0, made for torch
-# 2.12, to 0.15.0 have none), its CPU build decoding under torch 2.12.1, and the others at the
-# CLI's pins; each cap below the next major version, but Pillow's below 14 and huggingface-hub's
-# below 3, widened for ComfyUI's environment (pillow 13.0.0, huggingface-hub 2.3.0): the library's
-# tests that touch them passed with pillow 13.0.0 and huggingface-hub 2.3.0 and 2.4.0 on 2026-11-05.
-# The CLI pins the versions it ships, its references made with them (apps/seedvr2x/pyproject.toml).
-# huggingface-hub pulls seedvr2x's own model files (DESIGN.md, Weights), its download held on each
-# line, 0.x, 1.x and 2.x (tests/test_pull_lines.py); pillow reads a still picture (DESIGN.md,
-# Still images); torchcodec decodes a 16-bit colour PNG, which Pillow cuts to 8 bits,
-# torchvision's decoder being deprecated since 0.29 (seedvr2x/picture.py: the only place that
-# imports it), and the nodes, which read no file, leave it out (apps/comfyui/README.md, Install).
+# the floors' environment (AGENTS.md, Tests), on Python 3.12: torch 2.10.0 and torchvision 0.25.0,
+# the oldest of Comfy Desktop's torches the library runs on (the noise's draw gives
+# torch.randn_like a generator, which 2.9.1 refuses; the library's and the nodes' suites passed at
+# 2.10.0, 2.11.0, 2.12.1 and 2.13.0, registry-study, 2026-12-14), a Comfy Desktop's versions where
+# it has the other packages (2026-11-12: numpy 2.2.6, Pillow 12.0.0, einops 0.8.0),
+# huggingface-hub at the 0.34.0 its transformers 4.57.3 takes (below 1.0), diffusers at the 0.39.0
+# that takes it (0.40 takes 1.23 or later), safetensors at the 0.8.0 diffusers 0.39.0 takes, and
+# the others at the CLI's pins; each cap below the next major version, but Pillow's below 14 and
+# huggingface-hub's below 3, widened for ComfyUI's environment (pillow 13.0.0, huggingface-hub
+# 2.3.0): the library's tests that touch them passed with pillow 13.0.0 and huggingface-hub 2.3.0
+# and 2.4.0 on 2026-11-05. The CLI pins the versions it ships, its references made with them
+# (apps/seedvr2x/pyproject.toml). huggingface-hub pulls seedvr2x's own model files (DESIGN.md,
+# Weights), its download held on each line, 0.x, 1.x and 2.x (tests/test_pull_lines.py); pillow
+# reads a still picture (DESIGN.md, Still images).
 dependencies = [
     "diffusers>=0.39.0,<1",
     "einops>=0.8.0,<1",
@@ -34,10 +32,20 @@ dependencies = [
     "pillow>=12.0.0,<14",
     "rotary-embedding-torch>=0.9.1,<1",
     "safetensors>=0.8.0,<1",
-    "torch>=2.12.1,<3",
-    "torchcodec>=0.16.0,<1",
-    "torchvision>=0.27.1,<1",
+    "torch>=2.10.0,<3",
+    "torchvision>=0.25.0,<1",
 ]
+
+[project.optional-dependencies]
+# What reading picture files takes beyond the library's base, which the nodes' install leaves out
+# (they read no file: ComfyUI decodes the pictures). torchcodec decodes a 16-bit colour PNG, which
+# Pillow cuts to 8 bits, torchvision's decoder being deprecated since 0.29 (seedvr2x/picture.py:
+# the only place that imports it), at 0.16.0, the first release with the image decoder the library
+# imports (0.12.0, made for torch 2.12, to 0.15.0 have none), its CPU build decoding under torch
+# 2.12.1 (2026-11-13). Each of its builds is made for one torch: 0.16.0's CPU build doesn't load
+# under torch 2.10.0 ("undefined symbol: torch_from_blob", 2026-12-14), which is why it is an extra,
+# not a range of the base. The command line and the image server pin it (their pyproject.toml).
+files = ["torchcodec>=0.16.0,<1"]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]

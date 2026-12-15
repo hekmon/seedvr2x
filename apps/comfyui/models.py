@@ -40,6 +40,7 @@ import gc
 import logging
 import os
 import random
+import re
 import sys
 import traceback
 from collections.abc import Callable, Generator
@@ -175,7 +176,8 @@ def decide_keeping(handle: Handle) -> plans.Keeping:
 @dataclass(frozen=True)
 class Hardware:
     """What the machine is, as the nodes' refusal of one they don't run on reads it
-    (refuse_unsupported): `platform` is sys.platform; `hip` is a ROCm build of torch; `device_type`
+    (refuse_unsupported): `platform` is sys.platform; `hip` is a ROCm build of torch; `torch` its
+    version (torch.__version__, "2.12.1+cu130"); `device_type`
     is the type of the device ComfyUI runs on ("cuda", "cpu", "xpu", ...), `index` its index; `cuda`
     whether torch finds a CUDA device; `bf16` whether it computes in bfloat16 and `integrated`
     whether its memory is the system's, both read only where there is a CUDA device (True and
@@ -183,6 +185,7 @@ class Hardware:
 
     platform: str
     hip: bool
+    torch: str
     device_type: str
     index: int
     cuda: bool
@@ -223,13 +226,30 @@ def read_hardware() -> Hardware:
         properties = cast(Any, torch.cuda.get_device_properties)(index)  # pyright: ignore[reportUnknownMemberType]
         integrated = bool(properties.is_integrated)
         name = str(torch.cuda.get_device_name(index))
-    return Hardware(sys.platform, hip, device_type, index, cuda, bf16, integrated, name)
+    return Hardware(
+        sys.platform, hip, str(torch.__version__), device_type, index, cuda, bf16, integrated, name
+    )
+
+
+# The oldest torch the nodes run on, the library's floor (core/pyproject.toml): torch.randn_like
+# takes a generator from 2.10 on, and the noise's draw (seedvr2x/sampling.py) gives it one. Under
+# 2.9.1, the oldest Comfy Desktop offers, every upscale failed with a TypeError; the nodes' and the
+# library's CPU suites passed whole at 2.10.0, 2.11.0, 2.12.1 and 2.13.0 (registry-study,
+# 2026-12-14).
+TORCH_FLOOR = (2, 10)
+
+
+def torch_release(version: str) -> tuple[int, int] | None:
+    """A torch version's major and minor numbers ("2.9.1+cu130": (2, 9)), None where it has none."""
+    found = re.match(r"(\d+)\.(\d+)", version)
+    return (int(found.group(1)), int(found.group(2))) if found else None
 
 
 def refuse_unsupported() -> None:
     """Raises words.Refused where the machine is none the nodes run on: every node calls it first,
     before anything is downloaded, read or built (the nodes are listed on any machine, and refuse
     at their run). In this order: a system other than Linux and Windows, a ROCm build of torch, a
+    torch older than TORCH_FLOOR (a version that names no release is taken, said at WARNING), a
     device of ComfyUI's that is not CUDA's (the CPU in the words of before, an Intel card, any
     other by its type), no CUDA device found by torch, a card whose memory is the system's, a card
     without bfloat16 (the number format the model runs in). A card a CUDA error failed
@@ -244,6 +264,15 @@ def refuse_unsupported() -> None:
         raise words.unsupported_system(found.platform)
     if found.hip:
         raise words.unsupported_amd()
+    release = torch_release(found.torch)
+    if release is None:
+        _once(
+            "torch-version",
+            "torch's version %r names no release: taken as one the nodes run on",
+            found.torch,
+        )
+    elif release < TORCH_FLOOR:
+        raise words.old_torch(found.torch, TORCH_FLOOR)
     if found.device_type == "cpu":
         raise words.no_cuda("ComfyUI is running on the CPU", NO_CPU)
     if found.device_type != "cuda":

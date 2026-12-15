@@ -12,7 +12,7 @@ requires-python = "==3.13.*"
 # it": tests/test_lock.py). No HTTP framework: the standard library's ThreadingHTTPServer
 # (DESIGN.md, The image server, HTTP).
 dependencies = [
-    "seedvr2x-core",
+    "seedvr2x-core[files]",
     "diffusers==0.40.0",
     "einops==0.8.2",
     "huggingface-hub==1.33.0",

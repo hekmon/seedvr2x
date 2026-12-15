@@ -332,8 +332,9 @@ beside it; the `__init__.py` is seedvr2x's.
   the references, with the measured reason said in its commit (DESIGN.md).
 - Two environments. The CLI's, the one shipped, on Python 3.13 with the lock's exact versions:
   every check and every suite runs there. The floors', on Python 3.12 with each of the library's
-  ranges at its floor (`core/pyproject.toml`: torch and torchvision the ComfyUI instance's made
-  for seedvr2x's tests, a Comfy Desktop's versions of 2026-11-12 where it has the others,
+  ranges at its floor (`core/pyproject.toml`: torch and torchvision at 2.10.0 and 0.25.0, the oldest
+  of Comfy Desktop's torches the library runs on, a Comfy Desktop's versions of 2026-11-12 where it
+  has the others,
   huggingface_hub at the 0.34.0 its transformers 4.57.3 takes, below 1.0, and
   diffusers at the 0.39.0 that takes it), made apart and never in the repository: the library's
   and the nodes' suites run there, the ranges being what the library promises another program's
@@ -453,7 +454,8 @@ beside it; the `__init__.py` is seedvr2x's.
   model imports, brings it into every run anyway. Its telemetry is off: `main.main` sets
   `HF_HUB_DISABLE_TELEMETRY` before either import, unless the user has. hf_xet, its Xet
   downloader, seedvr2x never imports: its import writes a log file under `HF_HOME`.
-- TorchCodec is declared (PyPI's wheel) for one use: the decode of a 16-bit colour PNG, which
+- TorchCodec is the library's extra `files` (`core/pyproject.toml`), which the CLI and the image
+  server take and pin (PyPI's wheel), for one use: the decode of a 16-bit colour PNG, which
   Pillow cuts to 8 bits and whose torchvision decoder is deprecated since 0.29
   (`seedvr2x/picture.py`). It is imported there alone, inside the function, never at import:
   its import loads the system's FFmpeg shared libraries where there are any, which no other
@@ -462,10 +464,13 @@ beside it; the `__init__.py` is seedvr2x's.
   by its eXIf chunk with no switch to leave it, so the chunk is taken out of the bytes it decodes.
   The nodes' install leaves it out (`apps/comfyui/README.md`, Install): the nodes read no file,
   and each TorchCodec wheel is built for one release of torch, which that install can't choose
-  for every ComfyUI; pip check's one line of it there is expected. Its floor, 0.16.0, is the
-  first release with the image decoder the library imports (`torchcodec.decoders.decode_image`:
-  0.12.0, made for torch 2.12, to 0.15.0 have none), its CPU build decoding under the floors'
-  torch, 2.12.1+cpu, as under 2.13.0+cpu (`tests/test_picture.py` whole there, 2026-11-13);
+  for every ComfyUI. Its floor, 0.16.0, is the first release with the image decoder the library
+  imports (`torchcodec.decoders.decode_image`: 0.12.0, made for torch 2.12, to 0.15.0 have none),
+  its CPU build decoding under torch 2.12.1+cpu, as under 2.13.0+cpu (`tests/test_picture.py`
+  whole there, 2026-11-13), and not loading under the library's torch floor, 2.10.0+cpu
+  ("undefined symbol: torch_from_blob", 2026-12-14): hence an extra, not a range of the base, and
+  the floors' environment without it. Where it is not installed, a test that reaches a 16-bit
+  PNG's decode skips, saying so (`library_fixtures.sixteen_bits_need_torchcodec`, `TORCHCODEC`);
   PyPI's 0.16.0 is CUDA's build, which asks for `libc10_cuda.so`.
 - ffmpeg and ffprobe on PATH, 7.1 or later (for setparams' chroma_location), with zscale
   (libzimg), idet and ffv1: seedvr2x checks the build at startup and refuses to run without
@@ -558,12 +563,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
   seedvr2x accepts (see [Environment](#environment)).
 - **The floors' environment** ([Environment](#environment)): Python 3.12 and each of the
   library's ranges at its floor, made from `core/pyproject.toml` itself by uv's lowest resolution
-  of its direct requirements, in one resolution with the CPU builds of torch, torchvision and
-  torchcodec from PyTorch's index pinned at their floors (the lowest resolution alone takes PyPI's
-  builds of the same versions, CUDA's: PyPI's torchcodec 0.16.0 asks for libc10_cuda.so, which the
-  CPU torch lacks; and a torch installed first brings the latest numpy and Pillow, which uv then
-  keeps), in a directory of its own, `$FLOORS`, never in the repository (about 2 GB; uv's cache,
-  `UV_CACHE_DIR`, on a disk with room), from the repository's root:
+  of its direct requirements, in one resolution with the CPU builds of torch and torchvision from
+  PyTorch's index pinned at their floors (the lowest resolution alone takes PyPI's builds of the
+  same versions, CUDA's; and a torch installed first brings the latest numpy and Pillow, which uv
+  then keeps), without the extra `files` (TorchCodec 0.16.0 doesn't load under torch 2.10.0: the
+  16-bit PNG's tests skip there), in a directory of its own, `$FLOORS`, never in the repository
+  (about 2 GB; uv's cache, `UV_CACHE_DIR`, on a disk with room), from the repository's root:
 
   ```
   uv python install 3.12
@@ -571,12 +576,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
   uv pip install --python "$FLOORS" --resolution lowest-direct \
       --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
       --index-strategy unsafe-best-match -r core/pyproject.toml \
-      torch==2.12.1+cpu torchvision==0.27.1+cpu torchcodec==0.16.0+cpu \
+      torch==2.10.0+cpu torchvision==0.25.0+cpu \
       pytest==9.1.1 gguf==0.19.0 ruff==0.16.10 av==17.0.0
   uv pip install --python "$FLOORS" --no-deps -e core
   ```
 
-  (the three pins move with their floors; the tools' pins are the CLI's lock's, ruff for
+  (the two pins move with their floors; the tools' pins are the CLI's lock's, ruff for
   `tests/test_vendor.py`, whose `tools/vendor.py check` runs it by the interpreter, and av at
   ComfyUI's floor), then the library's suite from `core/` and the nodes' from `apps/comfyui/`, each
   `CUDA_VISIBLE_DEVICES= "$FLOORS"/bin/python -m pytest -p no:cacheprovider --basetemp=<a
@@ -594,7 +599,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   (`tests/test_memory.py`'s reading of the allocator among them) in 22.6 minutes, the nodes' 467
   passed and one failed in 2.4, a test of their words lacking the library's new refusal class
   (`tests/test_words.py`), fixed and its file run again there (52 passed); no failure came of a
-  floor.
+  floor. At torch 2.10.0+cpu and torchvision 0.25.0+cpu, Python 3.12.16, without TorchCodec (the
+  registry build, 2026-12-14): the library's 2,611 passed and 129 skipped in 5.4 minutes, 62
+  more skipped than in the CLI's environment, the 16-bit PNG's tests without TorchCodec; the
+  nodes' 695 passed in 3.1; no failure came of a floor.
 - The CLI's tests under pytest-xdist (a dev dependency of `apps/seedvr2x` alone, pinned; the image
   server's lock doesn't list it): each worker is a process of its own with its own basetemp
   (`popen-gwN`), the tests run on its main thread, and the workers share the controller's process
@@ -1712,21 +1720,26 @@ marker. The image server, Linux's alone by its lock, has no such line.
   conditions: they refuse by themselves wherever they can't run, before any download): every
   node calls `models.refuse_unsupported` first (Models before `provide`, Cuts, Upscale Image
   and Upscale Video, plan only too), and so does `CudaMachine`; it reads the machine through
-  one seam, `models.hardware` (the platform, a ROCm build, ComfyUI's device type, CUDA, and
-  on a CUDA device its bfloat16, `is_integrated` and name), and refuses, in this order, each
+  one seam, `models.hardware` (the platform, a ROCm build, torch's version, ComfyUI's device
+  type, CUDA, and on a CUDA device its bfloat16, `is_integrated` and name), and refuses, in this
+  order, each
   in words of its own and with a line of its own (`progress.NO_SYSTEM` and the rest): a
-  system other than Linux and Windows (macOS named), a ROCm build (an AMD card), ComfyUI's
-  device not CUDA's (the CPU in the words of before, an Intel card, any other by its type),
-  no CUDA device, a card whose memory is the system's, a card without bfloat16; the words say
+  system other than Linux and Windows (macOS named), a ROCm build (an AMD card), a torch below
+  the library's floor, 2.10 (`models.TORCH_FLOOR`, `words.old_torch`: Comfy Desktop offers 2.9.1,
+  whose `randn_like` takes no generator, and choosing 2.10 or later there is the way out; a
+  version naming no release taken and said once), ComfyUI's device not CUDA's (the CPU in the
+  words of before, an Intel card, any other by its type), no CUDA device, a card whose memory
+  is the system's, a card without bfloat16; the words say
   what the machine is and that seedvr2x's nodes run on an NVIDIA card with its own memory,
   on Linux and Windows, and promise nothing of a later version. The import never fails: the
-  nodes are listed and refuse at their run. torch 2.12.1, the floor, declares
+  nodes are listed and refuse at their run. torch 2.10.0, the floor, declares
   `_CudaDeviceProperties.is_integrated` (its stubs: its CPU build has no CUDA class to read).
   `tests/test_unsupported.py` holds each case refused by each node before any download, file,
   frame or machine, Hugging Face's cache never made, the order of the cases, `hardware()` on
   the CPU build and on a faked card, and `CudaMachine` through the seam; conftest's autouse
   `a_supported_machine` (`standins.SUPPORTED`) gives every other test a supported machine;
-  `tests/test_lines.py` holds the seven lines and `tests/test_words.py` the refusals. The
+  `tests/test_lines.py` holds the eight lines and `tests/test_words.py` the refusals, and
+  `tests/test_unsupported.py` the torch floor the library's own (`core/pyproject.toml`). The
   Cuts node's branch that runs the detector on the CPU where torch finds no CUDA is the
   tests' alone. The reading is made once a process and kept (`models.hardware`; the reading
   itself `read_hardware`): the machine doesn't change while ComfyUI runs. A card

@@ -236,6 +236,7 @@ KEPT_HARDWARE = models.hardware
 SUPPORTED = models.Hardware(
     platform="linux",
     hip=False,
+    torch="2.12.1+cu130",
     device_type="cuda",
     index=0,
     cuda=True,

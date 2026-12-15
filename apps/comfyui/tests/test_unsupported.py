@@ -45,6 +45,13 @@ CASES: list[tuple[str, dict[str, Any], str, str]] = [
     ),
     ("rocm", {"hip": True}, "runs torch built for AMD graphics cards (ROCm), and", progress.NO_AMD),
     (
+        "torch 2.9",
+        {"torch": "2.9.1+cu130"},
+        "this ComfyUI runs torch 2.9.1+cu130, and seedvr2x's nodes run on torch 2.10 or later:"
+        " choose torch 2.10 or later for this ComfyUI",
+        progress.NO_TORCH,
+    ),
+    (
         "cpu",
         {"device_type": "cpu", "cuda": False},
         "ComfyUI is running on the CPU: start ComfyUI on the GPU, without its CPU option",
@@ -183,7 +190,7 @@ def test_every_node_refuses_a_machine_it_does_not_run_on_in_its_words_before_any
     text = str(refused.value)
     assert words_ in text and "--" not in text and text.count("seedvr2x Models") == 0
     assert refused.value.line == line
-    if case not in ("cpu", "no cuda"):
+    if case not in ("cpu", "no cuda", "torch 2.9"):
         assert RUN_ON in text
     # The node says its line and the text of the refusal is the error's: nothing was downloaded,
     # read or planned, and Hugging Face's cache was not made.
@@ -196,6 +203,7 @@ def test_the_cases_are_refused_in_the_order_of_the_check(monkeypatch: pytest.Mon
     everything = {
         "platform": "darwin",
         "hip": True,
+        "torch": "2.9.1",
         "device_type": "xpu",
         "cuda": False,
         "integrated": True,
@@ -204,6 +212,7 @@ def test_the_cases_are_refused_in_the_order_of_the_check(monkeypatch: pytest.Mon
     expected = [
         ("platform", "macOS"),
         ("hip", "ROCm"),
+        ("torch", "torch 2.10 or later"),
         ("device_type", "Intel"),
         ("cuda", "no CUDA device"),
         ("integrated", "system's memory"),
@@ -267,12 +276,68 @@ def test_the_cuda_machine_refuses_through_the_same_check(
     assert words_ in str(refused.value) and refused.value.line == line
 
 
+@pytest.mark.parametrize(
+    ("version", "refused"),
+    [
+        ("2.9.1", True),
+        ("2.9.1+cu126", True),
+        ("1.13.1", True),
+        ("2.10.0", False),
+        ("2.10.0+cu128", False),
+        ("2.13.0+cu130", False),
+        ("2.15.0.dev20261201+cpu", False),
+        ("3.0.0", False),
+    ],
+)
+def test_torch_is_refused_below_the_floor_alone(
+    version: str, refused: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on(monkeypatch, torch=version)
+    if refused:
+        with pytest.raises(words.Refused) as caught:
+            models.refuse_unsupported()
+        assert caught.value.line == progress.NO_TORCH
+        assert f"runs torch {version}, and" in str(caught.value)
+    else:
+        models.refuse_unsupported()
+
+
+def test_a_torch_version_that_names_no_release_is_taken_and_said_once(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    on(monkeypatch, torch="unknown")
+    monkeypatch.setattr(models, "_told", set())
+    with caplog.at_level("WARNING", logger=models.logger.name):
+        models.refuse_unsupported()
+        models.refuse_unsupported()
+    said = [each.getMessage() for each in caplog.records if each.name == models.logger.name]
+    # The console's handler puts "[seedvr2x] " before it (console.py).
+    assert [each.removeprefix("[seedvr2x] ") for each in said] == [
+        "torch's version 'unknown' names no release: taken as one the nodes run on"
+    ]
+
+
+def test_the_torch_floor_is_the_librarys() -> None:
+    # The nodes' floor is core/pyproject.toml's: the library is promised from it, and the floors'
+    # environment runs both suites there (AGENTS.md, Tests).
+    import tomllib
+
+    pyproject = Path(__file__).parents[3] / "core" / "pyproject.toml"
+    ranges = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
+    (torch_range,) = [each for each in ranges if each.startswith("torch>=")]
+    floor = torch_range.removeprefix("torch>=").split(",")[0]
+    assert models.torch_release(floor) == models.TORCH_FLOOR == (2, 10)
+    assert models.torch_release("2.12.1+cu130") == (2, 12)
+    assert models.torch_release("nightly") is None
+
+
 # ---- The reading ---------------------------------------------------------------------------------
 
 
 def test_the_reading_on_the_cpu_build_says_no_cuda_without_an_error() -> None:
     found = REAL_HARDWARE()
     assert found.platform == sys.platform and found.hip is False
+    assert found.torch == str(torch.__version__)
     assert found.device_type == "cuda", "the stand-in's device is CUDA's"
     assert found.cuda is False and found.bf16 is False and found.integrated is False
     assert found.name == ""
@@ -324,7 +389,13 @@ def test_the_reading_of_a_card_is_its_properties_on_the_device_comfyui_runs_on(
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda index: f"card {index}")
     found = REAL_HARDWARE()
     assert found == replace(
-        SUPPORTED, index=1, integrated=integrated, name="card 1", bf16=True, cuda=True
+        SUPPORTED,
+        torch=str(torch.__version__),
+        index=1,
+        integrated=integrated,
+        name="card 1",
+        bf16=True,
+        cuda=True,
     )
     assert seen == [1]
     # torch's is_bf16_supported reads the current device: asked with ComfyUI's card current.

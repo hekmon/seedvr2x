@@ -15,7 +15,7 @@ requires-python = "==3.13.*"
 # 16-bit colour PNG (Pillow cuts it to 8 bits, torchvision's decoder is deprecated since 0.29;
 # seedvr2x/picture.py imports it there alone), from PyPI.
 dependencies = [
-    "seedvr2x-core",
+    "seedvr2x-core[files]",
     "diffusers==0.40.0",
     "einops==0.8.2",
     "huggingface-hub==1.33.0",

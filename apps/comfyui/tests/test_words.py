@@ -487,6 +487,7 @@ def test_what_the_nodes_refuse_themselves() -> None:
         words.unsupported_system("darwin"),
         words.unsupported_system("freebsd14"),
         words.unsupported_amd(),
+        words.old_torch("2.9.1+cu130", (2, 10)),
         words.unsupported_device("xpu"),
         words.unsupported_device("mps"),
         words.shared_memory("a stand-in card"),
@@ -517,6 +518,12 @@ def test_what_the_nodes_refuse_themselves() -> None:
     )
     assert "runs on freebsd14, and" in str(words.unsupported_system("freebsd14"))
     assert "(ROCm)" in str(words.unsupported_amd()) and run_on in str(words.unsupported_amd())
+    assert str(words.old_torch("2.9.1+cu130", (2, 10))) == (
+        "this ComfyUI runs torch 2.9.1+cu130, and seedvr2x's nodes run on torch 2.10 or later:"
+        " choose torch 2.10 or later for this ComfyUI (Comfy Desktop lets you choose its"
+        " version), then run again. Nothing was downloaded, read or run"
+    )
+    assert type(words.old_torch("2.9.1", (2, 10))).__module__ == words.ERRORS_MODULE
     assert "an Intel graphics card (xpu)" in str(words.unsupported_device("xpu"))
     assert "an 'mps' device" in str(words.unsupported_device("mps"))
     assert "a 'mtia' device" in str(words.unsupported_device("mtia"))

@@ -16,9 +16,9 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 import torch
+from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC
 from PIL import Image, ImageCms, ImageOps
 from test_record import read_xmp
-from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
 
 from seedvr2x import picture, png
 from seedvr2x.record import DIGITAL_SOURCE_TYPE, Model, Record
@@ -109,7 +109,11 @@ def chunks_of(data: bytes) -> list[tuple[bytes, bytes]]:
 
 def decoded16(data: bytes) -> npt.NDArray[np.uint16]:
     """(H, W, C) uint16 by TorchCodec's libpng, which turns a picture by its eXIf chunk: the
-    writer writes none."""
+    writer writes none. Skips the test where TorchCodec is not installed."""
+    if not TORCHCODEC:
+        pytest.skip(WITHOUT_TORCHCODEC)
+    from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
+
     tensor = decode_image(
         torch.frombuffer(bytearray(data), dtype=torch.uint8),
         mode="UNCHANGED",
