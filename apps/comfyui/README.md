@@ -306,15 +306,19 @@ else of it) in ComfyUI's `custom_nodes` folder, and installs into ComfyUI's envi
 packages of [requirements.txt](../../requirements.txt) that it lacks: diffusers, omegaconf,
 rotary-embedding-torch and safetensors, at the ranges the library's tests pass with.
 
-**By hand, before then:** put the repository in ComfyUI's `custom_nodes` folder, then install the
-same rows with ComfyUI's own Python (in Comfy Desktop's terminal; with the portable's
-`python_embeded\python.exe` in place of `python`):
+**By hand, before then:** put the whole repository in ComfyUI's `custom_nodes` folder, by `git
+clone` or by extracting the ZIP that GitHub's Code button gives (its folder, `seedvr2x-main`, may
+keep that name: any name will do), then install the same rows with ComfyUI's own Python (in Comfy
+Desktop's terminal; with the portable's `python_embeded\python.exe` in place of `python`):
 
 ```
 cd /path/to/ComfyUI/custom_nodes
 git clone https://github.com/hekmon/seedvr2x
 python -m pip install -r seedvr2x/requirements.txt
 ```
+
+ComfyUI imports the folder's `__init__.py` alone, which loads the nodes and their library; the
+rest of the repository (the command line among it) stays beside them, unused by ComfyUI.
 
 - **ComfyUI's packages stay as they are**: torch, torchvision, transformers, huggingface_hub,
   numpy, Pillow and einops are ComfyUI's, and no row names them. The library takes each from the
