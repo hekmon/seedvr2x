@@ -279,6 +279,16 @@ is and what numz changed in it.
   making its tables that first window, most likely with CUDA's launch queue full behind the
   stalled stream (inferred); the stop then comes from the watcher's thread (`stop.Watch`, below),
   which ended it 1.5 s after a second SIGTERM.
+- **The configs' arithmetic, no `eval`**: numz registered Python's `eval` as omegaconf's `eval`
+  resolver for the configs' `${eval:...}` expressions, which the registry's validation warns of;
+  `common/config.py`'s `load_config` reads them through `seedvr2x.arithmetic`, literal numbers,
+  strings, lists and tuples under `+ - * //` and negation alone, anything else refused, registered
+  by omegaconf 2.4's `register_resolver` where it has `replace` and by 2.3's
+  `register_new_resolver` elsewhere: the 3B's and the 7B's configs the same as through `eval` on
+  2.3.1 and 2.4.0 (2026-12-14). `core/tests/test_config_resolver.py` holds the values, the
+  refusals and that no resolver named `eval` is registered, nor `eval` or `exec` named in the
+  library; the tests that load a module from its text go through
+  `library_fixtures.module_from_source`.
 - **Nothing in it imports numz's runtime** (`src/optimization`, `src/utils`, the rest of
   `src/core`). DESIGN.md (Vendored model code) lists what goes.
 - The StableSR-derived colour code is not vendored: its licence is non-commercial (DESIGN.md,

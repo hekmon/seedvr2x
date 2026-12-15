@@ -11,22 +11,61 @@
 # // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # // See the License for the specific language governing permissions and
 # // limitations under the License.
-# Modified for seedvr2x: model classes imported from the vendored models (numz's registry removed).
+# Modified for seedvr2x: model classes imported from the vendored models (numz's registry removed); the configs' eval expressions computed by a literal arithmetic resolver.
 
 """
 Configuration utility functions
 """
 
+import ast
 import importlib
+import inspect
+from pathlib import Path
 from typing import Any, Callable, List, Union
 from omegaconf import DictConfig, ListConfig, OmegaConf
 
-try:
-    OmegaConf.register_new_resolver("eval", eval)
-except Exception as e:
-    if "already registered" not in str(e):
-        raise
+# seedvr2x: numz registered Python's eval as the resolver "eval", global to the process, for the
+# configs' ${eval:...} expressions (configs_3b/main.yaml, configs_7b/main.yaml), which are products
+# and floor divisions of numbers, strings, lists and tuples. ComfyUI's registry prohibits eval
+# (docs.comfy.org/registry/standards), and a resolver named "eval" is shared with every other node
+# in ComfyUI's process, numz's among them. They are computed by `arithmetic` under a name of
+# seedvr2x's own, which load_config gives them; its results are eval's, objects of the same types.
+RESOLVER = "seedvr2x.arithmetic"
+_OPERATORS = {
+    ast.Mult: lambda a, b: a * b,
+    ast.FloorDiv: lambda a, b: a // b,
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+}
 
+
+def arithmetic(expression: str) -> Any:
+    """The value of `expression`, made of literals (numbers, strings, lists and tuples of them),
+    *, //, + and - alone: anything else (a name, a call, an attribute) is refused, a ValueError."""
+
+    def value(node: ast.AST) -> Any:
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, str)):
+            return node.value
+        if isinstance(node, ast.List):
+            return [value(each) for each in node.elts]
+        if isinstance(node, ast.Tuple):
+            return tuple(value(each) for each in node.elts)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -value(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+            return _OPERATORS[type(node.op)](value(node.left), value(node.right))
+        raise ValueError(f"not literal arithmetic: {ast.dump(node)} in {expression!r}")
+
+    return value(ast.parse(expression, mode="eval").body)
+
+
+# seedvr2x: omegaconf 2.4 deprecates register_new_resolver for a register_resolver of the same
+# arguments (and a keyword `replace`); 2.3's register_resolver is the legacy one, which takes its
+# arguments as strings, so the call is chosen by that keyword.
+if "replace" in inspect.signature(OmegaConf.register_resolver).parameters:
+    OmegaConf.register_resolver(RESOLVER, arithmetic, replace=True)
+else:
+    OmegaConf.register_new_resolver(RESOLVER, arithmetic, replace=True)
 
 
 def load_config(path: str, argv: List[str] = None) -> Union[DictConfig, ListConfig]:
@@ -35,7 +74,9 @@ def load_config(path: str, argv: List[str] = None) -> Union[DictConfig, ListConf
     """
     
     #print(path)
-    config = OmegaConf.load(path)
+    # seedvr2x: the configs' ${eval:...} computed by `arithmetic`, under seedvr2x's own name.
+    text = Path(path).read_text(encoding="utf-8").replace("${eval:", "${" + RESOLVER + ":")
+    config = OmegaConf.create(text)
     if argv is not None:
         config_argv = OmegaConf.from_dotlist(argv)
         config = OmegaConf.merge(config, config_argv)
