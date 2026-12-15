@@ -1,0 +1,16 @@
+# What the registry's archive leaves out (gitignore's syntax; comfy node pack and publish read it
+# beside .gitignore, and pack only the files git tracks): all but the nodes, the library, the root
+# files ComfyUI reads and the licences. Each entry anchored at the root by its leading slash: a name
+# without one matches at any depth, and "models/" left the library's vendor/models/ out of the
+# archive (registry build, 2026-12-14).
+/research/
+/models/
+/upstream/
+/apps/seedvr2x/
+/apps/imgserver/
+/apps/comfyui/tests/
+/core/tests/
+/core/tools/
+/.github/
+/AGENTS.md
+/DESIGN.md

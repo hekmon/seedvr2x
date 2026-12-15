@@ -13,6 +13,11 @@ missing is settled in DESIGN.md first, not changed in passing.
 
 ```
 AGENTS.md DESIGN.md README.md LICENSE NOTICE
+pyproject.toml __init__.py requirements.txt .comfyignore     what ComfyUI's registry and its
+                         installers read of the repository, the nodes' entry: its id and version,
+                         the root package that puts core/ on sys.path and imports apps/comfyui/,
+                         the rows installed into ComfyUI's environment, what the archive leaves out
+                         (apps/comfyui/tests/test_registry.py holds them)
 core/                    the library: distribution seedvr2x-core, import seedvr2x (uv_build)
   pyproject.toml .python-version LICENSE NOTICE
   seedvr2x/              no src/ folder: the package sits at core/seedvr2x/
@@ -222,7 +227,17 @@ folder package; the CLI by setuptools, which lists each top-level module (`py-mo
   they have no lock of their own. ComfyUI imports the folder as a package, its folder not on
   `sys.path`, so their modules import each other by relative imports, and the tests import the
   package as `comfyui` (pytest.ini puts `apps/` on the path, with `core/tests` for the library's
-  helpers and `tests/comfy_stand_in` for the stand-in `comfy` and `server`).
+  helpers and `tests/comfy_stand_in` for the stand-in `comfy` and `server`). Installed from
+  ComfyUI's registry, the folder ComfyUI imports is the repository's root, whose `__init__.py` puts
+  `core/` first on `sys.path` and imports `apps/comfyui/` (apps/ a namespace package, PEP 420): the
+  library ships beside the nodes, never from PyPI, and its version is its code's
+  (`seedvr2x.__version__`, `core/tests/test_env_probe.py` holding it to `core/pyproject.toml`'s),
+  no distribution of it being installed there. The root's `requirements.txt` holds the library's
+  packages ComfyUI's own requirements lack, at the library's ranges, never ComfyUI's own;
+  `.comfyignore` anchors each entry at the root (a bare `models/` once left `vendor/models/` out);
+  `comfy node validate` (comfy-cli 1.30.0) passes with no warning, and `comfy node pack` makes an
+  archive of 135 files, 1.64 MB (2026-12-14). `.github/workflows/comfy-registry.yml` publishes,
+  run by hand alone.
 
 ## The vendored model layer
 
@@ -2479,10 +2494,11 @@ marker. The image server, Linux's alone by its lock, has no such line.
   joining an output to an input of its type, Models wired into the upscale node and no Tuning
   node, no text display (no Preview as Text node, no STRING link, no text output, the counters
   agreeing with the nodes and links), the clip's Cuts between Load Video and Upscale Video, with
-  Models wired into it. Smoke in the real ComfyUI, CPU only, by hand: the folder linked into its
-  `custom_nodes`, then
+  Models wired into it. Smoke in the real ComfyUI, CPU only, by hand: the repository's root linked
+  into its `custom_nodes` (its `__init__.py` puts `core/` on the path) and `requirements.txt`'s rows
+  installed, then
   `CUDA_VISIBLE_DEVICES= python main.py --cpu
-  --quick-test-for-ci` in its environment with `PYTHONPATH` at `core/`, which lists the nodes
+  --quick-test-for-ci` in its environment, which lists the nodes
   among the custom nodes imported with no error, and a script that imports ComfyUI's `nodes`
   as the server does, awaits `init_external_custom_nodes` and checks the seven ids registered from
   the extension with their schemas (`GET_NODE_INFO_V1`) and run on the executor's locked clone.

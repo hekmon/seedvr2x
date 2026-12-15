@@ -1,0 +1,25 @@
+# Publishes seedvr2x's ComfyUI nodes to ComfyUI's registry (DESIGN.md, Repository and apps, the
+# nodes): the version the root pyproject.toml says, packed by comfy-cli from the files git tracks
+# less .comfyignore's. Run by hand alone (Actions, comfy-registry, Run workflow), at a release: a
+# version once published can't be changed, and a tag or a push to main publishes nothing. The
+# publisher and its key are the user's: the key is the repository's secret REGISTRY_ACCESS_TOKEN,
+# and the root pyproject.toml's PublisherId the publisher's id.
+# Each action is pinned to the full commit of its current release (the tag in the comment), so
+# that a moved tag changes nothing; a bump is a deliberate edit.
+name: comfy-registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: Comfy-Org/publish-node-action@7578cdb0c1410f2515e6f9b1443c6859cab94f05 # 1.0.1
+        with:
+          personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}

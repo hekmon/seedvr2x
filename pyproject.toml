@@ -1,0 +1,60 @@
+# ComfyUI's registry, its Manager and comfy-cli read this file to find seedvr2x's nodes: with
+# __init__.py, requirements.txt and .comfyignore beside it, the bare minimum they need at the
+# repository's root (DESIGN.md, Repository and apps, the nodes). All of the nodes' code is in
+# apps/comfyui/, the library they run on in core/ (shipped beside them in the registry's archive,
+# not from PyPI), the command line in apps/seedvr2x/. Nothing builds this directory as a Python
+# package: it has no build system.
+[project]
+# The node's id in the registry: permanent once published, and the name ComfyUI's Manager finds a
+# saved workflow's nodes under. Rules (docs.comfy.org/registry/specifications, 2026-12-11): under
+# 100 characters, letters, digits, hyphens, underscores and periods, no leading digit or sign, no
+# "ComfyUI" in it. Free in the registry on 2026-12-11.
+name = "seedvr2x"
+# X.Y.Z, the registry's: the library's version (core/pyproject.toml) without its development
+# suffix, published with seedvr2x's release of the same number. A version once published can't be
+# changed.
+version = "0.1.0"
+description = "SeedVR2 upscaling of pictures and videos, planned for your graphics card: seedvr2x's own loaders, placement, tiles and colour correction, shot by shot."
+# The registry's form, a file or a text (specifications): Apache-2.0; the shot detector's model is
+# MIT (core/seedvr2x/transnetv2/LICENSE, NOTICE).
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+# The machines the nodes run on: Windows, Linux and NVIDIA's CUDA in v0.1.0. Elsewhere they refuse
+# by themselves, before any download (apps/comfyui/README.md, Install).
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Environment :: GPU :: NVIDIA CUDA",
+]
+# What ComfyUI's installers install, a row at a time, into ComfyUI's environment: requirements.txt,
+# as the registry's own example takes it (specifications). Its rows are the library's packages
+# that ComfyUI's own requirements lack, at the library's ranges (core/pyproject.toml); never torch,
+# torchvision, transformers, huggingface-hub, numpy, Pillow or einops, which are ComfyUI's and
+# which an installer that named them could move. A file of rows alone: the installers pass each
+# row to pip as it is (registry-study, Q1), and the documents don't say they skip a comment. In a
+# fresh Comfy Desktop (ComfyUI 0.48.2, torch 2.12.1, transformers 5.20.2, huggingface-hub 2.2.0, no
+# diffusers), they moved none of its packages (registry-study, 2026-12-11).
+dynamic = ["dependencies"]
+
+[project.urls]
+Repository = "https://github.com/hekmon/seedvr2x"
+Documentation = "https://github.com/hekmon/seedvr2x/blob/main/apps/comfyui/README.md"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.comfy]
+# The user's publisher, made by the user on registry.comfy.org (DESIGN.md: the publisher account
+# and its key are the user's): to be set before the first publication.
+PublisherId = "SET-BY-THE-USER-BEFORE-PUBLISHING"
+DisplayName = "seedvr2x"
+# ComfyUI's current stable release when the nodes were made ready for the registry, the oldest
+# they are published for (the user, 2026-12-11: the current stable ComfyUI alone); torch is the
+# user's choice within it (Comfy Desktop offers 2.9.1 and later), and the nodes refuse one below
+# their floor, 2.10, at their run (apps/comfyui/models.py, TORCH_FLOOR).
+requires-comfyui = ">=0.48.2"
+
+[tool.uv]
+# Not a project of uv's: the repository's uv projects are core/, apps/seedvr2x/ and apps/imgserver/
+# (AGENTS.md, Layout).
+managed = false

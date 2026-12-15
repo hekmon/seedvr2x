@@ -20,7 +20,7 @@ loads.
 
 > **Not published yet.** The nodes are built and tested against ComfyUI v0.44.0 (their video path
 > against v0.45.3) and are installed by hand, as below; they are published in ComfyUI's registry
-> with version 0.1.0 ([DESIGN.md](../../DESIGN.md)).
+> with version 0.1.0, for ComfyUI 0.48.2 and later ([DESIGN.md](../../DESIGN.md)).
 
 ## The nodes
 
@@ -300,58 +300,45 @@ The nodes run on an NVIDIA graphics card with its own memory, under Linux or Win
 the CPU) ComfyUI still lists them, and each refuses when it runs, before anything is downloaded,
 saying what it found.
 
-Nothing is published, so install by hand. Link or copy this folder, `apps/comfyui`, into ComfyUI's
-`custom_nodes` folder, under any name. Then, with ComfyUI's own Python (in Comfy Desktop's
-terminal; with the portable's `python_embeded\python.exe` in place of `python`), install the
-library without its dependencies, then, at the versions its tests pass with, those of its
-packages ComfyUI's environment lacks (`python -m pip show omegaconf rotary-embedding-torch`
-names any it has: leave that one out):
+**From ComfyUI's registry**, once published: find seedvr2x in ComfyUI's Manager and install it.
+The Manager puts the nodes and their library (this repository's `apps/comfyui` and `core`, nothing
+else of it) in ComfyUI's `custom_nodes` folder, and installs into ComfyUI's environment the
+packages of [requirements.txt](../../requirements.txt) that it lacks: diffusers, omegaconf,
+rotary-embedding-torch and safetensors, at the ranges the library's tests pass with.
+
+**By hand, before then:** put the repository in ComfyUI's `custom_nodes` folder, then install the
+same rows with ComfyUI's own Python (in Comfy Desktop's terminal; with the portable's
+`python_embeded\python.exe` in place of `python`):
 
 ```
-python -m pip install --no-deps /path/to/seedvr2x/core
-python -m pip install "omegaconf==2.3.1" "rotary-embedding-torch==0.9.1"
+cd /path/to/ComfyUI/custom_nodes
+git clone https://github.com/hekmon/seedvr2x
+python -m pip install -r seedvr2x/requirements.txt
 ```
-
-and diffusers, only where ComfyUI's environment has none (`python -m pip show diffusers` finds
-nothing), the release that takes the huggingface_hub it has (`python -m pip show huggingface_hub`):
-below 2.0, as ComfyUI's transformers 4.x keeps it (below 1.0),
-
-```
-python -m pip install "diffusers==0.39.0"
-```
-
-and from 2.0, `python -m pip install "diffusers>=0.42,<1"`.
 
 - **ComfyUI's packages stay as they are**: torch, torchvision, transformers, huggingface_hub,
-  numpy, Pillow and einops are ComfyUI's. The library takes each from the version its tests pass
-  with (the ranges are in [core/pyproject.toml](../../core/pyproject.toml)): Python 3.12, torch
-  2.12.1, torchvision 0.27.1, numpy 2.2.6, Pillow 12.0, einops 0.8.0, huggingface_hub 0.34 (the
-  library's download runs on 0.34 to below 3), diffusers 0.39.0, safetensors 0.8.0. `--no-deps`
-  keeps pip from upgrading any of them for the library, and the commands above find them
-  already satisfied. One exception: diffusers needs safetensors 0.8 or later, which pip installs
-  where ComfyUI's is older (ComfyUI itself takes any from 0.4.2).
-- **Why diffusers is pinned so**: a later diffusers takes a later huggingface_hub (0.40 takes 1.23
-  or later, 0.41 1.32, 0.42 and 0.43 1.32 to below 3), and to install it pip upgrades
-  huggingface_hub past what transformers 4.x takes, which then fails to import. This page's
-  `pip install "diffusers>=0.42"` did that in a Comfy Desktop (transformers 4.57.3) on 2026-11-12:
-  it brought huggingface_hub 2.4. diffusers 0.39.0 takes huggingface_hub from 0.34 to below 2.
-  To see first what pip would change, add `--dry-run`: it must name none of ComfyUI's own
-  packages (torch, torchvision, transformers, huggingface_hub, numpy, Pillow, einops). The
-  command line's references, which its GPU tests compare outputs with bit for bit, are made with
-  diffusers 0.40.0; another diffusers is not compared with them.
-- **Below these versions**: a ComfyUI whose huggingface_hub is older than 0.34, its diffusers
-  older than 0.39 or its torch older than 2.12.1 (Comfy Desktop offers torch from 2.9.1) is below
-  what the library takes: `pip check` names those floors there, the nodes are not tested on it,
-  and the install above would move ComfyUI's own packages (a huggingface_hub older than 0.34
-  upgraded for diffusers 0.39.0, past transformers 4.x's range).
-- **TorchCodec is left out**: the library decodes a 16-bit colour PNG file with it, and the nodes
-  read no file (ComfyUI decodes the pictures). Each TorchCodec wheel is built for one release of
-  torch, which this install can't choose for every ComfyUI.
-- **To check**: `python -m pip check`. It says one line of seedvr2x's, which stays:
-  `seedvr2x-core 0.1.0.dev0 requires torchcodec, which is not installed.` Any other line naming
-  seedvr2x-core, diffusers, huggingface_hub or transformers is one to act on. Then
-  `python -c "import seedvr2x.pull, diffusers, transformers"` prints nothing where all three
-  import.
+  numpy, Pillow and einops are ComfyUI's, and no row names them. The library takes each from the
+  version its tests pass with (the ranges are in [core/pyproject.toml](../../core/pyproject.toml)):
+  Python 3.12, torch 2.10, torchvision 0.25, numpy 2.2.6, Pillow 12.0, einops 0.8.0,
+  huggingface_hub 0.34 (the library's download runs on 0.34 to below 3). In a fresh Comfy Desktop
+  (ComfyUI 0.48.2), the rows install diffusers and move none of its packages. The library itself
+  is the copy in `core`, beside the nodes: nothing of it is installed in ComfyUI's environment.
+- **torch** is ComfyUI's, and Comfy Desktop lets you choose its version. The nodes run on torch
+  2.10 or later; under an older one (Comfy Desktop offers 2.9.1) each node refuses when it runs,
+  saying so. The nodes' and the library's tests pass on the processor under torch 2.10, 2.11,
+  2.12 and 2.13.
+- **An older ComfyUI, with transformers 4.x**: diffusers from 0.40 on takes a huggingface_hub of
+  1.23 or later, which transformers 4.x refuses (it takes below 1.0), so installing the rows
+  there would upgrade huggingface_hub and break transformers. Install diffusers 0.39.0 first, the
+  newest that takes a huggingface_hub below 1.0, then the rows, which then find it already
+  satisfied: `python -m pip install "diffusers==0.39.0"`. To see first what pip would change, add
+  `--dry-run`: it must name none of ComfyUI's own packages. The nodes are published for the
+  current ComfyUI, whose transformers 5 takes huggingface_hub 2.
+- **TorchCodec is left out**: the library decodes a 16-bit colour PNG file with it (its extra
+  `files`, which the command line and the image server take), and the nodes read no file (ComfyUI
+  decodes the pictures).
+- **To check**: `python -m pip check` names no package of the rows', and
+  `python -c "import diffusers, transformers"` prints nothing where both import.
 - The two example workflows, `workflows/picture.json` and `workflows/clip.json`, load by dragging
   them into ComfyUI. Each has seedvr2x Models connected, every widget at its default and every
   optional input unconnected, but for the clip's `cuts`: it has seedvr2x Cuts between Load Video

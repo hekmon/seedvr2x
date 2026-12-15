@@ -1,11 +1,12 @@
 """seedvr2x's nodes for ComfyUI: seedvr2x Models, Cuts, Upscale Image and Upscale Video, which run
-SeedVR2 with seedvr2x's own loaders and placement (the library, `seedvr2x`, installed in ComfyUI's
-Python environment), and the value nodes of the plan's settings (Tile, Blocks Swapped, Window
-Length).
+SeedVR2 with seedvr2x's own loaders and placement (the library, `seedvr2x`), and the value nodes
+of the plan's settings (Tile, Blocks Swapped, Window Length).
 
-ComfyUI imports this folder from its custom_nodes directory, whatever the folder is called: it
-keys a custom node by the folder's full path and loads its `__init__.py`. The folder is not on
-sys.path while it is imported, so the modules import each other by relative imports.
+ComfyUI imports a custom node's folder from its custom_nodes directory, whatever the folder is
+called: it keys it by the folder's full path and loads its `__init__.py`. Installed from ComfyUI's
+registry, that folder is the repository's root, whose `__init__.py` puts the library beside the
+nodes, core/, on sys.path and imports this package. The folders are not on sys.path while they are
+imported, so the modules import each other by relative imports.
 
 The registration is V3, ComfyUI's current schema (`comfy_api.latest`: `io.ComfyNode`,
 `io.Schema`, `comfy_entrypoint`; the user, 2026-11-05): ComfyUI's own nodes use it, and its
