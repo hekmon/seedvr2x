@@ -827,6 +827,8 @@ def test_the_nodes_load_with_one_line_naming_the_command_line_and_no_run_says_it
         said = [m for m in caplog.messages if "command line" in m]
         assert len(said) == 1
         assert "apps/seedvr2x" in said[0] and "README" in said[0] and "http" not in said[0]
+        # The registry's archive leaves the command line out: the line never says it is beside.
+        assert "leaves out" in said[0] and "beside these nodes" not in said[0]
         assert "shot by shot" in said[0] and "resumes after a stop" in said[0]
         assert "never" not in said[0] and "hold a clip whole" not in said[0]
         assert "lossless masters" in said[0] and "film" not in said[0]

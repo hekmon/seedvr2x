@@ -32,13 +32,14 @@ from .nodes import comfy_entrypoint  # noqa: E402
 __all__ = ["comfy_entrypoint"]
 
 # Said once, when ComfyUI loads the nodes, never at a run (the user, 2026-11-06): where the nodes
-# stop and the command line begins. The repository's folder and its README, no address.
+# stop and the command line begins. The repository's folder and its README, no address; the
+# registry's archive leaves that folder out (.comfyignore), so the line says where it is not.
 logging.getLogger("seedvr2x_comfyui").info(
     "seedvr2x's nodes read a video from its file shot by shot and write the result as they go, so"
     " that a video of any length runs in a small amount of RAM; the plan says the figure. The"
     " command line adds what a long run needs: it resumes after a stop, stops at a time of day,"
     " reads the source itself (its frame rate and missing frames checked, its other streams"
     " copied by ffmpeg, a cover picture attached), runs your command on each segment and keeps"
-    " lossless masters. It is in this repository's apps/seedvr2x folder, beside these nodes, and"
-    " its README says how to use it."
+    " lossless masters. It is in seedvr2x's repository, in its apps/seedvr2x folder, which an"
+    " install from ComfyUI's registry leaves out, and its README says how to use it."
 )
