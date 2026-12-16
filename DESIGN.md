@@ -2811,20 +2811,28 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   and none with each frame on its own. On another animated episode's ten fastest scenes, 799
   frames (720p to 1080p, the RTX 5090, 2026-11-25), `maximum` with `--deband` showed no
   ghosting at all to the user's eyes, beside the same frames at `deghost` and the original.
-  The user's guess: that episode's fast animation follows each movement frame by frame, where
-  the first's fast scenes move a drawing back and forth between two positions, again and
-  again, a way of drawing fewer pictures. Measured on 2026-11-27 (design's study of both
-  episodes' frames, impl-box-7's six shots and those ten scenes, on the CPU): not so. Both
-  draw their fast shots frame by frame, 91 to 100% of the model's groups of four frames
-  holding four new drawings (a pan 78%; the first episode's shot 5, held on threes, 26%),
-  and a block coming back to its value of two frames before, inside a group, read 0.00 to
-  0.11 on the six shots and 0.02 to 0.19 on the ten, where drawings moved back and forth
-  read 1.00 and unrelated pictures about 0.2. What differs is the neighbours: the ten
-  scenes are montage and flash, in 8 of them a frame's lines unrelated to the next's (a
-  correlation of 0.00 to 0.07), where the first episode's shots 1, 2, 4 and 6 move related
-  drawings (0.30 to 0.59), which the DiT's step may blend (a hypothesis, not measured); its
-  shot 3, ghosting most with shot 4, has unrelated neighbours (0.004), so the neighbours
-  alone don't tell either.
+  The user's guess: that episode's fast animation follows each movement frame by frame, where the
+  first's fast scenes move a drawing back and forth between two positions, again and again, a way of
+  drawing fewer pictures. Measured on 2026-11-27 (design's study of both episodes' frames,
+  impl-box-7's six shots and those ten scenes, on the CPU): no drawing moved back and forth. A block
+  coming back to its value of two frames before, inside a group, read 0.00 to 0.11 on the six shots
+  and 0.02 to 0.19 on the ten, where drawings moved back and forth read 1.00 and unrelated pictures
+  about 0.2. In both episodes every frame of the fast shots was a new picture, 91 to 100% of the
+  model's groups of four frames holding four (a pan 78%; the first episode's shot 5, held on threes,
+  26%), by impl-box-7's rule, which a moving camera alone meets: a drawing held for two frames while
+  the camera moves (drawn on twos) was not told apart by it (inferred), and an earlier reading here,
+  that both draw their fast shots frame by frame, is withdrawn. What differs is the neighbours: the
+  ten scenes are montage and flash, in 8 of them a frame's lines unrelated to the next's (a
+  correlation of 0.00 to 0.07), where the first episode's shots 1, 2, 4 and 6 move related drawings
+  (0.30 to 0.59), which the DiT's step may blend (a hypothesis, not measured); its shot 3, ghosting
+  most with shot 4, has unrelated neighbours (0.004), so the neighbours alone don't tell either.
+  With the camera's shift taken out (study-ghost-1, 2026-12-01, on the CPU), shot 4 holds its
+  drawings in pairs, and four other shots of the passage that holds it (below) are on twos, where
+  the ten scenes are on ones (55 to 88% of a block's changes a frame apart); but the twos don't
+  order the ghosts: at `maximum` the largest is the passage's first shot's, drawn on ones, and its
+  shots on twos measure nothing above the ten scenes. A drawing weighs more where it is repeated
+  exactly: `standard`'s two largest ghosts (0.17 and 0.26) sit in a shot's padded tail, where its
+  last frame fills 3 of a latent's 4 places, against 0.03 at most inside groups of four drawings.
 - **The noise.** Each frame made a shot of its own, seeded as a shot is, by its first frame,
   flickered where the picture holds still: its mean change from frame to frame 0.11 to 0.30
   8-bit codes over `standard`'s, 1.0 on a vertical pan. With the same noise for every frame,
@@ -3115,10 +3123,17 @@ latent of its own, every frame from the shot's noise (its source debanded from 2
   documents say so. On the whole episode at the level (the user, 2026-11-22): distant
   characters' eyes, too small for their drawing, changed a little from frame to frame, as did
   the unreadable content of barrels in one scene, and kanji as they moved, as expected. What
-  would hold them still is not for v0.1.0: a held drawing's frames packed into one latent
-  (parked, below). What keeps that cost to the shots that need the level is the level marked
-  shot by shot in the cut list ([a level per shot](#a-level-per-shot-marked-in-the-cut-list),
-  decided on 2026-11-24, built on 2026-11-25).
+  would hold them still is not for v0.1.0: a held drawing's frames packed into one latent (parked,
+  below). What keeps that cost to the shots that need the level is the level marked shot by shot in
+  the cut list ([a level per shot](#a-level-per-shot-marked-in-the-cut-list), decided on 2026-11-24,
+  built on 2026-11-25). Which shots pay it is not told by seedvr2x (decided on 2026-12-16):
+  study-ghost-1 (2026-12-01, on the CPU) found the level's still parts moving more than `maximum`'s
+  on 7 of the 8 ground-truth clips whose picture holds still over 60% of its blocks, and proposed a
+  line of the plan for a shot whose still share reaches 0.6; it missed one of those clips and the
+  pan that flickered a little to the eyes (0.41), the eyes saw nothing shimmer at the level on the
+  passage (the user, 2026-12-01), and no file it measured holds details like the ticket's text. As
+  for the ghosts ([a level per shot](#a-level-per-shot-marked-in-the-cut-list), not chosen by
+  seedvr2x), the users' guidance stays the way: short clips first, the level marked shot by shot.
 - **The users' guidance for animation** (the user, 2026-11-19), in their documents: test the
   source on short clips first (a dark gradient, a fast scene, a held scene with fine details);
   start at `maximum` and keep it where the picture is clean; where terraces show, add
@@ -3180,17 +3195,56 @@ shot from that cut to the next runs at; `--quality` is the level of every shot w
   made again. So the marks are best chosen before the long run, on short clips (the users'
   guidance, above). Remaking only the segments that hold a changed shot is an idea, not
   studied.
-- **At a cut.** A level changes only at a cut, where the picture changes anyway: how the change
-  of look between two shots shows is for the eyes, not yet judged. Where the detector missed a
-  cut, most often in fast action anime ([Shot detection](#shot-detection)), a line added cuts
-  there: a false cut costs no fidelity, at most a low-frequency step on a continuous shot.
+- **At a cut.** A level changes only at a cut, where the picture changes anyway: how the change of
+  look between two shots shows is for the eyes, not yet judged. Where the detector missed a cut,
+  most often in fast action anime ([Shot detection](#shot-detection)), a line added cuts there: a
+  false cut costs no fidelity, at most a low-frequency step on a continuous shot. On the passage
+  below, two very short shots inside its second shot, of 2 frames and 1, were missed: TransNetV2
+  scored their cuts 0.024 and 0.076, under the possible cuts' 0.1, so the list named neither, and
+  their frames, run inside the shot before, ghosted at `maximum` (the user's eyes, 2026-12-10). Most
+  misses score so, beyond any threshold ([Shot detection](#shot-detection)): nothing in the
+  detection changes for them, and cuts added to the list by hand are the way (2026-12-10).
 - **Not a file a shot.** A split of the source into a lossless file a shot, each run on its own
   and joined back, would take a lossless copy of the whole source (492 files for the RTX 5090's
   episode), a load of the models and a calibration a file, and a join that keeps the audio, the
   subtitles and the frame grid, which seedvr2x's assembly makes for one job ([Input](#input)).
-- **Not in the nodes** for now: their cut list is the Cuts node's, with no line to edit, and
-  Upscale Video's quality stays the clip's. Nor chosen by seedvr2x itself: nothing measures yet
-  which shots ghost.
+- **Not in the nodes** for now: their cut list is the Cuts node's, with no line to edit, and Upscale
+  Video's quality stays the clip's.
+- **Not chosen by seedvr2x** (the user, 2026-12-10: an automatic choice is too hazardous): nothing
+  marks a shot by itself, from the source or from an output; the user marks the shots that ghost, on
+  short clips first (the users' guidance, [above](#each-frame-on-its-own---quality-deghost)). What
+  the eyes saw at `maximum`, and two studies on the CPU that looked for a rule:
+  - **The eyes.** On impl-box-7's six shots (the user, 2026-12-01): a massive ghost on the fast shot
+    4, seen played; ghosts on the eyes and eyebrows of a close-up of 7 frames; one on the first
+    shot, seen paused alone; none on a girl's shot, a slow shot held on threes and a pan over a
+    still drawing. On the passage of the same episode that holds shot 4 (115 frames, 7 shots,
+    below), run at `maximum` with shot 4 at `deghost`: no ghost played, the traces of its first
+    three shots seen paused frame by frame, and none anywhere in the passage at `deghost`
+    (2026-12-01). Then, at `maximum` (2026-12-10): on a still, the head of the frame before in the
+    sky of a frame of the second shot; and on the last three shots a ghost on one or two frames
+    each, a shot's first or last frame three times of four (design's count), whether seen played or
+    only paused not said.
+  - **The level changes how many frames ghost, not the ghost** (the user, 2026-12-04, shot 4 at the
+    three packed levels): of three frames in a row, the first ghosted at `standard` alone, the
+    second at `standard` and `enhanced`, the third at all three, alike. Shot 4 is drawn on twos, and
+    by the runs' layout (`shotruns`) a frame taken from the same run at two levels is the same
+    frame: `standard` and `enhanced` may take a ghost from the next drawing, `maximum` only from the
+    drawings before (design's reading).
+  - **study-ghost-1** (2026-12-01) read the eyes' two ghosts at `maximum`, the first shot's and shot
+    4's, in a tile of 160x144 px alone (+0.068 and +0.022 over `deghost`'s frames, at the tiles'
+    90th percentile), the whole frame diluting shot 4's to +0.008, and found no rule in the source
+    alone.
+  - **study-ghost-2** (2026-12-04) ordered the first episode's 9 shots with a verdict as the eyes
+    did, by the new lines a drawing makes once the camera's shift is taken out (a rank correlation
+    of +0.94), and proposed `deghost` for a shot of 9 codes or more whose picture moves as one,
+    fitted on its two ghosting shots. Checked, the order was fragile: 6 of the 23 changes of one
+    verdict took it under 0.8. On the passage's last three shots, which the eyes then found
+    ghosting, the rule said none (5.58, 8.24 and 8.95 codes): it missed 3 of 3, a score for a whole
+    shot missing a ghost on one or two of its frames.
+  - **A frame swapped to `deghost` where an output's frame ghosts** (the user's idea, 2026-12-10) is
+    not built either: it needs a reading of the ghost on the output, which neither study made sure
+    (study-ghost-1's tile reading on a `maximum` clip flagged the two ghosting shots at 0.022 or
+    more against the ten scenes' 0.017 at most, a thin margin, and needs a control).
 - **Built** on 2026-11-25 (impl-levels-1), tested on the CPU's stand-ins, not yet run on a
   card. The marks are the settings' `cut_levels` (each marked cut's frame and level, the first
   shot's at 0), written only where the list marks a shot, and the record's `marked_levels`
