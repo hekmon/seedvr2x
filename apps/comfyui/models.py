@@ -181,7 +181,10 @@ class Hardware:
     is the type of the device ComfyUI runs on ("cuda", "cpu", "xpu", ...), `index` its index; `cuda`
     whether torch finds a CUDA device; `bf16` whether it computes in bfloat16 and `integrated`
     whether its memory is the system's, both read only where there is a CUDA device (True and
-    False elsewhere, unread), and `name` its name."""
+    False elsewhere, unread), and `name` its name; `capability` its compute capability ((12, 0)
+    for an RTX 50 card; (0, 0) unread), `arches` what torch's build carries code for
+    (torch.cuda.get_arch_list(): "sm_120", "compute_90"; empty unread) and `cuda_build` the CUDA
+    torch was built with (torch.version.cuda, "12.6"; empty unread or on a build without CUDA)."""
 
     platform: str
     hip: bool
@@ -192,6 +195,9 @@ class Hardware:
     bf16: bool
     integrated: bool
     name: str
+    capability: tuple[int, int] = (0, 0)
+    arches: tuple[str, ...] = ()
+    cuda_build: str = ""
 
 
 _hardware: Hardware | None = None
@@ -220,15 +226,73 @@ def read_hardware() -> Hardware:
     hip = torch.version.hip is not None
     cuda = bool(torch.cuda.is_available())
     bf16, integrated, name = False, False, ""
+    capability: tuple[int, int] = (0, 0)
+    arches: tuple[str, ...] = ()
     if cuda and device_type == "cuda" and not hip:
         with torch.cuda.device(index):
             bf16 = bool(torch.cuda.is_bf16_supported())
         properties = cast(Any, torch.cuda.get_device_properties)(index)  # pyright: ignore[reportUnknownMemberType]
         integrated = bool(properties.is_integrated)
         name = str(torch.cuda.get_device_name(index))
+        major, minor = torch.cuda.get_device_capability(index)
+        capability = (int(major), int(minor))
+        arches = tuple(str(each) for each in torch.cuda.get_arch_list())
     return Hardware(
-        sys.platform, hip, str(torch.__version__), device_type, index, cuda, bf16, integrated, name
+        sys.platform,
+        hip,
+        str(torch.__version__),
+        device_type,
+        index,
+        cuda,
+        bf16,
+        integrated,
+        name,
+        capability,
+        arches,
+        str(torch.version.cuda or ""),
     )
+
+
+# An entry of torch's build list (torch.cuda.get_arch_list()): "sm_" a cubin, "compute_" PTX, the
+# capability's digits (its last the minor), a suffix "a" (that capability alone) or "f" (its
+# family).
+_ARCH = re.compile(r"(sm|compute)_(\d+)([af]?)$")
+
+
+def arch_capability(arch: str) -> tuple[int, int] | None:
+    """An entry of torch's build list as a compute capability ("sm_86": (8, 6), "sm_120": (12,
+    0)), None where it reads as none."""
+    found = _ARCH.match(arch)
+    if found is None:
+        return None
+    digits = int(found.group(2))
+    return digits // 10, digits % 10
+
+
+def runs_on(arches: tuple[str, ...], capability: tuple[int, int]) -> bool:
+    """Whether some code of torch's build runs on a card of `capability`, by NVIDIA's rules of
+    compatibility as torch's own warning words them (torch/cuda/__init__.py's `_check_capability`
+    in 2.14.1, its words met under 2.12.1: "8.6 which supports hardware CC >=8.6,<9.0"): a cubin
+    runs on its major's capabilities from its own on, PTX ("compute_") is compiled by the driver
+    for any capability from its own on, and an arch-specific entry ("a") runs on its own alone.
+    An entry that reads as none counts as none. On an RTX 5090 (12.0), torch 2.12.1+cu126 (built
+    for 5.0 to 9.0, no PTX) passed every other check and its first kernel failed with "no kernel
+    image is available for execution on the device"; 2.10.0 to 2.13.0 on cu130 and 2.10.0 and
+    2.11.0 on cu128 ran the nodes' GPU tests (registry-study, 2026-12-15)."""
+    for arch in arches:
+        found = _ARCH.match(arch)
+        code = arch_capability(arch)
+        if found is None or code is None:
+            continue
+        if found.group(3) == "a":
+            runs = capability == code
+        elif found.group(1) == "compute":
+            runs = capability >= code
+        else:
+            runs = capability[0] == code[0] and capability[1] >= code[1]
+        if runs:
+            return True
+    return False
 
 
 # The oldest torch the nodes run on, the library's floor (core/pyproject.toml): torch.randn_like
@@ -252,7 +316,9 @@ def refuse_unsupported() -> None:
     torch older than TORCH_FLOOR (a version that names no release is taken, said at WARNING), a
     device of ComfyUI's that is not CUDA's (the CPU in the words of before, an Intel card, any
     other by its type), no CUDA device found by torch, a card whose memory is the system's, a card
-    without bfloat16 (the number format the model runs in). A card a CUDA error failed
+    without bfloat16 (the number format the model runs in), a torch whose build carries no code
+    that runs on the card (runs_on; a build list naming no capability is taken, said at WARNING,
+    as torch's own check takes an empty one). A card a CUDA error failed
     (waiting.failed) is never asked: a run made on it already, so the machine is one the nodes run
     on, and each node's own refusal of a failed card follows as before this check (the upscale
     nodes' session, Cuts; the Models node never touches the card)."""
@@ -283,6 +349,23 @@ def refuse_unsupported() -> None:
         raise words.shared_memory(found.name)
     if not found.bf16:
         raise words.no_bf16()
+    built = [code for arch in found.arches if (code := arch_capability(arch)) is not None]
+    if not built:
+        _once(
+            "torch-arches",
+            "torch %s names no compute capability it was built for (%r): taken as one that runs"
+            " on the card",
+            found.torch,
+            found.arches,
+        )
+    elif not runs_on(found.arches, found.capability):
+        raise words.no_kernels(
+            torch=found.torch,
+            cuda=found.cuda_build,
+            built=built,
+            card=found.name,
+            capability=found.capability,
+        )
 
 
 class Machine(Protocol):

@@ -233,6 +233,8 @@ KEPT_HARDWARE = models.hardware
 
 # The machine the nodes run on, as models.hardware reads it: conftest's autouse fixture gives it
 # to every test, and the tests of a machine they refuse set their own.
+# Its build list is torch 2.14.1+cu130's (torch.cuda.get_arch_list(), 2026-12-15), its capability
+# an RTX 50 card's.
 SUPPORTED = models.Hardware(
     platform="linux",
     hip=False,
@@ -243,6 +245,9 @@ SUPPORTED = models.Hardware(
     bf16=True,
     integrated=False,
     name="a stand-in card",
+    capability=(12, 0),
+    arches=("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"),
+    cuda_build="13.0",
 )
 
 

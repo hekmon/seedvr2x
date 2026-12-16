@@ -34,6 +34,10 @@ from test_cuts_node import clip_images
 
 from seedvr2x import pull, waiting
 
+# torch 2.12.1+cu126's build list, as its warning on the RTX 5090 gave it (registry-study,
+# 2026-12-15): no 12.0, no PTX.
+CU126 = ("sm_50", "sm_60", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90")
+
 # (name, what differs from the supported machine, the words it is refused in, the node's line)
 CASES: list[tuple[str, dict[str, Any], str, str]] = [
     ("macOS", {"platform": "darwin"}, "this ComfyUI runs on macOS, and", progress.NO_SYSTEM),
@@ -81,6 +85,21 @@ CASES: list[tuple[str, dict[str, Any], str, str]] = [
         {"bf16": False},
         "this graphics card can't compute in bfloat16, the number format the model runs in",
         progress.NO_BF16,
+    ),
+    (
+        "cu126 on an RTX 50",
+        {
+            "torch": "2.12.1+cu126",
+            "cuda_build": "12.6",
+            "arches": CU126,
+            "name": "NVIDIA GeForce RTX 5090",
+        },
+        "this ComfyUI runs torch 2.12.1+cu126, built for CUDA 12.6 with code for compute"
+        " capabilities 5.0, 6.0, 7.0, 7.5, 8.0, 8.6 and 9.0, none of which runs on this graphics"
+        " card (NVIDIA GeForce RTX 5090, compute capability 12.0): choose torch built for a later"
+        " CUDA for this ComfyUI (Comfy Desktop lets you choose its CUDA build), then run again."
+        " Nothing was downloaded, read or run",
+        progress.NO_KERNELS,
     ),
 ]
 RUN_ON = "seedvr2x's nodes run on an NVIDIA graphics card with its own memory, on Linux and Windows"
@@ -190,7 +209,7 @@ def test_every_node_refuses_a_machine_it_does_not_run_on_in_its_words_before_any
     text = str(refused.value)
     assert words_ in text and "--" not in text and text.count("seedvr2x Models") == 0
     assert refused.value.line == line
-    if case not in ("cpu", "no cuda", "torch 2.9"):
+    if case not in ("cpu", "no cuda", "torch 2.9", "cu126 on an RTX 50"):
         assert RUN_ON in text
     # The node says its line and the text of the refusal is the error's: nothing was downloaded,
     # read or planned, and Hugging Face's cache was not made.
@@ -208,6 +227,7 @@ def test_the_cases_are_refused_in_the_order_of_the_check(monkeypatch: pytest.Mon
         "cuda": False,
         "integrated": True,
         "bf16": False,
+        "arches": CU126,
     }
     expected = [
         ("platform", "macOS"),
@@ -217,6 +237,7 @@ def test_the_cases_are_refused_in_the_order_of_the_check(monkeypatch: pytest.Mon
         ("cuda", "no CUDA device"),
         ("integrated", "system's memory"),
         ("bf16", "bfloat16"),
+        ("arches", "none of which runs on this graphics card"),
     ]
     # Each case's own cause is lifted in turn from the machine that is wrong in every way.
     left = dict(everything)
@@ -317,6 +338,90 @@ def test_a_torch_version_that_names_no_release_is_taken_and_said_once(
     ]
 
 
+@pytest.mark.parametrize(
+    ("arches", "capability", "runs"),
+    [
+        # A cubin runs on its major's capabilities from its own on.
+        (("sm_120",), (12, 0), True),
+        (("sm_120",), (12, 1), True),
+        (("sm_86",), (8, 9), True),
+        (("sm_86",), (8, 0), False),
+        (("sm_90",), (12, 0), False),
+        (("sm_120",), (10, 0), False),
+        (CU126, (12, 0), False),
+        (CU126, (8, 9), True),
+        (CU126, (5, 2), True),
+        # torch 2.14.1+cu130's list: none for a card before 7.5.
+        (SUPPORTED.arches, (12, 0), True),
+        (SUPPORTED.arches, (8, 9), True),
+        (SUPPORTED.arches, (6, 1), False),
+        # PTX is compiled by the driver for any capability from its own on.
+        (("compute_90",), (12, 0), True),
+        (("compute_90",), (9, 0), True),
+        (("compute_90",), (8, 6), False),
+        # An arch-specific entry runs on its own capability alone, a family one as a cubin.
+        (("sm_90a",), (9, 0), True),
+        (("sm_100a",), (10, 3), False),
+        (("compute_90a",), (12, 0), False),
+        (("sm_100f",), (10, 3), True),
+        # An entry that reads as none counts as none.
+        (("sm_x", "gfx90a"), (12, 0), False),
+        ((), (12, 0), False),
+    ],
+)
+def test_a_build_runs_on_a_card_by_nvidia_s_rules(
+    arches: tuple[str, ...], capability: tuple[int, int], runs: bool
+) -> None:
+    assert models.runs_on(arches, capability) is runs
+
+
+@pytest.mark.parametrize(
+    ("arches", "capability", "built", "way"),
+    [
+        (CU126, (12, 0), "capabilities 5.0, 6.0, 7.0, 7.5, 8.0, 8.6 and 9.0", "a later CUDA"),
+        (SUPPORTED.arches, (6, 1), "capabilities 7.5, 8.0, 8.6, 9.0, 10.0 and 12.0", "an earlier"),
+        (("sm_75", "sm_90"), (8, 0), "capabilities 7.5 and 9.0", "another CUDA"),
+        (("sm_90", "sm_90a"), (12, 0), "capability 9.0,", "a later CUDA"),
+    ],
+)
+def test_the_refusal_of_a_build_names_what_it_was_built_for_and_which_way_out(
+    arches: tuple[str, ...],
+    capability: tuple[int, int],
+    built: str,
+    way: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    on(monkeypatch, arches=arches, capability=capability)
+    with pytest.raises(words.Refused) as caught:
+        models.refuse_unsupported()
+    text = str(caught.value)
+    assert caught.value.line == progress.NO_KERNELS
+    assert f"with code for compute {built}" in text
+    assert f"compute capability {capability[0]}.{capability[1]}):" in text
+    assert f"choose torch built for {way}" in text
+    # torch built without CUDA's version said: no "built for CUDA" part.
+    on(monkeypatch, arches=arches, capability=capability, cuda_build="")
+    with pytest.raises(words.Refused) as caught:
+        models.refuse_unsupported()
+    assert f"runs torch {SUPPORTED.torch} with code for compute {built}" in str(caught.value)
+
+
+@pytest.mark.parametrize("arches", [(), ("gfx90a", "sm_x")])
+def test_a_build_list_that_names_no_capability_is_taken_and_said_once(
+    arches: tuple[str, ...], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    on(monkeypatch, arches=arches)
+    monkeypatch.setattr(models, "_told", set())
+    with caplog.at_level("WARNING", logger=models.logger.name):
+        models.refuse_unsupported()
+        models.refuse_unsupported()
+    said = [each.getMessage() for each in caplog.records if each.name == models.logger.name]
+    assert [each.removeprefix("[seedvr2x] ") for each in said] == [
+        f"torch {SUPPORTED.torch} names no compute capability it was built for ({arches!r}):"
+        " taken as one that runs on the card"
+    ]
+
+
 def test_the_torch_floor_is_the_librarys() -> None:
     # The nodes' floor is core/pyproject.toml's: the library is promised from it, and the floors'
     # environment runs both suites there (AGENTS.md, Tests).
@@ -340,15 +445,21 @@ def test_the_reading_on_the_cpu_build_says_no_cuda_without_an_error() -> None:
     assert found.torch == str(torch.__version__)
     assert found.device_type == "cuda", "the stand-in's device is CUDA's"
     assert found.cuda is False and found.bf16 is False and found.integrated is False
-    assert found.name == ""
+    assert found.name == "" and found.capability == (0, 0) and found.arches == ()
+    assert found.cuda_build == str(torch.version.cuda or "")
 
 
 def test_the_card_is_asked_only_where_there_is_one(monkeypatch: pytest.MonkeyPatch) -> None:
     def asked(*args: Any) -> Any:
         pytest.fail("the card was asked")
 
-    monkeypatch.setattr(torch.cuda, "is_bf16_supported", asked)
-    monkeypatch.setattr(torch.cuda, "get_device_properties", asked)
+    for name in (
+        "is_bf16_supported",
+        "get_device_properties",
+        "get_device_capability",
+        "get_arch_list",
+    ):
+        monkeypatch.setattr(torch.cuda, name, asked)
     assert REAL_HARDWARE().cuda is False
     # ComfyUI's device not CUDA's: torch's card is not asked either, though torch finds one.
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
@@ -387,6 +498,13 @@ def test_the_reading_of_a_card_is_its_properties_on_the_device_comfyui_runs_on(
 
     monkeypatch.setattr(torch.cuda, "get_device_properties", properties)
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda index: f"card {index}")
+
+    def capability(index: int) -> tuple[int, int]:
+        seen.append(index)
+        return (8, 9)
+
+    monkeypatch.setattr(torch.cuda, "get_device_capability", capability)
+    monkeypatch.setattr(torch.cuda, "get_arch_list", lambda: ["sm_80", "sm_89", "compute_89"])
     found = REAL_HARDWARE()
     assert found == replace(
         SUPPORTED,
@@ -396,8 +514,11 @@ def test_the_reading_of_a_card_is_its_properties_on_the_device_comfyui_runs_on(
         name="card 1",
         bf16=True,
         cuda=True,
+        capability=(8, 9),
+        arches=("sm_80", "sm_89", "compute_89"),
+        cuda_build=str(torch.version.cuda or ""),
     )
-    assert seen == [1]
+    assert seen == [1, 1]
     # torch's is_bf16_supported reads the current device: asked with ComfyUI's card current.
     assert asked_on == [[1]] and current == []
 

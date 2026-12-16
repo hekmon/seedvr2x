@@ -286,11 +286,14 @@ def test_a_machine_the_nodes_do_not_run_on_has_a_line_of_its_own_for_each_kind()
         "GPU memory is the system's: see the error": words.shared_memory("a card"),
         "no bfloat16: see the error": words.no_bf16(),
         "torch too old: see the error": words.old_torch("2.9.1+cu130", (2, 10)),
+        "torch not built for this GPU: see the error": words.no_kernels(
+            torch="2.12.1+cu126", cuda="12.6", built=[(9, 0)], card="a card", capability=(12, 0)
+        ),
     }
     for line, refused in lines.items():
         assert refused.line == line
         one_line(line)
-    assert len(lines) == len({each.line for each in lines.values()}) == 8
+    assert len(lines) == len({each.line for each in lines.values()}) == 9
     assert progress.REFUSED not in lines
 
 

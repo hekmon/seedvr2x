@@ -329,7 +329,9 @@ rest of the repository (the command line among it) stays beside them, unused by 
   is the copy in `core`, beside the nodes: nothing of it is installed in ComfyUI's environment.
 - **torch** is ComfyUI's, and Comfy Desktop lets you choose its version. The nodes run on torch
   2.10 or later; under an older one (Comfy Desktop offers 2.9.1) each node refuses when it runs,
-  saying so. The nodes' and the library's tests pass on the processor under torch 2.10, 2.11,
+  saying so. torch's CUDA build must carry code for your card: an RTX 50 card needs CUDA 12.8 or
+  later (Comfy Desktop's cu128 or cu130), and under a build without it (cu126) each node refuses
+  when it runs, naming the build to choose. The nodes' and the library's tests pass on the processor under torch 2.10, 2.11,
   2.12 and 2.13.
 - **An older ComfyUI, with transformers 4.x**: diffusers from 0.40 on takes a huggingface_hub of
   1.23 or later, which transformers 4.x refuses (it takes below 1.0), so installing the rows

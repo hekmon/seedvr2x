@@ -1750,25 +1750,36 @@ marker. The image server, Linux's alone by its lock, has no such line.
   node calls `models.refuse_unsupported` first (Models before `provide`, Cuts, Upscale Image
   and Upscale Video, plan only too), and so does `CudaMachine`; it reads the machine through
   one seam, `models.hardware` (the platform, a ROCm build, torch's version, ComfyUI's device
-  type, CUDA, and on a CUDA device its bfloat16, `is_integrated` and name), and refuses, in this
-  order, each
+  type, CUDA, and on a CUDA device its bfloat16, `is_integrated`, name, compute capability and
+  torch's build list, `torch.cuda.get_arch_list()`, with the CUDA torch was built with), and
+  refuses, in this order, each
   in words of its own and with a line of its own (`progress.NO_SYSTEM` and the rest): a
   system other than Linux and Windows (macOS named), a ROCm build (an AMD card), a torch below
   the library's floor, 2.10 (`models.TORCH_FLOOR`, `words.old_torch`: Comfy Desktop offers 2.9.1,
   whose `randn_like` takes no generator, and choosing 2.10 or later there is the way out; a
   version naming no release taken and said once), ComfyUI's device not CUDA's (the CPU in the
   words of before, an Intel card, any other by its type), no CUDA device, a card whose memory
-  is the system's, a card without bfloat16; the words say
+  is the system's, a card without bfloat16, a torch whose build carries no code that runs on
+  the card (`models.runs_on`, by NVIDIA's rules as torch's own warning words them: a cubin on its
+  major's capabilities from its own on, PTX on any from its own on, an arch-specific entry on its
+  own alone; `words.no_kernels`, naming the build's CUDA and capabilities, the card's, and the
+  way out, torch built for a later, an earlier or another CUDA; a list that names no capability
+  taken and said once, as torch takes an empty one): on the RTX 5090, torch 2.12.1+cu126, built
+  for 5.0 to 9.0, passed every other check and its first kernel failed with "no kernel image is
+  available" (registry-study, 2026-12-15); the words say
   what the machine is and that seedvr2x's nodes run on an NVIDIA card with its own memory,
-  on Linux and Windows, and promise nothing of a later version. The import never fails: the
+  on Linux and Windows, and promise nothing of a later version (the build's refusal names the
+  build to choose instead). The import never fails: the
   nodes are listed and refuse at their run. torch 2.10.0, the floor, declares
   `_CudaDeviceProperties.is_integrated` (its stubs: its CPU build has no CUDA class to read).
   `tests/test_unsupported.py` holds each case refused by each node before any download, file,
   frame or machine, Hugging Face's cache never made, the order of the cases, `hardware()` on
   the CPU build and on a faked card, and `CudaMachine` through the seam; conftest's autouse
   `a_supported_machine` (`standins.SUPPORTED`) gives every other test a supported machine;
-  `tests/test_lines.py` holds the eight lines and `tests/test_words.py` the refusals, and
-  `tests/test_unsupported.py` the torch floor the library's own (`core/pyproject.toml`). The
+  `tests/test_lines.py` holds the nine lines and `tests/test_words.py` the refusals, and
+  `tests/test_unsupported.py` the torch floor the library's own (`core/pyproject.toml`), the
+  rule of `runs_on` case by case (cu126's list on an RTX 50 card, cu130's on an older one, PTX,
+  the suffixes) and the build's refusal's words for each way out. The
   Cuts node's branch that runs the detector on the CPU where torch finds no CUDA is the
   tests' alone. The reading is made once a process and kept (`models.hardware`; the reading
   itself `read_hardware`): the machine doesn't change while ComfyUI runs. A card

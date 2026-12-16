@@ -109,6 +109,7 @@ NO_CPU = "ComfyUI is on the CPU: see the error"
 NO_CARD = "no CUDA device: see the error"
 NO_BF16 = "no bfloat16: see the error"
 NO_OWN_MEMORY = "GPU memory is the system's: see the error"
+NO_KERNELS = "torch not built for this GPU: see the error"
 
 # The longest second line a node shows: its default width in characters (the user, 2026-11-08),
 # and the separator of a line's parts (U+00B7). The first line has no limit.

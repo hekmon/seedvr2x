@@ -59,6 +59,7 @@ from .progress import (
     NO_BF16,
     NO_CARD,
     NO_DEVICE,
+    NO_KERNELS,
     NO_OWN_MEMORY,
     NO_SYSTEM,
     NO_TORCH,
@@ -764,6 +765,43 @@ def shared_memory(card: str) -> Refused:
         f"this graphics card ({card}) uses the system's memory as its own, and {_RUN_ON}. Nothing"
         " was downloaded, read or run",
         line=NO_OWN_MEMORY,
+    )
+
+
+def no_kernels(
+    *,
+    torch: str,
+    cuda: str,
+    built: Sequence[tuple[int, int]],
+    card: str,
+    capability: tuple[int, int],
+) -> Refused:
+    """A torch whose build carries no code that runs on the card (models.runs_on): `built` the
+    compute capabilities its build list names (models.arch_capability of each entry), `cuda` the
+    CUDA it was built with, `capability` the card's, at least one built for. Comfy Desktop offers
+    its torches on cu126 and cu130, 2.9.1 to 2.11.0 on cu128 too (2026-12-14), cu126 without the
+    RTX 50 cards' 12.0, so the way out is the choice of another build: a later CUDA for a card newer
+    than every capability built for, an earlier one for an older card, another one between."""
+    codes = sorted(set(built))
+    said = [f"{major}.{minor}" for major, minor in codes]
+    listed = (
+        f"compute capability {said[0]}"
+        if len(said) == 1
+        else f"compute capabilities {', '.join(said[:-1])} and {said[-1]}"
+    )
+    if capability > codes[-1]:
+        way = "a later CUDA"
+    elif capability < codes[0]:
+        way = "an earlier CUDA"
+    else:
+        way = "another CUDA"
+    with_cuda = f", built for CUDA {cuda}" if cuda else ""
+    return Refused(
+        f"this ComfyUI runs torch {torch}{with_cuda} with code for {listed}, none of which runs"
+        f" on this graphics card ({card}, compute capability {capability[0]}.{capability[1]}):"
+        f" choose torch built for {way} for this ComfyUI (Comfy Desktop lets you choose its CUDA"
+        " build), then run again. Nothing was downloaded, read or run",
+        line=NO_KERNELS,
     )
 
 
