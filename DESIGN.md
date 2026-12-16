@@ -362,8 +362,25 @@ seedvr2x/                the repository
     - **Smoke test at the current stable** (2026-12-15): in that instance at ComfyUI 0.48.2, the
       registry's archive and the whole repository each import with no error on the CPU and
       register the seven nodes, the library their own `core/`.
-    Left before publishing: the nodes on a card under Desktop's torches (2.10 to 2.13) and its
-    CUDA builds, and the user's runs from the registry's install.
+    - **On a card under Desktop's torches** (2026-12-15, the RTX 5090, under WSL2 and natively): the
+      nodes' GPU tests (the machine read, Upscale Video's file the library's pass on the card bit
+      for bit) and the library's (`to_rgb` on the card, the loader with `HELD`, the rest of its `-m
+      gpu`) pass under torch 2.10.0 to 2.13.0 on CUDA 13.0 and at the library's floors (Python 3.12,
+      torch 2.10.0); under 2.10.0 and 2.11.0 on CUDA 12.8, the nodes' and `to_rgb`'s; natively under
+      Windows at 2.12.1 (Desktop's default), the machine read and Upscale Video under torch's own
+      allocator and under cudaMallocAsync, ComfyUI's default there. Under 2.12.1 on CUDA 12.6 the
+      card was let through and its first kernel failed: refused since (above).
+    - **The output follows the user's torch**: the regression's references hold for the command
+      line's lock (torch 2.14.1) alone. At the library's floors every pinned case differs from them
+      in every frame, and so does the lock with torch alone moved to 2.10.0, its figures the floors'
+      frame for frame (diffusers 0.39 and the other floors moving nothing); 2.11.0, 2.12.1 and
+      2.13.0 differ too, each with bits of its own. Under 2.10.0, 2.12.1 and 2.13.0 the output is
+      57.9 to 58.2 dB of PSNR-Y from the references (worst frame 54.6 to 56.0; 45 frames of
+      1280x720), 57.4 to 57.5 between two releases; another seed is 36 to 38 dB, a frame alone's
+      encode tiles 40 to 45 (research/docs/frame-tiles.md). So the nodes are held to the library's
+      pass under the torch they run on, never to the command line's frames, and no reference is made
+      per torch.
+    Left before publishing: the user's runs from the registry's install.
   - **ComfyUI runs SeedVR2 itself** since its v0.28.0 (July 2026, its pull request 14424): its
     own nodes, the 3B, the 7B and the sharp 7B in several precisions, int8 among them, on
     ComfyUI's model and memory management. numz's nodes load and place the models their own

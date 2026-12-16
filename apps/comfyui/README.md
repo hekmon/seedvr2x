@@ -459,7 +459,10 @@ file", which the nodes' refusal shows. Give each side its own cache (`HF_HOME`).
   PyTorch's SDPA), the nodes' frames from an RGB source are the command line's bit for bit. Across
   versions and platforms the frames differ, as any two environments' do: ComfyUI's torch 2.12.1
   under Windows against the command line's 2.14.1 under WSL2, both on SDPA, gave 38.7 and 43.7 dB
-  of PSNR on a clip's two shots, each side repeating its own frames bit for bit.
+  of PSNR on a clip's two shots, each side repeating its own frames bit for bit. torch's release
+  alone, on one platform, moves them less: under torch 2.10, 2.12 and 2.13 the command line's
+  frames were 57.9 to 58.2 dB of PSNR-Y from its own under 2.14.1, where another seed gives 36 to
+  38 dB.
 
 ## Memory
 

@@ -354,7 +354,12 @@ beside it; the `__init__.py` is seedvr2x's.
 - Its dependencies are pinned to the versions seedvr2x's own references were made with (milestone
   1's regression, below): torch and torchvision (CUDA 13.0 builds, from PyTorch's index),
   diffusers, rotary-embedding-torch and the rest. A bump can move the output's bits: it remakes
-  the references, with the measured reason said in its commit (DESIGN.md).
+  the references, with the measured reason said in its commit (DESIGN.md). torch alone does: the
+  floors' environment failed every pinned case of `test_regression.py` in every frame, and the
+  lock with torch alone moved to 2.10.0 failed the sharp case with the same figures (diffusers
+  0.39 and the other floors moving nothing), 2.11.0 to 2.13.0 each with bits of its own, 57.9 to
+  58.2 dB of PSNR-Y from the references under 2.10.0, 2.12.1 and 2.13.0 (registry-study,
+  2026-12-15).
 - Two environments. The CLI's, the one shipped, on Python 3.13 with the lock's exact versions:
   every check and every suite runs there. The floors', on Python 3.12 with each of the library's
   ranges at its floor (`core/pyproject.toml`: torch and torchvision at 2.10.0 and 0.25.0, the oldest
