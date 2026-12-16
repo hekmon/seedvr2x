@@ -299,7 +299,14 @@ seedvr2x/                the repository
       device other than CUDA's, no CUDA device, a card whose memory is the system's (torch's
       `is_integrated`) and one without bfloat16, the machine read once a process and never asked of
       a card a CUDA error failed; a real card read as one they run on, on both cards and natively on
-      Windows, on the night of 2026-12-09/10;
+      Windows, on the night of 2026-12-09/10; and, decided on 2026-12-15 (the user, from the
+      registry-study's GPU night), a torch whose build carries no code for the card: Comfy Desktop
+      offers its torches on CUDA 12.6 and 13.0, 2.9.1 to 2.11.0 on 12.8 too, and on the RTX 5090
+      torch 2.12.1+cu126 (built for compute capabilities 5.0 to 9.0) passed every other check, torch
+      only warning, and its first kernel failed with "no kernel image is available for execution on
+      the device"; the nodes compare the card's capability with torch's build list by NVIDIA's rules
+      and refuse, naming the build, the card and torch built for a later CUDA (or an earlier one,
+      for an older card) as the way out;
     - the install the registry runs, built and tested on fresh setups (ComfyUI Desktop, the
       portable build, Linux), never moves ComfyUI's own packages (the registry's standards:
       nothing installed by pip at run time, nothing done to other nodes);
