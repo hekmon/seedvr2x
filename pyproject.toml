@@ -46,7 +46,7 @@ dependencies = { file = ["requirements.txt"] }
 [tool.comfy]
 # The user's publisher, made by the user on registry.comfy.org (DESIGN.md: the publisher account
 # and its key are the user's): to be set before the first publication.
-PublisherId = "SET-BY-THE-USER-BEFORE-PUBLISHING"
+PublisherId = "hekmon"
 DisplayName = "seedvr2x"
 # ComfyUI's current stable release when the nodes were made ready for the registry, the oldest
 # they are published for (the user, 2026-12-11: the current stable ComfyUI alone); torch is the
