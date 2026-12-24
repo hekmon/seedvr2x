@@ -413,7 +413,10 @@ class Room:
     only, which asks ComfyUI for nothing and loads nothing, and the bytes asked of ComfyUI over
     `needed` where it was asked (`margin`, models.ASK_MARGIN), and the room ComfyUI keeps of the
     card for the system (`reserve`, models.system_reserve), of which and the reading's own `left`
-    the larger is the room the plan leaves free to the rest of the card (the card line, `_room`)."""
+    the larger is the room the plan leaves free to the rest of the card (the card line, `_room`).
+    Where ComfyUI was asked, the rest of what it was asked for: the part of its reserve over what
+    the reading holds back (`beyond`, models.room_beyond) and the driver's free memory, which
+    ComfyUI reads, over the card's where NVML reads less (`over`); `wanted` the whole figure."""
 
     card: str
     free: int
@@ -425,6 +428,13 @@ class Room:
     plan_only: bool = False
     margin: int = 0
     reserve: int = 0
+    beyond: int = 0
+    over: int = 0
+
+    @property
+    def wanted(self) -> int:
+        """The free memory ComfyUI was asked for, in its own reading (models.session)."""
+        return self.needed + self.beyond + self.over + self.margin
 
 
 def gib(count: float) -> str:
@@ -482,9 +492,17 @@ def _room(room: Room, reading: Reading, reserves: Mapping[str, int] | None = Non
             f" up to {gib(room.needed)} free on the card, with a safety margin"
         )
     elif room.asked:
+        rest = (
+            f" {gib(room.beyond)} for the room ComfyUI keeps for the system," if room.beyond else ""
+        ) + (
+            f" {gib(room.over)} by which the driver's free memory, which ComfyUI reads, is over the"
+            " card's,"
+            if room.over
+            else ""
+        )
         lines.append(
-            f"ComfyUI was asked to unload models until {gib(room.needed + room.margin)} was free"
-            f" on the card: the {gib(room.needed)} this run needs, with a safety margin, and"
+            f"ComfyUI was asked to unload models until {gib(room.wanted)} was free on the card:"
+            f" the {gib(room.needed)} this run needs, with a safety margin,{rest} and"
             f" {gib(room.margin)} more, as ComfyUI leaves some memory unfreed when it unloads;"
             f" the card then had {gib(room.after)} free"
         )

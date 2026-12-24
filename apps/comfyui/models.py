@@ -1520,14 +1520,14 @@ def _session[T](
     # free beyond its plan, and is asked for it.
     beyond = room_beyond(own, reserve)
     asked = max(_taken(own) - beyond, 0) < needed
+    # The free amount wanted is in the figure ComfyUI reads (the driver's), which is above the
+    # card's where NVML reports less: that much more is asked (plans.Room's `wanted`).
+    over = max(own.reported - _taken(own), 0) if asked else 0
     if asked:
-        # The free amount wanted, in the figure ComfyUI reads (the driver's), which is above the
-        # card's where NVML reports less.
-        wanted = needed + beyond + ASK_MARGIN + max(own.reported - _taken(own), 0)
+        wanted = needed + beyond + ASK_MARGIN + over
         logger.info(
             "asking ComfyUI for %.2f GiB free on the card for this run (%.2f GiB free, %.2f GiB"
-            " used by its models; %.2f GiB of that over what the run needs, for what its unloading"
-            " keeps)",
+            " used by its models; %.2f GiB of that for what its unloading keeps)",
             wanted / memory.GIB,
             _taken(own) / memory.GIB,
             held / memory.GIB,
@@ -1558,6 +1558,8 @@ def _session[T](
         after=after.reported,
         host=host,
         margin=ASK_MARGIN if asked else 0,
+        beyond=beyond if asked else 0,
+        over=over,
     )
     models: Models | None = None
     ended = False

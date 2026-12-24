@@ -271,10 +271,50 @@ def test_the_room_kept_for_the_system_is_asked_of_comfy_and_nothing_twice(
     upscale(handle(tmp_path))
     assert asks(machine) == [] and resident.loaded_size() == 12 * GIB
     management.card.outside += 1
-    upscale(handle(tmp_path))
+    text = upscale(handle(tmp_path))
     ((wanted, _device, _kept),) = asks(machine)
     assert wanted == need + reserve + models.ASK_MARGIN
     assert machine.free() == wanted
+    # The plan's line names the figure asked, the reserve among its parts (the review of
+    # 2026-12-24: it named the need and the margin alone, 2 GiB short of what was asked).
+    margin = models.ASK_MARGIN
+    assert (
+        f"ComfyUI was asked to unload models until {wanted / GIB:.2f} GiB was free on the card:"
+        f" the {need / GIB:.2f} GiB this run needs, with a safety margin, {reserve / GIB:.2f} GiB"
+        f" for the room ComfyUI keeps for the system, and {margin / GIB:.2f} GiB more, as ComfyUI"
+        " leaves some memory unfreed when it unloads;"
+    ) in text, text
+
+
+def test_the_figure_asked_where_nvml_reads_less_than_the_driver_is_the_plan_lines(
+    machine: StandIn, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ComfyUI reads the driver's free memory; the plan counts from the card's where NVML reads
+    # less, so ComfyUI is asked for that much more, and the line says the whole figure asked.
+    lower = GIB
+
+    def reading(free: int) -> Reading:
+        # NVML's figure a GiB under the driver's, whatever the driver's.
+        card = free - lower
+        shell = Reading(free, card, 0, True, memory.HELD_BACK, memory.POOL)
+        counted = memory.counted(card, shell)
+        return Reading(free, card, counted, True, memory.HELD_BACK, memory.POOL)
+
+    monkeypatch.setattr(machine, "reading", reading)
+    need = held_need(machine, tmp_path)
+    management.reset()
+    models.reset()
+    models.use(machine)
+    resident = comfy_model(12 * GIB)
+    management.card.outside = 32 * GIB - 12 * GIB - need
+    text = upscale(handle(tmp_path))
+    ((wanted, _device, _kept),) = asks(machine)
+    assert wanted == need + lower + models.ASK_MARGIN
+    lines = [line for line in text.splitlines() if "ComfyUI was asked to unload" in line]
+    assert len(lines) == 1, text
+    assert f"until {wanted / GIB:.2f} GiB was free on the card:" in lines[0], lines[0]
+    assert "by which the driver's free memory, which ComfyUI reads, is over the card's" in lines[0]
+    assert resident.loaded_size() < 12 * GIB
 
 
 def test_a_card_short_of_the_plan_once_the_reserve_is_kept_is_refused_in_the_nodes_words(

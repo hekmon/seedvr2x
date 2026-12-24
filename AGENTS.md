@@ -2303,8 +2303,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   reserve, on a held run (`test_room.py`, `test_machine.py`), the reserve alone where the run is
   not held, torch's own allocator without the segments keeping its flat `RESERVE` on top; the
   room asked of ComfyUI beside the plan's need once, in `asked`, `wanted` and the check after it (a
-  card with exactly the need and the room is not asked, a byte less is); a reserve over the free
-  memory counting 0; the card line naming the room once and what set it, ComfyUI's reserve (equal
+  card with exactly the need and the room is not asked, a byte less is), the plan's line naming
+  the figure asked whole (`plans.Room.wanted`: the need, the reserve beyond seedvr2x's least, the
+  driver's free memory over NVML's, the margin); a reserve over the free memory counting 0; the card
+  line naming the room once and what set it, ComfyUI's reserve (equal
   figures included) or seedvr2x's least on this driver, and no room part where there is none),
   `free_memory` asked for the plan's largest phase plus
   `ASK_MARGIN` (a partial unload's buffer) and only when the card has less than the phase alone,
