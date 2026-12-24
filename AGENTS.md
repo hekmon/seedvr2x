@@ -513,7 +513,11 @@ beside it; the `__init__.py` is seedvr2x's.
 - ffmpeg and ffprobe on PATH, 7.1 or later (for setparams' chroma_location), with zscale
   (libzimg), idet and ffv1: seedvr2x checks the build at startup and refuses to run without
   them, or without any other filter, encoder, decoder or muxer it uses (`media/ffmpeg.py`;
-  DESIGN.md, Input).
+  DESIGN.md, Input). The CLI's suite passes under the 9.0.2 release and under ffmpeg's master of
+  2026-12-23 (N-130592), every Matroska file seedvr2x's ffmpeg writes given
+  `-timestamp_scale 1000000` where the build's muxer lists it (`ffmpeg.matroska_clock`): master
+  picks 10 µs for a file with audio (9ced9e34), and the finished file then failed its own check,
+  frame 0 at 2300 ms for the grid's 23, in 50 of the suite's 102 failures there (2026-12-24).
 - Attention is PyTorch's SDPA, the one kernel, nothing to build: at SeedVR2's window lengths it is
   4 to 9% of the DiT's time, and SDPA, FlashAttention 2 and SageAttention 2 and 3 ran the DiT
   within 1.5% of one another (research/docs/attention.md); FlashAttention 2, the last one kept,
