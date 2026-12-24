@@ -402,18 +402,28 @@ def upscaled(
     *more: str,
     pin_untiled: bool = True,
     planned: str | None = None,
+    reference: Path | None = None,
 ) -> str:
     """Run seedvr2x as command has it, to tmp_path's ours.mkv and frames/ (same_bits), its first
     pass read (detected) in the log of the call that ran it: the run's own, or `planned`, the log
     of the same command's --plan call before it, where the run says it resumes a job. Returns the
-    run's log."""
+    run's log. `reference`: the case's reference on this card, which referenced() found: a
+    refusal of the planner's fails the case there, the card having run it once."""
     arguments, environment = command(
         *(tmp_path, source, resolution, models, *more), pin_untiled=pin_untiled
     )
     run = subprocess.run(arguments, capture_output=True, text=True, check=False, env=environment)
-    # A card that can't run the case: skipped with the refusal's figures (decided on 2026-10-21).
+    # A card that can't run the case: skipped with the refusal's figures (decided on 2026-10-21),
+    # but where the card has the case's reference, made by a run of it there: the planner refusing
+    # it now is a regression, not a card too small (the review of 2026-12-24: a peaks change that
+    # refused the pinned untiled 1080p run on the RTX 5090 skipped every such case, the gate green).
     refused = refusal(run.stderr)
     if run.returncode == 1 and refused is not None:
+        if reference is not None and (reference.parent / f"{reference.name}.mkv").exists():
+            pytest.fail(
+                f"{card()}: the planner refuses a case this card has a reference for, {reference}:"
+                f" {refused}"
+            )
         pytest.skip(f"{card()}: the case can't run there: {refused}")
     assert run.returncode == 0, run.stderr[-3000:]
     shared_card(run.stderr)
@@ -941,9 +951,9 @@ def bit_identical(
     *more: str,
 ) -> str:
     """Run seedvr2x as upscaled does, the passes `more` doesn't pin pinned untiled, and compare
-    its master and float32 frames with the reference's, bit for bit (same_bits). Returns its
-    log."""
-    log = upscaled(tmp_path, source, resolution, models, *more)
+    its master and float32 frames with the reference's, bit for bit (same_bits), a refusal of the
+    planner's failing the case where the reference is there (upscaled). Returns its log."""
+    log = upscaled(tmp_path, source, resolution, models, *more, reference=reference)
     same_bits(tmp_path, reference)
     return log
 

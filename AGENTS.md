@@ -1247,16 +1247,18 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `seedvr2x/windows/<card>/` (`platform_level`; `tests/test_regression_cases.py`), made natively on
   2026-11-09 on the RTX 5090 (impl-win-3), Windows' bits being its own (torch's Windows wheel has
   no FlashAttention backend in SDPA, so another kernel runs there: inferred, not isolated); a card
-  with no directory skips every case, naming it, and one with a
-  directory fails
-  a case whose reference is missing, unless the card can't run it. A change that moves the
+  with no directory skips every case, naming it, and one with a directory fails a case whose
+  reference is missing, unless the card can't run it, and a case whose reference it has that the
+  planner refuses (`upscaled`'s `reference`: the card ran it once, so a refusal is a regression;
+  a refusal had skipped it, the gate green). A change that moves the
   output's bits is allowed with a measured reason, and remakes the references, said in its
   commit (DESIGN.md). Its runs detect their shots, as a user's does without `--cuts`, the shot
   detector on the GPU before the models load, at `--cut-threshold 0.5`, where milestone 1's input
   is one shot (0.3 cuts it in three): each case skips, naming the file, without
   `transnetv2.safetensors` in `SEEDVR2X_MODEL_DIR`. The other GPU tests' runs give a cut list,
   empty for one shot. How to make the references is in the file's docstring;
-  `tests/test_regression_cases.py` holds, on the CPU, what a card takes of each case.
+  `tests/test_regression_cases.py` holds, on the CPU, what a card takes of each case, and a
+  refusal failing a case with its reference and skipping one without (the runs stood in).
 - `test_milestone1_unpinned` (same file) pins no tile: its two calls, `--plan` then the run, are
   each compared with the plan the planner makes for the memory that call recorded itself
   (`compare_with_planner`), never with each other: a desktop that drives the card moves its free

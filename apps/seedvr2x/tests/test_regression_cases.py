@@ -5,7 +5,9 @@ milestone 1's and a padding case's resolution; at 1080 and the test's own grids 
 nothing; Windows' cards under a level of their own."""
 
 import json
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -94,3 +96,68 @@ def test_a_card_without_a_directory_skips_every_case(
         test_regression.case("milestone1", "input_rgb.mkv", 1080, "7b")
     message = str(skipped.value)
     assert CARD in message and "docstring says how to make them" in message
+
+
+# A planner's refusal in a run's log, as refusal() reads it.
+REFUSED_LOG = (
+    "12:00:00 ERROR the plan needs 40.00 GiB of free VRAM for the decode, and the card has 30.00"
+    " GiB free\n"
+)
+
+
+def refusing(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Every command test_regression starts refused by the planner, as the CLI refuses a case the
+    card can't run (exit 1, the refusal its error); the commands recorded."""
+    started: list[list[str]] = []
+
+    def run(arguments: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        started.append(arguments)
+        return subprocess.CompletedProcess(arguments, 1, "", REFUSED_LOG)
+
+    monkeypatch.setattr(test_regression.subprocess, "run", run)
+    return started
+
+
+def outcome(call: Callable[[], object]) -> tuple[str, str]:
+    """How a case's call ended: "failed" or "skipped" by pytest, with its message, or "ran"."""
+    try:
+        call()
+    except pytest.fail.Exception as failed:
+        return "failed", str(failed)
+    except pytest.skip.Exception as skipped:
+        return "skipped", str(skipped)
+    return "ran", ""
+
+
+def test_a_refusal_fails_a_case_the_card_has_a_reference_for_and_skips_one_it_has_none_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The planner refusing a case this card has run, its reference made there, is a regression
+    # and fails; a case it has no reference for, a card too small for it, keeps its skip (the
+    # review of 2026-12-24: every refused case skipped, the gate green). The GPU file's cases go
+    # through referenced() and bit_identical() as here, with the run stood in.
+    directory = card_in(tmp_path, monkeypatch)
+    started = refusing(monkeypatch)
+    monkeypatch.setattr(test_regression, "MODELS", str(tmp_path))
+    job = test_regression.case("milestone1", "input_rgb.mkv", 1080, "7b")
+    job.source.parent.mkdir(parents=True)
+    job.source.write_bytes(b"")
+    # No reference: no_reference's --plan call, refused, skips the case.
+    with pytest.raises(pytest.skip.Exception, match="the case can't run there: the plan needs"):
+        test_regression.referenced(tmp_path, job, ("dit", "vae"))
+    assert len(started) == 1 and "--plan" in started[0]
+    # The reference there: referenced() goes on, and the run's refusal fails the case.
+    (directory / "7b.mkv").write_bytes(b"")
+    (directory / "7b_frames").mkdir()
+    test_regression.referenced(tmp_path, job, ("dit", "vae"))
+    kind, said = outcome(
+        lambda: test_regression.bit_identical(
+            tmp_path, job.source, job.resolution, ("dit", "vae"), job.reference
+        )
+    )
+    assert kind == "failed", said
+    assert "the planner refuses a case this card has a reference for" in said
+    assert str(job.reference) in said and "the plan needs 40.00 GiB" in said
+    # A run given no reference (test_milestone1_unpinned's, held by its own plan) skips as before.
+    with pytest.raises(pytest.skip.Exception, match="the case can't run there"):
+        test_regression.upscaled(tmp_path, job.source, job.resolution, ("dit", "vae"))
