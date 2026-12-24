@@ -51,7 +51,7 @@ from typing import IO, Any, cast
 import numpy as np
 import numpy.typing as npt
 
-from media.ffmpeg import NEW_GROUP, MediaError, ends_with_us
+from media.ffmpeg import NEW_GROUP, MediaError, ends_with_us, matroska_clock
 from media.files import free_space, partial_path, replace_whole
 from media.index import NOPTS, FrameIndex
 from seedvr2x.clock import wall
@@ -623,7 +623,7 @@ def _decoded_otherwise(
         listed.write_bytes(os.fsencode(concat_list([first, other], frame_rate, firsts)))
         command = [
             *(*FFMPEG, "-f", "concat", "-safe", "0", "-auto_convert", "0", "-i", str(listed)),
-            *("-map", f"0:{index}", "-c", "copy", "-f", "matroska", str(pair)),
+            *("-map", f"0:{index}", "-c", "copy", *matroska_clock(), "-f", "matroska", str(pair)),
         ]
         _strict(command, f"{other[0]}: joining it to {first[0].name}")
         together, alone = _decoded(pair), _decoded(other[0])
@@ -784,7 +784,7 @@ def _refusal(source: Path, stream: Stream) -> Unmuxable | None:
     it."""
     command = [
         *(*FFMPEG, "-i", str(source), "-map", f"0:{stream.index}", "-c", "copy"),
-        *("-t", "0", "-f", "matroska", os.devnull),
+        *("-t", "0", *matroska_clock(), "-f", "matroska", os.devnull),
     ]
     status, lines = _run(command)
     if status == 0:
@@ -1523,7 +1523,10 @@ def _reference(
     streams = tuple(stream for stream in streams if not stream.picture)
     remux = work / OTHERS
     maps = [word for stream in streams for word in ("-map", f"0:{stream.index}")]
-    command = [*FFMPEG, "-i", str(source), *maps, "-c", "copy", "-f", "matroska", str(remux)]
+    command = [
+        *(*FFMPEG, "-i", str(source), *maps, "-c", "copy"),
+        *(*matroska_clock(), "-f", "matroska", str(remux)),
+    ]
     try:
         _strict(command, f"{source}: remuxing its other streams into Matroska", _pictures(found))
         packets, _ = _read_packets(remux, None)
@@ -1678,7 +1681,7 @@ def _join(
                 attachments += [f"-metadata:s:{position}", f"{key}={value}"]
     return [
         *(*FFMPEG, *inputs, *maps, "-c", "copy", *attachments, *records),
-        *(f"-bsf:{place}", snapping, "-f", "matroska", str(partial)),
+        *(f"-bsf:{place}", snapping, *matroska_clock(), "-f", "matroska", str(partial)),
         *("-map", f"1:{shared.index}", "-c", "copy", "-f", "framehash", "-hash", HASH, str(read)),
     ]
 

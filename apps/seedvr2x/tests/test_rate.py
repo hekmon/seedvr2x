@@ -345,7 +345,8 @@ def mechanism7(
         *("-fps_mode:v", "passthrough", "-enc_time_base:v", "1/1000"),
         *("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-x264-params"),
         "keyint=18:min-keyint=18:bframes=2:scenecut=0:log-level=error",
-        str(path),
+        # In ms with its audio too, as the finished file's are (ffmpeg.matroska_clock).
+        *(*ffmpeg.matroska_clock(), str(path)),
     )
     return path
 
@@ -2533,11 +2534,13 @@ def test_a_join_of_segments_whose_audio_outlasts_them_refused_with_frame_rate(
             *("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24000/1001:d=1"),
             *("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.033"),
             *("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"),
-            *("-x264-params", "log-level=error", "-c:a", "flac", str(tmp_path / f"seg_{k}.mkv")),
+            *("-x264-params", "log-level=error", "-c:a", "flac", *ffmpeg.matroska_clock()),
+            str(tmp_path / f"seg_{k}.mkv"),
         )
     listed.write_text("".join(f"file 'seg_{k}.mkv'\n" for k in range(8)))
     path = tmp_path / "joined.mkv"
-    run("-f", "concat", "-safe", "0", "-i", str(listed), "-c", "copy", str(path))
+    joining = ("-f", "concat", "-safe", "0", "-i", str(listed), "-c", "copy")
+    run(*joining, *ffmpeg.matroska_clock(), str(path))
     index = scan(path).index
     assert index is not None and index.frames == 192
     steps = np.diff(np.sort(index.pts))
@@ -2848,7 +2851,8 @@ def segments(
         encoded = directory / f"seg_{k:06d}.{suffix}"
         run(
             *("-i", str(split / f"seg_{k:06d}.mkv"), *tone, "-map", "0:v:0", *sound),
-            *(*encoder, "-threads", "1", str(encoded)),
+            *(*encoder, "-threads", "1", *(ffmpeg.matroska_clock() if suffix == "mkv" else ())),
+            str(encoded),
         )
         seen += pictures(encoded)
     return master, seen
@@ -3197,7 +3201,7 @@ def test_a_video_starting_after_its_audio_read(
         *("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=26"),
         *("-frames:v", "600", "-filter:v", "settb=1/1000,setpts='floor(N*1001/24+0.5)+23'"),
         *("-map", "0:v", "-map", "1:a", "-c:a", "flac", "-fps_mode:v", "passthrough"),
-        *("-enc_time_base:v", "1/1000", "-c:v", "ffv1", str(path)),
+        *("-enc_time_base:v", "1/1000", "-c:v", "ffv1", *ffmpeg.matroska_clock(), str(path)),
     )
     assert [s["start_time"] for s in streams(path)] == ["0.023000", "0.000000"]
     source = examine(path)

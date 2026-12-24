@@ -55,7 +55,10 @@ def test_on_windows_a_shell_that_could_not_be_contained_is_killed_and_reaped(
 ) -> None:
     # ffmpeg.contained raising after the shell was started (it ends the process only after some
     # of its failures, OpenProcess's not among them): the Popen handle was left unwaited, the
-    # shell alive if suspended. Windows faked, a POSIX shell in its place.
+    # shell alive if suspended. Windows faked, a POSIX shell in its place. The build's Matroska
+    # options are asked first: shutil.which reads Windows' own API under the faked platform.
+    clock = ffmpeg_module.matroska_clock()
+    monkeypatch.setattr(writer_module, "matroska_clock", lambda: clock)
     monkeypatch.setattr(writer_module.sys, "platform", "win32")
     monkeypatch.setattr(writer_module, "CREATE_SUSPENDED", 0)
     monkeypatch.setattr(writer_module, "_cmd", lambda command: ["/bin/sh", "-c", "sleep 60"])

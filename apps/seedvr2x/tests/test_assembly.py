@@ -374,7 +374,7 @@ def rich(directory: Path, job: Job) -> Path:
         *("-disposition:v:0", "original", "-disposition:a:0", "default"),
         *("-disposition:a:1", "0", "-disposition:s:0", "0", "-disposition:s:1", "forced"),
         *("-attach", str(directory / "font.ttf"), "-metadata:s:t:0", "mimetype=font/ttf"),
-        *("-metadata:s:t:0", "filename=font.ttf", str(source)),
+        *("-metadata:s:t:0", "filename=font.ttf", *ffmpeg.matroska_clock(), str(source)),
     )
     return source
 
@@ -418,9 +418,11 @@ def quicktime(directory: Path, job: Job) -> Path:
 
 
 def remuxed(source: Path, *options: str) -> Path:
-    """ffmpeg's own remux of a source into Matroska, every stream mapped."""
+    """ffmpeg's own remux of a source into Matroska, every stream mapped, at Matroska's
+    millisecond as the assembly writes its own (ffmpeg.matroska_clock)."""
     remux = source.with_name(f"{source.name}.remux.mkv")
-    loose("-i", str(source), "-map", "0", "-c", "copy", *options, str(remux))
+    clock = ffmpeg.matroska_clock()
+    loose("-i", str(source), "-map", "0", "-c", "copy", *options, *clock, str(remux))
     return remux
 
 
@@ -786,7 +788,7 @@ def test_chapters_follow_the_sources_start(tmp_path: Path, jobs: Callable[..., J
     late = tmp_path / "late.mkv"
     loose(
         *("-i", str(rich(tmp_path / "source", job)), "-map", "0", "-c", "copy"),
-        *("-output_ts_offset", "2.5", str(late)),
+        *("-output_ts_offset", "2.5", *ffmpeg.matroska_clock(), str(late)),
     )
     assert assembly.layout(late).start_time == 2_500_000
     output = assembled(tmp_path, job, late)
@@ -1439,7 +1441,7 @@ def covered(directory: Path, job: Job) -> tuple[Path, bytes]:
         *("-attach", str(cover), "-metadata:s:t:0", "mimetype=image/jpeg"),
         *("-metadata:s:t:0", "filename=cover.jpg", "-attach", str(font)),
         *("-metadata:s:t:1", "mimetype=application/x-truetype-font"),
-        *("-metadata:s:t:1", "filename=font.ttf", str(source)),
+        *("-metadata:s:t:1", "filename=font.ttf", *ffmpeg.matroska_clock(), str(source)),
     )
     return source, cover.read_bytes()
 
@@ -1573,7 +1575,7 @@ def unrated(directory: Path) -> Path:
         *("-map", "0", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-q:v", "2"),
         *("-c:a", "libmp3lame"),
         *("-attach", str(cover), "-metadata:s:t:0", "mimetype=image/jpeg"),
-        *("-metadata:s:t:0", "filename=cover.jpg", str(source)),
+        *("-metadata:s:t:0", "filename=cover.jpg", *ffmpeg.matroska_clock(), str(source)),
     )
     return source
 
@@ -1760,7 +1762,7 @@ def early_subtitle(directory: Path, job: Job) -> Path:
         *("-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s"),
         *("-c:v", "copy", "-c:a:0", "flac", "-c:a:1", "aac", "-c:s", "srt"),
         *("-attach", str(directory / "early.srt"), "-metadata:s:t:0", "mimetype=text/plain"),
-        str(source),
+        *(*ffmpeg.matroska_clock(), str(source)),
     )
     return source
 
@@ -1844,14 +1846,36 @@ def dropped(path: Path) -> None:
     """Remux path without its video's last packet."""
     kept = len(packets(path)[0]) - 1
     short = path.with_name("short.mkv")
-    loose("-i", str(path), "-map", "0", "-c", "copy", "-frames:v:0", str(kept), str(short))
+    loose(
+        "-i",
+        str(path),
+        "-map",
+        "0",
+        "-c",
+        "copy",
+        "-frames:v:0",
+        str(kept),
+        *ffmpeg.matroska_clock(),
+        str(short),
+    )
     short.replace(path)
 
 
 def unchaptered(path: Path) -> None:
     """Remux path without its chapters."""
     bare = path.with_name("bare.mkv")
-    loose("-i", str(path), "-map", "0", "-c", "copy", "-map_chapters", "-1", str(bare))
+    loose(
+        "-i",
+        str(path),
+        "-map",
+        "0",
+        "-c",
+        "copy",
+        "-map_chapters",
+        "-1",
+        *ffmpeg.matroska_clock(),
+        str(bare),
+    )
     bare.replace(path)
 
 
@@ -1862,7 +1886,7 @@ def chapter_moved(path: Path) -> None:
     moved = path.with_name("moved.mkv")
     loose(
         *("-i", str(path), "-i", str(changed), "-map", "0", "-map_chapters", "1"),
-        *("-map_metadata", "0", "-c", "copy", str(moved)),
+        *("-map_metadata", "0", "-c", "copy", *ffmpeg.matroska_clock(), str(moved)),
     )
     changed.unlink()
     moved.replace(path)
@@ -1881,7 +1905,7 @@ def swapped(path: Path) -> None:
     as many streams, a subtitle where the source has audio."""
     order = [word for index in (0, 1, 3, 2, 4, 5) for word in ("-map", f"0:{index}")]
     other = path.with_name("swapped.mkv")
-    loose("-i", str(path), *order, "-c", "copy", str(other))
+    loose("-i", str(path), *order, "-c", "copy", *ffmpeg.matroska_clock(), str(other))
     other.replace(path)
 
 

@@ -48,6 +48,7 @@ from media.ffmpeg import (
     contained,
     end_job,
     ends_with_us,
+    matroska_clock,
     png_sequence,
     zscale,
 )
@@ -525,7 +526,7 @@ def _ffv1_matroska(
         *("-fps_mode", "passthrough", *options),
         *tagged,
         *("-c:v", "ffv1", "-level", "3", "-g", "1", "-slices", str(slices)),
-        *("-slicecrc", "1", "-pix_fmt", pix_fmt, "-f", "matroska"),
+        *("-slicecrc", "1", "-pix_fmt", pix_fmt, *matroska_clock(), "-f", "matroska"),
     ]
 
 

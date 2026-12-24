@@ -519,7 +519,10 @@ def test_missing_frames_filled_through_the_command_to_the_finished_file(
     assert len(video_times(source)) == 38
     reference = tmp_path / "remux.mkv"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy", str(reference)],
+        [
+            *("ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy"),
+            *(*ffmpeg.matroska_clock(), str(reference)),
+        ],
         check=True,
     )
     assert packets(final, 1) == packets(reference, 1)

@@ -430,6 +430,35 @@ def _options(name: str) -> set[str]:
     }
 
 
+# Matroska's clock, kept at the millisecond on every Matroska file seedvr2x's ffmpeg writes
+# (decided on 2026-12-24). ffmpeg's master of 2026-11-18 on (9ced9e34, not in n9.0.2) has its
+# muxer pick the coarsest power of ten finer than half a sample of every audio stream, 10 µs at
+# 44.1 and 48 kHz, where a video-only file keeps 1 ms: the finished file's frames then came out in
+# 10 µs ticks, which the assembly's check of the frame grid, in Matroska's milliseconds, refused
+# ("its video frame 0 ... is at 2300 ms, where the frame grid has it at 23 ms"), and a subtitle
+# event more than 327 ms past its cluster's start, the furthest a block reaches at that clock,
+# made the muxer warn of a new cluster, which the strict remux of the other streams refused
+# (research: the ffmpeg git study of 2026-12-24, its causes A1 and A3). The muxer's option
+# `timestamp_scale` gives the millisecond back; n9.0.2 and 7.1 have none and refuse an option
+# they lack, so it is passed only where the build lists it. A video-only file is the same byte
+# for byte with it and without (FFV1 at 24000/1001, bitexact, on master of 2026-12-23).
+MATROSKA_CLOCK = ("-timestamp_scale", "1000000")
+
+
+def matroska_clock() -> tuple[str, ...]:
+    """MATROSKA_CLOCK where the ffmpeg on PATH lists the Matroska muxer's timestamp_scale
+    option (-h muxer=matroska), nothing where it doesn't: the options to give before every
+    `-f matroska` output.
+
+    Raises MediaError when ffmpeg fails to list the muxer's options."""
+    listed = {
+        fields[0].lstrip("-")
+        for fields in map(str.split, _run("-h", "muxer=matroska").splitlines())
+        if len(fields) > 1 and fields[1].startswith("<") and fields[1].endswith(">")
+    }
+    return MATROSKA_CLOCK if MATROSKA_CLOCK[0].lstrip("-") in listed else ()
+
+
 def _run(*options: str) -> str:
     result = subprocess.run(
         ["ffmpeg", "-hide_banner", *options],

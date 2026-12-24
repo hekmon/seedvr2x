@@ -309,3 +309,55 @@ def test_an_assembly_asks_for_what_the_join_uses(build: Path) -> None:
             ffmpeg.check(assembly=True)
         assert str(refused.value) == f"{build / 'ffmpeg'} lacks {missing}."
         assert ffmpeg.check() == "n0.0-fake"
+
+
+# The Matroska muxer's options as -h muxer=matroska lists them, n9.0.2's and those of ffmpeg's
+# master of 2026-12-23, which brought timestamp_scale (9ced9e34): (name, type, help), the named
+# values of default_mode left out.
+MATROSKA_OPTIONS = (
+    ("reserve_index_space", "<int>", "reserve a given amount of space (default 0)"),
+    ("cues_to_front", "<boolean>", "move Cues (the index) to the front (default false)"),
+    ("cluster_time_limit", "<int64>", "store at most the provided number of milliseconds"),
+    ("timestamp_scale", "<int64>", "clock of the file in nanoseconds, 0 to pick one finer"),
+    ("default_mode", "<int>", "control how a track's FlagDefault is inferred (from 0 to 2)"),
+)
+
+
+def matroska_build(directory: Path, options: tuple[str, ...]) -> None:
+    """An ffmpeg answering -h muxer=matroska alone, listing `options` of MATROSKA_OPTIONS as a
+    real one lays them out, header and named values included; failing on anything else."""
+    lines = [
+        "Muxer matroska [Matroska]:",
+        "    Common extensions: mkv.",
+        "matroska/webm muxer AVOptions:",
+        *(
+            f"  -{name:<17} {kind:<12} E.......... {said}"
+            for name, kind, said in MATROSKA_OPTIONS
+            if name in options
+        ),
+        "     infer           0            E.......... for each track type, mark each track",
+        "",
+        "",
+        "Exiting with exit code 0",
+    ]
+    shown = " ".join(repr(line) for line in lines)
+    script = directory / "ffmpeg"
+    script.write_text(
+        f'#!/bin/sh\n[ "$2 $3" = "-h muxer=matroska" ] || exit 1\nprintf \'%s\\n\' {shown}\n'
+    )
+    script.chmod(0o755)
+
+
+def test_matroska_s_millisecond_asked_only_of_a_build_that_lists_it(build: Path) -> None:
+    # Every Matroska file seedvr2x's ffmpeg writes is given its clock, the millisecond, where the
+    # muxer lists timestamp_scale (ffmpeg.MATROSKA_CLOCK; master since 9ced9e34 picks 10 µs for a
+    # file with audio), and nothing where it doesn't: n9.0.2 and 7.1 refuse an option they lack.
+    # A listing that fails is a failure, never taken for a build without the option.
+    names = tuple(name for name, _, _ in MATROSKA_OPTIONS)
+    matroska_build(build, names)
+    assert ffmpeg.matroska_clock() == ("-timestamp_scale", "1000000")
+    matroska_build(build, tuple(name for name in names if name != "timestamp_scale"))
+    assert ffmpeg.matroska_clock() == ()
+    (build / "ffmpeg").write_text("#!/bin/sh\nexit 1\n")
+    with pytest.raises(MediaError, match="ffmpeg -h muxer=matroska failed"):
+        ffmpeg.matroska_clock()

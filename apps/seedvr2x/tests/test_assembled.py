@@ -128,7 +128,9 @@ def film(path: Path, rate: str = "24000/1001", frames: int = 96, late: int = 23)
             *("-attach", str(scratch / "font.ttf")),
             # Its name given on Windows, whose ffmpeg names an attachment by the whole path.
             *(("-metadata:s:t", "filename=font.ttf") if sys.platform == "win32" else ()),
-            *("-metadata:s:t", "mimetype=application/x-truetype-font", str(path)),
+            *("-metadata:s:t", "mimetype=application/x-truetype-font"),
+            # Matroska's millisecond, as the assembly writes its own (ffmpeg.matroska_clock).
+            *(*ffmpeg.matroska_clock(), str(path)),
         ],
         check=True,
     )
@@ -220,6 +222,7 @@ def held_to_the_source(final: Path, source: Path, tmp_path: Path, frames: int = 
             "0",
             "-c",
             "copy",
+            *ffmpeg.matroska_clock(),
             str(reference),
         ],
         check=True,
@@ -1464,7 +1467,10 @@ def test_frame_rate_override_assembled_on_its_grid(
     assert video_times(final) != video_times(source)
     reference = tmp_path / "remux.mkv"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy", str(reference)],
+        [
+            *("ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy"),
+            *(*ffmpeg.matroska_clock(), str(reference)),
+        ],
         check=True,
     )
     assert packets(final, 1) == packets(reference, 1)
@@ -1485,7 +1491,8 @@ def holed_film(directory: Path) -> tuple[Path, Path]:
         [
             *("ffmpeg", "-v", "error", "-i", str(video)),
             *("-f", "lavfi", "-t", seconds, "-i", "sine=f=440:r=48000"),
-            *("-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "flac", str(path)),
+            *("-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "flac"),
+            *(*ffmpeg.matroska_clock(), str(path)),
         ],
         check=True,
     )
@@ -1538,7 +1545,10 @@ def test_missing_frames_filled_into_the_finished_file(
     assert cli.main(["verify", str(final)]) == 0
     reference = tmp_path / "remux.mkv"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy", str(reference)],
+        [
+            *("ffmpeg", "-v", "error", "-i", str(source), "-map", "0", "-c", "copy"),
+            *(*ffmpeg.matroska_clock(), str(reference)),
+        ],
         check=True,
     )
     assert others(final) == others(reference) and len(others(final)) == 1
