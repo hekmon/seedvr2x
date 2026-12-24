@@ -652,12 +652,15 @@ def _decoded_otherwise(
 
 def _decoded(path: Path) -> list[str]:
     """The hash (HASH) of each frame of the first video stream of path, decoded, in the order
-    the decoder gives them, each once (-fps_mode passthrough).
+    the decoder gives them, each once (-fps_mode passthrough), no tag copied (-map_metadata -1):
+    ffmpeg's master since 4641be96 (not in n9.0.2) warns of every DURATION tag a re-encoded
+    stream drops, and Matroska's muxer writes one on every stream; the hashes are the same
+    without them, on n9.0.2 and on master (2026-12-24).
 
     Raises MediaError for a failure, or for anything ffmpeg prints."""
     command = [
         *(*FFMPEG, "-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough"),
-        *("-f", "framehash", "-hash", HASH, "-"),
+        *("-map_metadata", "-1", "-f", "framehash", "-hash", HASH, "-"),
     ]
     with tempfile.TemporaryFile() as log:
         # In a process group of its own, as the join's ffmpeg (_run).

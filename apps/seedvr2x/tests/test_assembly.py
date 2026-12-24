@@ -290,7 +290,7 @@ def numbers(path: Path) -> list[int]:
     # Each frame once: ffmpeg's constant-rate mode would double the first one of a video that
     # starts after its file does (DESIGN.md, Input).
     raw = run(
-        *("-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough"),
+        *("-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough", "-map_metadata", "-1"),
         *("-f", "rawvideo", "-pix_fmt", "gbrp16le", "-"),
     )
     frames = np.frombuffer(raw, "<u2").reshape(-1, 3, HEIGHT, WIDTH)
@@ -299,8 +299,10 @@ def numbers(path: Path) -> list[int]:
 
 
 def decoded(path: Path) -> list[str]:
-    """The MD5 of each picture of the first video stream, decoded in order."""
-    command = ("-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framemd5", "-")
+    """The MD5 of each picture of the first video stream, decoded in order, no tag copied, as
+    the assembly decodes (assembly._decoded): ffmpeg's master warns of the DURATION tags."""
+    command = ("-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough", "-map_metadata")
+    command += ("-1", "-f", "framemd5", "-")
     lines = run(*command).decode().splitlines()
     return [line.split(",")[-1].strip() for line in lines if not line.startswith("#")]
 
@@ -976,6 +978,30 @@ def test_headers_that_differ_and_decode_alike_are_joined(
     assert assembly.signature(output).extradata == one.extradata
 
 
+def test_a_segment_is_decoded_saying_nothing_of_its_tags(tmp_path: Path) -> None:
+    # Matroska's muxer writes a DURATION tag on every stream, and ffmpeg's master since 4641be96
+    # (not in n9.0.2) warns of it at any decode to framehash ("Discarding stream metadata
+    # 'DURATION' because the stream is being re-encoded"), which the decode of a segment, strict,
+    # took for the segment's own fault: the decode drops every tag (-map_metadata -1), the
+    # frames' hashes the same with them and without.
+    job = two_encoded(tmp_path / "job", ("-c:v", "mpeg4", "-q:v", "2"), ())
+    path = job.segments[0][0]
+    assert "DURATION" in streams(path)[0]["tags"]
+    hashes = assembly._decoded(path)  # pyright: ignore[reportPrivateUsage]
+    assert len(hashes) == 12 and len(set(hashes)) == 12
+    tagged = subprocess.run(
+        [
+            *("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(path)),
+            *("-map", "0:v:0", "-fps_mode", "passthrough"),
+            *("-f", "framehash", "-hash", assembly.HASH, "-"),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert hashes == [line.rsplit(",", 1)[-1].strip() for line in tagged if line[0] != "#"]
+
+
 def test_headers_that_decode_otherwise_are_refused(tmp_path: Path) -> None:
     # MPEG-4 with and without quarter-pixel motion: other codec headers, and the second
     # segment's frames decode to other pictures under the first's, the decoder saying nothing.
@@ -1267,7 +1293,7 @@ def test_what_matroska_cant_take(
     assert len(kept) == len(streams(source)) - ("left out" in advised)
     if kind == "pcm_bluray":
         # The samples as they are: both decode to the same.
-        pcm = ("-map", "0:a:0", "-f", "s32le", "-")
+        pcm = ("-map", "0:a:0", "-map_metadata", "-1", "-f", "s32le", "-")
         assert run("-i", str(source), *pcm) == run("-i", str(remux), *pcm) != b""
     if kind == "mov_text":
         text = run("-i", str(remux), "-map", "0:s:0", "-f", "srt", "-").decode()
