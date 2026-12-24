@@ -81,8 +81,11 @@ def ntsc_reading(declared: Fraction, container: str) -> Fraction:
     matroska_reading; DESIGN.md, Input, the frame rate). The command line computes each reading
     exactly; this takes a rate within NTSC_NEAR of N x 1000/1001, relative, that is not itself a
     multiple of 1/12 fps (a rate a file declares as such): the readings are 5 to 100 parts in
-    10^8 off theirs, and no rate of a whole number of thousandths but 999/10, 999/5 and 999/8 is
-    that near one. PROVISIONAL: the command line's exact rule is not shared with the nodes."""
+    10^8 off theirs. The rates of a whole number of thousandths that near one are N x 0.999 fps
+    (23.976, 29.97, 59.94...), 1 part in 10^6 off N x 1000/1001 for every N, and they are taken
+    to it too, where the command line keeps them: a Matroska file truly at 2997/125 fps is read
+    at 24000/1001, 3.6 ms an hour apart. PROVISIONAL: the command line's exact rule is not shared
+    with the nodes."""
     if not container.startswith(("matroska", "webm")) or declared <= 0:
         return declared
     n = round(declared * 1001 / 1000)

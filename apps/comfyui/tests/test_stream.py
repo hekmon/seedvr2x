@@ -485,6 +485,15 @@ def test_ntsc_readings_are_taken_back_to_their_rate() -> None:
     )
     for kept in (Fraction(25), Fraction(24000, 1001), Fraction(50), Fraction(1001, 6)):
         assert video.ntsc_reading(kept, "matroska,webm") == kept
+    # Of the rates of whole thousandths up to MOST_NTSC's, those taken back are N x 0.999 fps for
+    # every N, as the docstring says, and no other.
+    taken = [
+        Fraction(k, 1000)
+        for k in range(1, 1000 * video.MOST_NTSC + 1)
+        if video.ntsc_reading(Fraction(k, 1000), "matroska,webm") != Fraction(k, 1000)
+    ]
+    assert taken == [Fraction(999 * n, 1000) for n in range(1, video.MOST_NTSC + 1)]
+    assert video.ntsc_reading(Fraction("23.976"), "matroska,webm") == Fraction(24000, 1001)
 
 
 def test_quarter_turns_are_comfyuis() -> None:
