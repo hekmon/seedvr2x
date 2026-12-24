@@ -300,7 +300,7 @@ class Stop:
 
 
 # Windows has no SIGUSR1 (signal.SIGUSR1 is missing there): the stacks on a signal are POSIX's
-# (DESIGN.md, Allocator, the hang of 2026-11-06); a Windows twin is a later baton's.
+# (DESIGN.md, Allocator, the hang of 2026-11-06), not built on Windows (AGENTS.md).
 HAS_SIGUSR1 = hasattr(signal, "SIGUSR1")
 
 

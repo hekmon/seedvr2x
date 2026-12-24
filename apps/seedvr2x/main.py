@@ -238,7 +238,7 @@ EX_TEMPFAIL = 75
 
 
 # Windows has no SIGUSR1 (signal.SIGUSR1 is missing there): the stacks on a signal are POSIX's
-# (DESIGN.md, Allocator, the hang of 2026-11-06); a Windows twin is a later baton's.
+# (DESIGN.md, Allocator, the hang of 2026-11-06), not built on Windows (AGENTS.md).
 HAS_SIGUSR1 = hasattr(signal, "SIGUSR1")
 
 
@@ -409,8 +409,8 @@ def _end(status: int) -> NoReturn:
     with its card's memory held until it was killed, a normal exit of that job taking 1.4 s at
     most. What they would have done the kernel does: the locks' descriptors closed, the memory
     pinned and the card's given back, ffmpeg's processes killed by their parent's death
-    (media/ffmpeg.py: PDEATHSIG, POSIX's; on Windows the kernel has no such call, and nothing
-    here decides what os._exit leaves of them: a later baton's). The writers and readers
+    (media/ffmpeg.py: PDEATHSIG on Linux; on Windows seedvr2x is in a Job Object that kills its
+    children when it ends, _in_a_job). The writers and readers
     were stopped by the unwinding (media/writer.py's abort, run.Inputs)."""
     # Once, with the stop watcher's own ending (stop.Watch), whichever gets here first.
     stopping.ending()
