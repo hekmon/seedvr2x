@@ -455,7 +455,8 @@ def _quality_input() -> Any:
         # (at standard a group's first frame carried about a quarter of the later frames' lines, on
         # six shots of an animated episode), about twice standard's time over an episode, small
         # details held still redrawn at every frame (a ticket's text), the users' guidance taking
-        # it where a clip at maximum still ghosts, nothing measured on live action.
+        # it where a clip at maximum still ghosts; on live action no eyes judged it and its
+        # measures against the original are mixed (DESIGN.md, Each frame on its own).
         tooltip="How many times the model runs over each shot. standard: once. The model packs a"
         " shot's frames in groups of 4 and rebuilds the last of each group closest to the"
         " original, so at standard one frame in four comes out closer to the original than the"
@@ -469,7 +470,8 @@ def _quality_input() -> Any:
         " deghost: each frame redrawn on its own, so that fast scenes don't ghost (at the other"
         " levels the model blends the drawings a group of 4 frames packs). It takes about twice"
         " as long as standard, and fine details that stay still may change from frame to frame."
-        " For animation, once a short clip at maximum still ghosts; not measured on live action.",
+        " For animation, once a short clip at maximum still ghosts. No eyes judged it on live"
+        " action, where its measures are mixed.",
     )
 
 

@@ -521,15 +521,16 @@ def test_quality_is_a_combo_of_the_levels_on_upscale_video_alone_in_a_users_word
         "changes little on a still shot",
         "2 (enhanced) or 4 (maximum) times as long as standard, and no more memory",
         # deghost (DESIGN.md, Each frame on its own): what it does and why, its time, what it
-        # changes, when to take it, what was not measured.
+        # changes, when to take it, what no eyes judged.
         "deghost: each frame redrawn on its own, so that fast scenes don't ghost",
         "at the other levels the model blends the drawings a group of 4 frames packs",
         "about twice as long as standard",
         "fine details that stay still may change from frame to frame",
         "For animation, once a short clip at maximum still ghosts",
-        "not measured on live action",
+        "No eyes judged it on live action, where its measures are mixed",
     ):
         assert point in said, point
+    assert "not measured on live action" not in said
     # No figure DESIGN.md doesn't hold, and no deband: none is planned for the nodes.
     assert "1.8" not in said and "deband" not in said.lower()
     assert plain(said) and "--" not in said

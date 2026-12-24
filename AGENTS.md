@@ -2474,7 +2474,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   and maximum's every frame from a run where it is rebuilt closest; nothing said of enhanced's,
   unmeasured; deghost's: each frame redrawn on its own so that fast scenes don't ghost, about
   twice standard's time, fine details that stay still changing from frame to frame, for
-  animation once a short clip at maximum still ghosts, not measured on live action, no figure
+  animation once a short clip at maximum still ghosts, no eyes having judged it on live action,
+  where its measures are mixed, no figure
   DESIGN.md lacks and no deband) and the plan's quality line (the level and its runs, a short
   shot's missing runs not counted), the seed's fixed control; the Models node's model, folder (an
   optional input: no default, no widget) and RAM tooltips; a value the
