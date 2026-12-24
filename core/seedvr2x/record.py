@@ -288,9 +288,11 @@ def _flag(value: bool) -> str:
 
 
 def _file_name(name: str) -> str:
-    """A model's name as the record writes it: its last part, after any "/" (a path's file name),
-    held to what XML can hold (_held)."""
-    return _held(name.rsplit("/", 1)[-1])
+    """A model's name as the record writes it: its last part, after any "/" or "\\" (a path's
+    file name, a Windows path's too whatever the platform writing it: split at "/" alone, a
+    Windows user's `C:\\Users\\<name>\\...` was written whole), held to what XML can hold
+    (_held)."""
+    return _held(re.split(r"[/\\]", name)[-1])
 
 
 def _held(text: str) -> str:

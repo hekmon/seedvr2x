@@ -225,9 +225,21 @@ def test_a_name_xml_cant_hold_is_written_so_the_packet_parses() -> None:
     assert dict(named.tags())["seedvr2x_dit_model"] == WRITTEN
 
 
-def test_a_path_given_for_a_model_is_written_as_its_file_name() -> None:
-    # --dit-model may name a path: the record holds nothing personal, so its file name alone.
-    named = dataclasses.replace(PICTURE, vae=Model("models/fp16/vae.safetensors", "2" * 64))
+@pytest.mark.parametrize(
+    "path",
+    [
+        "models/fp16/vae.safetensors",
+        r"C:\Users\Jane Doe\vae.safetensors",
+        r"sub\vae.safetensors",
+        r"C:\Users\Jane Doe/models\vae.safetensors",
+        r"\\server\share\vae.safetensors",
+    ],
+)
+def test_a_path_given_for_a_model_is_written_as_its_file_name(path: str) -> None:
+    # --dit-model may name a path: the record holds nothing personal, so its file name alone,
+    # a Windows path's too, written on whatever platform (a backslash was kept whole: review1224's
+    # security report, 2026-12-24).
+    named = dataclasses.replace(PICTURE, vae=Model(path, "2" * 64))
     assert dict(read_xmp(named.xmp())[2])["vae_model"] == "vae.safetensors"
     assert dict(named.tags())["seedvr2x_vae_model"] == "vae.safetensors"
 

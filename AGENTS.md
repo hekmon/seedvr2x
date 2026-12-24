@@ -2148,7 +2148,7 @@ marker. The image server, Linux's alone by its lock, has no such line.
   the plain list's text, its marks in it), and the levels a cut list marks with their counts
   (`marked_levels`, only where it marks any); the bytes the fields' alone; a field out of range
   refused; a model's name that XML can't hold, or a path, written so that it parses, as its file
-  name.
+  name, a Windows path's (split at `\` too) on any platform.
   `tests/test_still.py` holds `seedvr2x/still.py` on `stand_ins.cpu_models`' VAE cast to bfloat16
   and a stand-in DiT: one latent, the two seeds, nothing loaded, the phases in order, tiled
   passes in memory, the correction against the picture, NaN refused. `tests/
