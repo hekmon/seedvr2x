@@ -155,7 +155,8 @@ apps/comfyui/            seedvr2x's ComfyUI nodes: not a uv project, they run in
   console.py             "[seedvr2x] " before each of seedvr2x's lines in ComfyUI's console,
                          installed by `__init__.py` before anything else is imported; a text
                          of several lines said a line a record (`say`); the library's checks of
-                         the model files (`QUIET`: pull, weights) at DEBUG there
+                         the model files (`QUIET`: pull, weights) in ComfyUI's verbose mode
+                         alone, at DEBUG (`Quiet`)
   master.py              the lossless file Upscale Video writes: FFV1 in Matroska, 16-bit
                          4:4:4 YCbCr tagged BT.709 limited, the library's planes
                          (`yuv.master_planes`), written through PyAV (ComfyUI's, 17.0.0 and
@@ -220,8 +221,11 @@ folder package; the CLI by setuptools, which lists each top-level module (`py-mo
   record is one line (ComfyUI's formatter puts the level before a record's first line alone): a
   text of several lines, the plan, the cuts, a refusal and its way out, is said a line a record
   (`console.say`), and the INFO records of `seedvr2x.pull` and `seedvr2x.weights` (the cache,
-  each file's path in it, its pin checks, its header) are made DEBUG on their way, the Models
-  node's line a file saying where each is; the CLI's and the server's output keep them.
+  each file's path in it, its pin checks, its header) are dropped unless the root logger's level
+  is DEBUG or lower (ComfyUI's verbose mode), whatever its handlers' levels (`console.Quiet`, a
+  filter on those two loggers: a root handler of no level had shown them as `[DEBUG]` lines), and
+  made DEBUG on their way where they pass, the Models node's line a file saying where each is;
+  the CLI's and the server's output keep them.
 - The ComfyUI nodes, `apps/comfyui/`, are checked and tested in the CLI's environment, from
   `apps/comfyui/` with `uv run --project ../seedvr2x` before each command ([Checks](#checks)):
   they have no lock of their own. ComfyUI imports the folder as a package, its folder not on
@@ -2377,8 +2381,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   line a record, each with its level under a formatter of ComfyUI's form ("[INFO] " then the
   message), each holding the whole text (`seedvr2x_text`, which `standins.Said` and `texts`
   read it whole by) and naming its caller, the library's checks of the model files out of a
-  console at INFO and at DEBUG under a handler at DEBUG, its warnings and other loggers' INFO
-  kept, and, in a process of its own started as ComfyUI starts, the nodes' import line prefixed
+  console at INFO and at DEBUG under a handler at DEBUG, out of a root at INFO under a root handler
+  at INFO and at NOTSET, and with the root at DEBUG shown prefixed at DEBUG by a handler at NOTSET
+  and not by one at INFO, its warnings and other loggers' INFO kept, and, in a process of its own
+  started as ComfyUI starts, the nodes' import line prefixed
   and a check of a model file not shown; `conftest.py`'s autouse `records_are_one_line` fails any
   test of the nodes' in which a record of `seedvr2x` or `seedvr2x_comfyui` at INFO or above holds a
   newline (the loggers held to INFO for it; a traceback, the record's exc_info, aside).

@@ -2,7 +2,8 @@
 library's loggers and the nodes', through the root logger's handlers as ComfyUI sets them (a
 handler of the message alone), other loggers' lines untouched; a text of several lines said a
 line a record, each with its level (ComfyUI's formatter puts the level before a record's first
-line alone); the library's checks of the model files at DEBUG there."""
+line alone); the library's checks of the model files shown in ComfyUI's verbose mode alone, at
+DEBUG."""
 
 import io
 import logging
@@ -154,6 +155,48 @@ def test_the_librarys_checks_of_the_model_files_are_debug_in_comfyuis_console(
     assert console.QUIET == ("seedvr2x.pull", "seedvr2x.weights")
 
 
+@pytest.mark.parametrize("handler", [logging.INFO, logging.NOTSET], ids=["handler-info", "notset"])
+@pytest.mark.parametrize("root", [logging.INFO, logging.DEBUG], ids=["root-info", "root-debug"])
+def test_the_librarys_checks_of_the_model_files_show_in_comfyuis_verbose_mode_alone(
+    handler: int, root: int
+) -> None:
+    # Dropped unless the root logger is at DEBUG (ComfyUI's verbose mode), whatever the root
+    # handler's level: a handler of no level (NOTSET) had shown them as "[DEBUG] [seedvr2x] ..."
+    # under a root at INFO (decided on 2026-12-24). At DEBUG they pass as before, made DEBUG: a
+    # handler of no level shows them, prefixed, and one at INFO leaves them out. Every other
+    # record as it was.
+    written = io.StringIO()
+    shown = logging.StreamHandler(written)
+    shown.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
+    shown.setLevel(handler)
+    logger = logging.getLogger()
+    level = logger.level
+    logger.addHandler(shown)
+    logger.setLevel(root)
+    try:
+        pull = logging.getLogger("seedvr2x.pull")
+        pull.info("hekmon/seedvr2x at c14a2bc4, in Hugging Face's cache, a directory")
+        logging.getLogger("seedvr2x.weights").info("VAE seedvr2x_ema_vae_fp16.safetensors: VAE")
+        pull.warning("a warning of the pull's")
+        logging.getLogger("seedvr2x.model").info("models loaded in 1.0 s")
+        logging.getLogger("seedvr2x_comfyui.models").info("VAE, 0.5 GB, in Hugging Face's cache")
+        logging.getLogger("comfy").info("ComfyUI line")
+    finally:
+        logger.removeHandler(shown)
+        logger.setLevel(level)
+    checks = [
+        "[DEBUG] [seedvr2x] hekmon/seedvr2x at c14a2bc4, in Hugging Face's cache, a directory",
+        "[DEBUG] [seedvr2x] VAE seedvr2x_ema_vae_fp16.safetensors: VAE",
+    ]
+    assert written.getvalue().splitlines() == [
+        *(checks if root == logging.DEBUG and handler == logging.NOTSET else []),
+        "[WARNING] [seedvr2x] a warning of the pull's",
+        "[INFO] [seedvr2x] models loaded in 1.0 s",
+        "[INFO] [seedvr2x] VAE, 0.5 GB, in Hugging Face's cache",
+        "[INFO] ComfyUI line",
+    ]
+
+
 def test_the_root_handlers_levels_and_the_loggers_levels_still_hold(
     comfy_console: io.StringIO,
 ) -> None:
@@ -195,6 +238,8 @@ def test_install_is_once_however_often_it_is_asked() -> None:
         assert sum(isinstance(each, console.Prefixing) for each in found.handlers) == 1
         # The loggers propagate as before: the record itself is prefixed on its way.
         assert found.propagate is True
+    for name in console.QUIET:
+        assert sum(isinstance(each, console.Quiet) for each in logging.getLogger(name).filters) == 1
 
 
 def test_comfyuis_console_shows_the_nodes_import_line_prefixed(tmp_path: Path) -> None:

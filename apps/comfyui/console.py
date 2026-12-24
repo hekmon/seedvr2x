@@ -22,17 +22,21 @@ out) is said a line a record (`say`), each with its level and the prefix.
 The library's checks of the model files at DEBUG (the user, 2026-11-08: the cache's line, each
 file's path in it and its two pin checks, said three and two times in one run): the Models node
 says one line a file, where it is and how large, and the library's INFO records of QUIET are
-DEBUG on their way to ComfyUI's console (its console shows INFO and up; `--verbose DEBUG` shows
-them, and so does a file log at DEBUG, `--verbose DEBUG FILE`: v0.44.0 keeps no file log by
-default). The command line and the server keep them at INFO."""
+dropped unless the root logger's level is DEBUG or lower (ComfyUI's verbose mode), whatever the
+root's handlers' levels, and DEBUG on their way where they pass (`Quiet`, a filter on the QUIET
+loggers themselves, which runs for the records made on them, before any handler: a handler of
+no level, NOTSET, had shown them as "[DEBUG] [seedvr2x] ...", the record's level made DEBUG
+hiding it only from a handler at INFO; decided on 2026-12-24). The command line and the server
+keep them at INFO."""
 
 import logging
 
 PREFIX = "[seedvr2x] "
 LOGGERS = ("seedvr2x", "seedvr2x_comfyui")
 
-# The library's loggers whose INFO records are DEBUG in ComfyUI's console: the model files found,
-# pulled and checked against their pins (pull.py), their headers checked (weights.py).
+# The library's loggers whose INFO records ComfyUI's console shows in its verbose mode alone, at
+# DEBUG: the model files found, pulled and checked against their pins (pull.py), their headers
+# checked (weights.py).
 QUIET = ("seedvr2x.pull", "seedvr2x.weights")
 
 
@@ -50,10 +54,22 @@ def say(logger: logging.Logger, level: int, text: str) -> None:
         logger.log(level, "%s", line, extra={"seedvr2x_text": text}, stacklevel=2)
 
 
+class Quiet(logging.Filter):
+    """The filter of QUIET's loggers in ComfyUI's process: an INFO record dropped where the root
+    logger's level is over DEBUG, whatever its handlers' levels; every other record kept."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return (
+            record.levelno != logging.INFO
+            or logging.getLogger().getEffectiveLevel() <= logging.DEBUG
+        )
+
+
 class Prefixing(logging.Handler):
     """The handler of seedvr2x's two loggers in ComfyUI's process: each record's message made and
     prefixed (prefixed) in the record, once, which then goes on to the root's handlers; an INFO
-    record of QUIET's made DEBUG first, so that the root's handlers at INFO leave it out."""
+    record of QUIET's that Quiet let through (the root at DEBUG) made DEBUG first, so that a root
+    handler at INFO leaves it out and one at DEBUG shows it at DEBUG."""
 
     def emit(self, record: logging.LogRecord) -> None:
         if getattr(record, "seedvr2x_prefixed", False):
@@ -73,8 +89,13 @@ class Prefixing(logging.Handler):
 
 def install() -> None:
     """The prefix on from now on, once however often it is asked (ComfyUI imports the folder
-    once; the tests import it again): one Prefixing handler on each of the two loggers."""
+    once; the tests import it again): one Prefixing handler on each of the two loggers, and one
+    Quiet filter on each of QUIET's."""
     for name in LOGGERS:
         logger = logging.getLogger(name)
         if not any(isinstance(each, Prefixing) for each in logger.handlers):
             logger.addHandler(Prefixing())
+    for name in QUIET:
+        logger = logging.getLogger(name)
+        if not any(isinstance(each, Quiet) for each in logger.filters):
+            logger.addFilter(Quiet())
