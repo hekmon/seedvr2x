@@ -552,6 +552,41 @@ def test_directory_refused_first(tmp_path: Path) -> None:
         assert sorted(tmp_path.rglob("*")) == files
 
 
+@pytest.mark.parametrize("beside", ["", "seg_000000.mkv", "manifest.json"])
+def test_a_directory_of_pictures_is_refused_as_one_picture_at_a_time(
+    tmp_path: Path, beside: str
+) -> None:
+    # A directory that holds pictures and no video segment (decided by design on 2026-12-24): one
+    # picture at a time, a run each, with no join of segments to give; nothing written. Beside a
+    # video file or seedvr2x's manifest, the segments' refusal and its join as before.
+    from PIL import Image
+
+    pictures = tmp_path / "pics"
+    pictures.mkdir()
+    for name in ("a.png", "b.jpeg"):
+        Image.new("RGB", (16, 16)).save(pictures / name)
+    (pictures / "notes.txt").write_text("not a picture")
+    if beside:
+        (pictures / beside).write_bytes(b"")
+    files = sorted(tmp_path.rglob("*"))
+    args = [str(pictures), "-o", str(tmp_path / "out.png"), "--model-dir", str(tmp_path)]
+    result = subprocess.run(
+        [sys.executable, "-c", FIRST, *args], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1, result.stderr
+    said = (
+        f"{pictures}: a directory of pictures; seedvr2x takes one picture at a time: run it once"
+        " per picture, each to an -o of its own"
+    )
+    segments = f"{pictures}: a directory; seedvr2x takes one video file, the source, so that"
+    if beside:
+        assert segments in result.stderr and said not in result.stderr
+    else:
+        assert said in result.stderr and segments not in result.stderr
+        assert "ffmpeg" not in result.stderr and "join" not in result.stderr
+    assert sorted(tmp_path.rglob("*")) == files
+
+
 def test_verify_reads_no_frame_to_probe(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     # verify decodes every frame of a master itself, so its probe reads none (media/probe.py): a
     # master whose first frames don't decode gets verify's report, not a source's refusal for its

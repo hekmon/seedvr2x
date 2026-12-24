@@ -2465,8 +2465,16 @@ def _directory_refused(path: Path) -> str:
     decision of 2026-10-05; "The advice names a join by ffmpeg alone that holds the grid, tested
     with that rule"): the file its segments were split from, or their join on the frame grid,
     each way with its command (rate.grid_join), the directory in them as a shell takes it, every
-    command on a line of its own (DESIGN.md, What it prints)."""
+    command on a line of its own (DESIGN.md, What it prints). A directory that holds pictures and
+    no video segment (_segments_in) is told that seedvr2x takes one picture at a time, with no
+    join to give (decided by design on 2026-12-24)."""
     from media import rate
+
+    if not _segments_in(path) and _pictures_in(path):
+        return (
+            f"{path}: a directory of pictures; seedvr2x takes one picture at a time: run it once"
+            " per picture, each to an -o of its own"
+        )
 
     # The source is the only gateway, so that every cut comes from seedvr2x's own detection or a
     # cut list, and every output segment from its rules, never from an outside splitter's joins:
@@ -2538,6 +2546,27 @@ def _directory_refused(path: Path) -> str:
         "A plain join by ffmpeg's concat demuxer, -f concat -c copy alone, can drift off the"
         " grid, up to 1 ms a join, and is refused once a frame lies half a frame off its place"
     )
+
+
+def _segments_in(path: Path) -> bool:
+    """Whether a directory holds what a video's segments are, by their names: a video file (.mkv
+    or VIDEO_SUFFIXES), or seedvr2x's own manifest, an output directory given back."""
+    from manifest import NAME
+
+    try:
+        return (path / NAME).is_file() or any(
+            entry.suffix.lower() in VIDEO_SUFFIXES | {".mkv"} for entry in path.iterdir()
+        )
+    except OSError:
+        return False
+
+
+def _pictures_in(path: Path) -> bool:
+    """Whether a directory holds a picture, told by its content as an input is (_picture)."""
+    try:
+        return any(_picture(entry) is not None for entry in path.iterdir())
+    except OSError:
+        return False
 
 
 def _kept(record: "Manifest", segments: int, resumes: bool = True) -> str:
