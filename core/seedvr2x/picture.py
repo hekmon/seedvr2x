@@ -358,10 +358,15 @@ def _decoded16(data: bytes, png: "_Png", name: str) -> tuple[npt.NDArray[np.floa
 
 # A JPEG's images ------------------------------------------------------------------------------
 
-# A JPEG's marker after a scan's entropy-coded data: FF, any number of FF fill bytes, then a code
-# that is not 00 (a stuffed FF), RST0-7 (D0-D7, inside the scan) or FF (ITU-T T.81: a data byte FF
-# is always followed by 00 in the scan, the markers' codes are 01 to FE).
-_AFTER_SCAN = re.compile(rb"\xff+[\x01-\xcf\xd8-\xfe]")
+# A JPEG's marker after a scan's entropy-coded data: FF then a code that is not 00 (a stuffed FF),
+# RST0-7 (D0-D7, inside the scan) or FF (ITU-T T.81: a data byte FF is always followed by 00 in the
+# scan, the markers' codes are 01 to FE). The match is the marker's own FF, the last of any FF
+# fill bytes before it, which the search passes over and _jpeg_end's loop skips elsewhere: the
+# same marker and the same offset after it as a pattern taking the fill bytes in. Such a pattern,
+# `\xff+` first, was quadratic on a run of FF that no code ends, tried from each of its bytes in
+# one C call holding the GIL: 64 KiB took 8.4 s (review1224's security report, 2026-12-24),
+# and on 1,040 JPEGs, fill bytes added, both found the same markers.
+_AFTER_SCAN = re.compile(rb"\xff[\x01-\xcf\xd8-\xfe]")
 _SOI = b"\xff\xd8\xff"
 # The markers without a length (T.81, Table B.1): TEM, RST0-7, SOI, EOI.
 _STANDALONE = frozenset({0x01, *range(0xD0, 0xDA)})

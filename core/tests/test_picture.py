@@ -14,6 +14,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import warnings
 import zlib
 from collections.abc import Callable
@@ -1247,6 +1248,43 @@ def test_the_scan_walk_follows_restart_markers_stuffing_and_fill_bytes() -> None
     # A length beyond the file, and a scan without a marker after it, end nowhere.
     assert picture._jpeg_end(image[:20], 0) is None  # pyright: ignore[reportPrivateUsage]
     assert picture._jpeg_end(image[:-4], 0) is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_fill_bytes_before_a_scan_after_a_scan_and_before_the_end_are_walked() -> None:
+    # Two scans, each ended by FF fill bytes then its marker: the walk lands past the EOI.
+    header = b"\xff\xda\x00\x04\x00\x00"
+    image = (
+        b"\xff\xd8"
+        + header
+        + b"\x12\xff\x00\x34"
+        + b"\xff" * 7
+        + header
+        + b"\x56\xff\xd3\x78"
+        + b"\xff" * 300
+        + b"\xff\xd9"
+    )
+    assert picture._jpeg_end(image, 0) == len(image)  # pyright: ignore[reportPrivateUsage]
+    assert picture._jpeg_images(image + image) == 2  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_run_of_ff_bytes_in_a_scan_is_walked_in_linear_time() -> None:
+    # A run of FF with no marker code after it is no marker: the search for the scan's end once
+    # tried the run from each of its bytes, in one C call holding the GIL (64 KiB took 8.4 s, a
+    # mebibyte about 36 min, review1224's security report, 2026-12-24); the image server's
+    # every thread waited on it. The run is the scan's data here, and the picture reads.
+    # 64 KiB, so that a regression fails in seconds rather than hangs: no thread can time out a
+    # call holding the GIL. On a desktop of 32 threads at a load of 20, `_jpeg_images` of it took
+    # 12.3 s by the old pattern and 0.0004 s by this one (2026-12-24); 1 s bounds it far from both.
+    good = pillow(Image.fromarray(SMOOTH[:24, :32]), "JPEG")
+    sos = good.index(b"\xff\xda")
+    cut = sos + 2 + int.from_bytes(good[sos + 2 : sos + 4], "big")
+    data = good[:cut] + b"\xff" * 2**16 + b"\x00" + good[cut:]
+    started = time.monotonic()
+    images = picture._jpeg_images(data)  # pyright: ignore[reportPrivateUsage]
+    assert time.monotonic() - started < 1.0
+    assert images == 1
+    assert reading(data).format == "JPEG"
+    assert reading(data).format == "JPEG"
 
 
 @needs_ffmpeg
