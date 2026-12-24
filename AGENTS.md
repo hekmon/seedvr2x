@@ -1015,7 +1015,11 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `--quality`'s named as the unmarked shots' where any is, a mark equal to `--quality` being a mark:
   `main._unmarked`), its windows line the shots with windows and the deghost ones after it, its
   shots line, where every shot is at deghost, saying whether by `--quality` or by the marks;
-  `--plan`'s time at each `--quality` adds this job's as marked. `core/tests/ test_shotruns.py`
+  `--plan`'s time at each `--quality` adds this job's as marked, a level that packs the shots
+  counting them by the plan's window cap only where it split a packed shot it was planned for, each
+  shot in one window elsewhere (`main._level_units`: a cap of the short packed shots, 2 latents,
+  laid out no shot at deghost and `--plan` failed, the review of 2026-12-24); a job at one level
+  counted as before. `core/tests/ test_shotruns.py`
   holds `shot_levels`, `planned_shots` and `planned_runs` at mixed levels and one level for every
   shot as before; `test_record.py` the hash and the field; the CLI's `tests/test_job.py` the reading
   and each refusal (the encodings and a frame cut twice too), `tests/test_cli_run.py` a cut at 0
@@ -1030,7 +1034,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   differing from the job at `--quality` alone (on the stand-in, a shot of up to 4 frames is the same
   at `maximum` and `deghost`); the settings, the record and the plan's lines, where every shot is
   marked too; a list with no mark giving the settings of before key for key and its hash; `--plan
-  FILE`'s list read back with its marks and planned again from it; `--window` with marks, and
+  FILE`'s list read back with its marks and planned again from it, and its time at each level
+  said where the packed shots are one window each; each level's units by the cap where it split a
+  packed shot, in one window each where it didn't, and a job at one level's as before; `--window`
+  with marks, and
   refused where every shot is at deghost, nothing made; a stop inside a marked shot and its resume,
   and one inside a segment of two levels, at a deghost shot's third frame's window after the packed
   shot's runs (`Steps`' `NAME#N`, a name's Nth call), the resume making nothing again; a mark

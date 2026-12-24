@@ -31,10 +31,13 @@ from test_cli_run import (
 from test_deband import needs_ffmpeg
 from test_deghost_cli import DRIFT, reshaped_said
 
-from job import QUALITY, read_cuts, shot_runs
+import main
+from job import QUALITY, OutputSegment, read_cuts, shot_runs
 from seedvr2x import record
 from seedvr2x.passes import FrameTiles, Plan, Tiles
+from seedvr2x.shotruns import each_frame
 from seedvr2x.shots import Shot
+from timing import tokens, units_of
 
 # test_cli_run.py's job: 25 frames cut at 3 and 4, shots of 3, 1 and 21 frames, the first
 # segment holding the first two shots (--min-segment 0.12), the second the third.
@@ -194,6 +197,85 @@ def test_the_settings_the_record_and_the_plan_of_a_job_with_marks(
     assert tags["SEEDVR2X_MARKED_LEVELS"] == "deghost:2"
     expected = hashlib.sha256(b"0 deghost\n3\n4 deghost\n").hexdigest()
     assert tags["SEEDVR2X_CUTS_SHA256"] == expected
+
+
+@pytest.mark.usefixtures("stand_in")
+@pytest.mark.parametrize(
+    ("quality", "listed"),
+    [
+        ("deghost", "0 standard\n3\n"),
+        ("maximum", "3 deghost\n4 deghost\n"),
+        ("standard", "3\n4 deghost\n"),
+    ],
+)
+def test_plan_file_says_each_levels_time_where_the_packed_shots_are_one_window_each(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    quality: str,
+    listed: str,
+) -> None:
+    # The packed shots, of 3 and 1 frames or 3 alone, each in one window: the plan's cap is the
+    # longest of them, 2 latents, which lays out no shot of 21 frames (shots.window_layout: "windows
+    # of 2 latents leave none of their own with 2 shared"). Each level's time counted the deghost
+    # shot as packed under that cap and --plan failed after the calibration (the review of
+    # 2026-12-24); a packed level's shots are each in one window there (main._level_units).
+    levels(caplog, logging.INFO)
+    source = job(tmp_path, monkeypatch)
+    (tmp_path / "marked.txt").write_text(listed)
+    options = ("--cuts", "marked.txt", "--quality", quality, "--min-segment", "0.12")
+    assert upscale(tmp_path, source, "plan.mkv", *options, "--plan", "plan.txt") == 0
+    [times] = [message for message in caplog.messages if message.startswith("time at each")]
+    for level in ("standard", "enhanced", "maximum", "deghost"):
+        assert f"{level} about " in times, times
+    assert ", as marked in the cut list about " in times and times.endswith(" (this job's)")
+    assert read_cuts(tmp_path / "plan.txt") == read_cuts(tmp_path / "marked.txt")
+
+
+def test_each_levels_units_take_the_plans_cap_only_where_it_split_a_packed_shot() -> None:
+    # main._level_units on test_cli_run.py's shots, 3, 1 and 21 frames (6 latents), the plan
+    # stood in by its window cap alone, against timing.units_of laid out by the cap or by none.
+    shots = [Shot(start, end) for start, end in SHOTS]
+    segments = [OutputSegment("seg_000000", 0, 4), OutputSegment("seg_000001", 4, 25)]
+    target = (48, 80)
+
+    def plan(window: int | None) -> Plan:
+        return Plan(window)
+
+    def units(level: str, job: list[str], window: int | None) -> list[Any]:
+        found = main._level_units(  # pyright: ignore[reportPrivateUsage]
+            shots, segments, level, job, plan(window), target
+        )
+        return list(found)
+
+    def laid(level: str, window: int | None) -> list[Any]:
+        per_latent = tokens(target, 1)
+        return units_of(
+            shots, segments, QUALITY[level], window, per_latent, each_frame=each_frame(level)
+        )
+
+    # The packed shots whole, of 3 and 1 frames: the cap is the longest's, 2 latents, which lays
+    # out no shot of 21 frames; a packed level's shots are each in one window.
+    mixed = ["standard", "standard", "deghost"]
+    with pytest.raises(ValueError, match="windows of 2 latents leave none of their own"):
+        laid("standard", 2)
+    for level in QUALITY:
+        expected = laid(level, 2 if each_frame(level) else None)
+        assert units(level, mixed, 2) == expected, level
+    # A packed shot split, the shot of 21 frames under 5 latents: its cap is the card's word, and
+    # every packed level takes it, more windows than in one.
+    split = ["standard", "deghost", "maximum"]
+    for level in QUALITY:
+        assert units(level, split, 5) == laid(level, 5), level
+    assert units("standard", split, 5) != laid("standard", None)
+    # One level for every shot: as before, its units laid out by the plan's cap, or for a packed
+    # level by none where the plan is a frame's (every shot at deghost, its window a latent).
+    for job_level in QUALITY:
+        for window in (None, 5, 7) if not each_frame(job_level) else (1,):
+            job = [job_level] * len(shots)
+            for level in QUALITY:
+                before = None if each_frame(job_level) and not each_frame(level) else window
+                assert units(level, job, window) == laid(level, before), (job_level, level, window)
 
 
 @pytest.mark.usefixtures("stand_in")
