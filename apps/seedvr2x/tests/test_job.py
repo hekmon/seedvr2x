@@ -1,10 +1,13 @@
 """A job's layout: cut lists, shots and their seeds."""
 
+import re
+import time
 from codecs import BOM_UTF8
 from pathlib import Path
 
 import pytest
 
+import job
 from job import read_cuts, shots_from_cuts
 from seedvr2x.errors import JobError
 from seedvr2x.shots import Shot
@@ -65,6 +68,40 @@ def test_a_word_that_is_no_level_is_refused_naming_its_line(
     path = tmp_path / "cuts.txt"
     path.write_text(text)
     with pytest.raises(JobError, match=refusal):
+        read_cuts(path)
+
+
+# The pattern of the numbers ignored after a frame number until 2026-12-24, which tried a long
+# run of digits that fails it every way it can be split (8,000 digits then `x`: 0.66 s,
+# quadratic; review1224's security report): the one of today takes the same fields.
+QUADRATIC_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+FIELDS = [
+    "1", "1.", ".5", "1.5", "0.30", "-1", "+1", "-.5", "-1.e-3", "1e5", "1.5E+10", "0.0012",
+    "1e", "1.2.3", ".", "+", "-", "e5", "1..2", ".e1", "12a", "1e+", "--1", "1.5e-3x", "",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("field", FIELDS)
+def test_the_numbers_ignored_are_the_same_fields_as_before(field: str) -> None:
+    before = QUADRATIC_NUMBER.fullmatch(field) is not None
+    assert (job._NUMBER.fullmatch(field) is not None) == before  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_long_field_after_a_cut_is_refused_at_once(tmp_path: Path) -> None:
+    path = tmp_path / "cuts.txt"
+    path.write_text("120 " + "1" * 100_000 + "x\n")
+    started = time.monotonic()
+    with pytest.raises(JobError, match=r"cuts.txt:1: '1{20}.* is neither a level"):
+        read_cuts(path)
+    assert time.monotonic() - started < 1.0
+
+
+def test_a_frame_number_too_long_for_a_number_is_refused_naming_its_line(tmp_path: Path) -> None:
+    # Python reads no integer of more than 4,300 digits from text (int_max_str_digits): its
+    # ValueError went through read_cuts as a traceback, where every other bad line is refused.
+    path = tmp_path / "cuts.txt"
+    path.write_text("120\n" + "1" * 5_000 + "\n")
+    with pytest.raises(JobError, match=r"cuts.txt:2: a number of 5,000 digits is no frame number"):
         read_cuts(path)
 
 

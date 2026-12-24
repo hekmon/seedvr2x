@@ -164,7 +164,10 @@ def check_seed(seed: int, shots: Sequence[Shot]) -> None:
 # after the frame number are ignored, so an export carrying scores stays readable"): a number,
 # a probability as --plan FILE writes it (cuts.probability) or any other decimal, and a time,
 # H:MM:SS.mmm as --plan FILE writes it (shotcuts.timecode), its hours and fraction any length.
-_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+# The digits before a point are one run, never split: `\d+\.?\d*` tried a long run that fails
+# every way it splits, quadratic (8,000 digits then `x`: 0.66 s, 100,000 about 2 min; review1224's
+# security report, 2026-12-24), for the same fields (tests/test_job.py).
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
 _TIME = re.compile(r"\d+:[0-5]\d:[0-5]\d(\.\d+)?")
 
 
@@ -207,7 +210,12 @@ def read_cuts(path: Path) -> tuple[list[int], dict[int, str]]:
             continue
         if not re.fullmatch(r"\d+", fields[0]):
             raise JobError(f"{path}:{number}: {fields[0]!r} is not a frame number")
-        frame = int(fields[0])
+        try:
+            frame = int(fields[0])
+        except ValueError:  # over Python's int_max_str_digits, 4,300 by default
+            raise JobError(
+                f"{path}:{number}: a number of {len(fields[0]):,} digits is no frame number"
+            ) from None
         levels: list[str] = []
         for field in fields[1:]:
             if field in QUALITY:
