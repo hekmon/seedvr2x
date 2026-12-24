@@ -389,8 +389,12 @@ def test_a_grey_gives_equal_channels(name: str, exact: bool, matrix: str) -> Non
     spread = (out.max(dim=-1).values - out.min(dim=-1).values).max()
     assert spread <= 1
     if not exact:
-        # Measured 2026-11-13: 52 to 112 of the 65,536 codes (0.1 to 0.2%) differ by one code.
-        print(f"{matrix} 16-bit grey: {int((out[..., 0] != out[..., 1]).sum())} of 65536 differ")
+        # Measured 2026-11-13: 52 to 112 of the 65,536 codes (0.1 to 0.2%) differ by one code, by
+        # the matrix (BT.709 52, BT.601's two 65, BT.2020 112; the same on 2026-12-24). Held at the
+        # most measured: a change putting more codes one off fails (the review of 2026-12-24).
+        differing = int((out[..., 0] != out[..., 1]).sum())
+        print(f"{matrix} 16-bit grey: {differing} of 65536 differ")
+        assert differing <= 112, differing
         return
     assert spread == 0
 

@@ -1381,7 +1381,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `core/tests/test_yuv.py` holds the table, the rules and the conversion on closed forms (limited
   and full white and black exact at every depth, 8-bit RGB as v * 257, the siting's geometry
   worked out by hand, a grey's channels within one code of each other, a 16-bit grey's G one code
-  off its R and B on 52 to 112 of 65,536 codes by the matrix) and importing no torch; the CLI's
+  off its R and B on 52 to 112 of 65,536 codes by the matrix, printed and held at 112 at most) and
+  importing no torch; the CLI's
   `tests/test_yuv_cli.py` holds `to_rgb` to the CLI's own frames, its reader through zscale, on
   files made there for every planar format in each range, every siting of every subsampling,
   every matrix, the matrix guessed by the size, streams wholly untagged and the JPEG family:
