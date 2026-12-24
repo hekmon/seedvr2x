@@ -314,9 +314,11 @@ The node shows how far it has got, in what ComfyUI gives a node:
 
 The nodes run on an NVIDIA graphics card with its own memory that computes in bfloat16, under
 Linux or Windows. Elsewhere (macOS, an AMD or Intel card, a graphics chip that shares the
-computer's memory, a card that can't compute in bfloat16, ComfyUI started on the CPU) ComfyUI
-still lists them, and each refuses when it runs, before anything is downloaded, saying what it
-found; so does a torch the nodes don't run on (below).
+computer's memory, a card torch reports as unable to compute in bfloat16, ComfyUI started on the
+CPU) ComfyUI still lists them, and each refuses when it runs, before anything is downloaded,
+saying what it found; so does a torch the nodes don't run on (below). The bfloat16 check is
+torch's, which counts bfloat16 emulated as supported: cards older than Ampere pass it and run,
+and seedvr2x has measured none of them.
 
 **From ComfyUI's registry**, once published: find seedvr2x in ComfyUI's Manager and install it.
 The Manager puts the nodes and their library (this repository's `apps/comfyui` and `core`, nothing

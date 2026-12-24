@@ -760,7 +760,9 @@ def unsupported_device(device_type: str) -> Refused:
 
 def no_bf16() -> Refused:
     """A CUDA device that can't compute in bfloat16 (torch's is_bf16_supported): the way out of
-    no_cuda's words, ComfyUI started on the GPU, is no way out for it."""
+    no_cuda's words, ComfyUI started on the GPU, is no way out for it. torch counts bfloat16
+    emulated as supported, so a card older than Ampere passes the check and runs, unmeasured
+    (decided on 2026-12-24); a card torch reports as unable is refused."""
     return Refused(
         "this graphics card can't compute in bfloat16, the number format the model runs in, and"
         f" {_RUN_ON}, one that computes in it. Nothing was downloaded, read or run",

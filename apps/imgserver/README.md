@@ -25,7 +25,12 @@ size and, if it wants, a seed. Everything else is fixed when the server starts.
 - **Linux**, x86_64.
 - **An NVIDIA GPU that computes in bfloat16**, and its driver. PyTorch's CUDA 13.0 build needs a
   driver of the 580 series or later (580.65.06 on Linux). The server refuses to start without a
-  CUDA device or on a card that does not compute in bfloat16.
+  CUDA device or on a card torch reports as unable to compute in bfloat16. The check is torch's,
+  which counts bfloat16 emulated as supported, so cards older than Ampere pass it. With the
+  torch the server ships, 2.14.1 built for CUDA 13.0, which carries code for compute capability
+  7.5 and later and none to compile for older cards, a Turing card (RTX 20, GTX 16) is the oldest
+  that runs, emulating bfloat16, and seedvr2x has measured none; older cards (Pascal, Volta) find
+  no code for them in that build and can't run it, and the server doesn't check the build first.
 - **GPU memory** for the models, the pictures and a margin. The start reads the card, plans, and
   refuses when the reservation does not fit, saying the most pictures at the size asked, and the
   largest size at that count, that would. One picture at a time may swap some of the DiT's blocks
@@ -230,12 +235,12 @@ until the warm-up has passed. Its log then says, in order:
    card before the first request, and the peak of memory it reached;
 6. `ready: /health says ready`.
 
-**A refused start** exits with code 1 and says why: no CUDA device, a card without bfloat16, an
-empty API key, a `SEEDVR2X_LISTEN` that is not HOST:PORT, a port already taken, pins given with
-`--max-concurrent` above 1, a `--max-input` over the 178,956,970 pixels Pillow reads, a model
-file missing or wrong, or a reservation the card can't free, which names the most pictures at
-the size asked, and the largest size at that count, that would fit. Lower `--max-size`,
-`--max-input` or `--max-concurrent`.
+**A refused start** exits with code 1 and says why: no CUDA device, a card torch reports as
+unable to compute in bfloat16, an empty API key, a `SEEDVR2X_LISTEN` that is not HOST:PORT, a
+port already taken, pins given with `--max-concurrent` above 1, a `--max-input` over the
+178,956,970 pixels Pillow reads, a model file missing or wrong, or a reservation the card can't
+free, which names the most pictures at the size asked, and the largest size at that count, that
+would fit. Lower `--max-size`, `--max-input` or `--max-concurrent`.
 
 The server's start has not been timed. Its long part is the models' loading, which reads each
 file once and checks it as it reads: the command's start for one picture took 75 s on an RTX
