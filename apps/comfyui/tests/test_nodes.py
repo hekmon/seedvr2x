@@ -546,11 +546,28 @@ def test_the_plan_at_deghost_is_a_frames(machine: StandIn, tmp_path) -> None:
 
 
 def test_a_window_length_linked_at_deghost_is_refused_before_anything_loads(
-    machine: StandIn, tmp_path
+    machine: StandIn,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     frames = pictures(9)
     upscale_video(handle(tmp_path), plans.Settings(window=5), frames, RESOLUTION)
+    assert [line for line in texts(caplog.records) if line.startswith("plan: ")]
     loads = len(machine.loads)
+    # The run above kept its models (keep in RAM on), so a count of the loads can't tell a refusal
+    # before the plan from one after it (the review of 2026-12-24): no planning session is opened
+    # and no plan is said either.
+    sessions: list[object] = []
+    real = models.session
+
+    def session(*args: Any, **kwargs: Any) -> Any:
+        sessions.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(models, "session", session)
+    caplog.clear()
     with pytest.raises(words.Refused) as caught:
         upscale_video(
             handle(tmp_path), plans.Settings(window=5), frames, RESOLUTION, quality="deghost"
@@ -561,6 +578,8 @@ def test_a_window_length_linked_at_deghost_is_refused_before_anything_loads(
     )
     assert "--" not in str(caught.value)
     assert len(machine.loads) == loads
+    assert sessions == []
+    assert not [line for line in texts(caplog.records) if line.startswith("plan: ")]
     # Plan only too: nothing is planned.
     with pytest.raises(words.Refused, match="no window to set"):
         upscale_video(
@@ -572,6 +591,8 @@ def test_a_window_length_linked_at_deghost_is_refused_before_anything_loads(
             quality="deghost",
         )
     assert len(machine.loads) == loads
+    assert sessions == []
+    assert not [line for line in texts(caplog.records) if line.startswith("plan: ")]
 
 
 def test_the_runs_of_a_shot_are_one_pass_a_shot_its_frames_into_the_one_file(

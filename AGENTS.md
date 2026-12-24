@@ -2362,7 +2362,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   the card with no later run made; a clip at deghost equal to `clip.upscale` at the level shot by
   shot (a shot of one frame among them), its plan a frame's whatever the shots' lengths and its
   lines (each frame upscaled on its own, the window length none, the quality line), a Window
-  Length linked at the level refused before anything loads, plan only too, and a Cancel between
+  Length linked at the level refused before anything loads or is planned (no planning session,
+  no plan said, after a run that kept its models), plan only too, and a Cancel between
   frames (`test_release.py`) freeing the card with no later frame made;
   `apps/comfyui/tests/test_progress.py` what the nodes show
   (`progress.py`) on a fake clock and the stand-in bar and text box: the bar the upscale's
