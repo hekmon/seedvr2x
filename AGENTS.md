@@ -2491,8 +2491,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   or its rule), what is said, the first file's memory freed before the second is pinned,
   Unload models under a cached Models output said once, the Models node reading nothing;
   `tests/test_plans.py` also plan only's tooltip (the weights not read into memory, the files
-  found by seedvr2x Models, read by the node after its plan) and Models' description (it finds and
-  fetches the files; the upscale nodes and Cuts read them);
+  found by seedvr2x Models, read by the node after its plan, the nodes on the node's own output,
+  images or video, skipped) and Models' description (it finds and fetches the files; the upscale
+  nodes and Cuts read them);
   `tests/test_plan_only.py` the plan alone (the headers read and nothing loaded, registered or
   freed, an execution blocker for the pictures and nothing else, the plan in the console and the
   node's "plan: window 17 frames · decode whole · encode whole" over "whole plan in the

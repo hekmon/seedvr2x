@@ -543,8 +543,12 @@ def test_quality_is_a_combo_of_the_levels_on_upscale_video_alone_in_a_users_word
 
 
 def test_plan_only_is_a_boolean_off_by_default_on_each_upscale_node() -> None:
-    for node in (nodes.UpscaleImage, nodes.UpscaleVideo):
+    for node, output in ((nodes.UpscaleImage, "images"), (nodes.UpscaleVideo, "video")):
         plan_only = schema_inputs(node)["plan_only"]
+        # The output the node has: Upscale Video's tooltip named an images output (the review of
+        # 2026-12-24).
+        assert (output,) == tuple(each.id for each in node.GET_SCHEMA().outputs)
+        assert f"the nodes connected to the {output} output are skipped" in plan_only.tooltip
         assert plan_only.io_type == "BOOLEAN" and plan_only.default is False
         assert "the model's weights are not read into memory" in plan_only.tooltip
         assert "seedvr2x Models finds the files" in plan_only.tooltip

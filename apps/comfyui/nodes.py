@@ -475,7 +475,8 @@ def _quality_input() -> Any:
     )
 
 
-def _plan_only_input() -> Any:
+def _plan_only_input(output: str) -> Any:
+    """Plan only, for a node whose output is named `output` ("images", "video")."""
     return io.Boolean.Input(
         "plan_only",
         default=False,
@@ -485,7 +486,7 @@ def _plan_only_input() -> Any:
         tooltip="Make the plan, say it in ComfyUI's console, and stop: the model's weights are"
         " not read into memory (seedvr2x Models finds the files and downloads the missing ones;"
         " this node reads them when it runs, after its plan), ComfyUI's loaded models stay as"
-        " they are, and the nodes connected to the images output are skipped.",
+        f" they are, and the nodes connected to the {output} output are skipped.",
     )
 
 
@@ -610,7 +611,7 @@ class UpscaleImage(io.ComfyNode):
                 _models_input(),
                 _resolution_input(),
                 *_correction_inputs(),
-                _plan_only_input(),
+                _plan_only_input("images"),
                 _tile_input("encode_tile", "encode"),
                 _tile_input("decode_tile", "decode"),
                 _swap_input(),
@@ -904,7 +905,7 @@ class UpscaleVideo(io.ComfyNode):
                 _resolution_input(),
                 _quality_input(),
                 *_correction_inputs(),
-                _plan_only_input(),
+                _plan_only_input("video"),
                 # The first optional socket (the user, 2026-11-08): optional because a clip of
                 # one scene needs no detector, recommended because frames mixed across a cut
                 # blend two scenes.
