@@ -568,7 +568,7 @@ CLOSINGS = {2: "the console closed", 5: "the user logging off", 6: "the system s
 
 # How long the main thread is given to unwind a console's close as its stop at once, before the
 # process is ended from the handler's thread, as Watch ends a stop asked again; then how long
-# that ending's own line and cleanup are given: 4 s in all at the most, within the 5 s Windows
+# that ending's own line and cleanup are given: 3.5 s in all at the most, within the 5 s Windows
 # leaves a closed console's process (HandlerRoutine's documentation; natively on 2026-11-09, a
 # process whose handler held was ended 5.00 to 5.01 s after the window's close, and the main
 # thread ran the SIGBREAK the handler raised 0.04 s after it).

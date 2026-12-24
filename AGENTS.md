@@ -409,8 +409,9 @@ beside it; the `__init__.py` is seedvr2x's.
     (`stop.AT_ONCE`, `Terminated.how` naming it, 143), and so is the console's close (the logoff's
     and shutdown's events, handled alike, reach no process that has loaded user32, as torch's
     does) (`stop.Closing`, a console handler that raises SIGBREAK for the
-    main thread and waits `CLOSE_WAIT` seconds before ending the process itself, 5 s being
-    what Windows leaves a closed console's process, measured; the handler stays registered once
+    main thread, gives it `CLOSE_WAIT` (2 s) to unwind, then the ending's own line and cleanup
+    `CLOSE_FINISH` (1.5 s), before ending the process itself, within the 5 s Windows leaves a
+    closed console's process, measured; the handler stays registered once
     a close is handled, its removal waiting for it); the process ended at once by
     TerminateProcess on itself (`stop.end_process`, `os._exit`'s twin: ExitProcess runs every
     library's detach, and after a close with torch loaded it ended the process with 0), a closed
