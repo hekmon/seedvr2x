@@ -1804,7 +1804,12 @@ WSL2's virtual disk, where it has room:
   4 min 0 s on Linux's disk ([compiling the VAE](#compiling-the-vae---compile)).
 
 The trade-off is the room: 17 GB of model files, and the output's masters (100 to 135 GiB an
-hour of 1080p, [disk use](#disk-use)), inside WSL2's virtual disk.
+hour of 1080p, [disk use](#disk-use)), inside WSL2's virtual disk. Where that room is short, a job
+on a Windows drive costs little a frame wherever its tiled passes keep their scratch in memory, as
+a frame upscaled on its own does: at `--quality deghost` on an RTX 5090, 300 frames took 2.160 s a
+frame with the job on a Windows drive and 2.165 on Linux's disk, its fixed steps about 40 s longer
+there (2026-11-19). 26 s of that was the calibration's scratch in files, which a plan at `deghost`
+keeps in system memory since.
 
 ## On Windows itself
 
