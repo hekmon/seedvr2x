@@ -118,9 +118,13 @@ What surprises a newcomer most:
   is closer; LPIPS and DISTS are perceptual distances, lower is closer; ΔE00 is a distance
   between colours, lower is closer. Two seeds of the model give outputs 37–44 dB of PSNR apart:
   the yardstick ([seeds](#seeds-and-reproducibility)).
-- **The 96 GB card:** the card seedvr2x was developed on, whose clock a fault caps under load:
-  a healthy card should take 2 to 3 times less, which isn't measured. The RTX 5090's times are
-  a healthy card's.
+- **The 96 GB card:** the card seedvr2x was developed on, an RTX PRO 6000 Blackwell, two of them one
+  after the other. The first, whose clock a fault capped under load (about 580 MHz at its 600 W
+  limit, found on 2026-10-06), failed on 2026-10-23: a figure of its own names it, the first 96 GB
+  card, and where its time is said with its clock capped, a healthy card should take 2 to 3 times
+  less, which isn't measured. Its replacement, in from 2026-11-10, ran at about 1.9 to 2.9 GHz under
+  load, a healthy card's clock: every other time figure of the 96 GB card is its own. The RTX 5090's
+  times are a healthy card's too.
 - **Calibration:** a minute or two of the job's own work, timed once the models are loaded, from
   which seedvr2x estimates the time of every unit and of the whole job.
 
@@ -443,11 +447,11 @@ threshold, 0.3 by default.
   detections are cuts, against 89%). Below 0.3 the trade turns: at 0.2 or 0.15 each cut found
   costs 6 to 14 false cuts on animation and 14 to 21 on live action, and most of the misses
   score under 0.1, out of any threshold's reach.
-- **The first pass's cost.** It decodes every frame once, in software, and the detector scores
-  each. The decode alone runs at 730–2,360 frames per second on 1080p H.264 and 171 on an HEVC
-  master ([seeking.md](../../research/docs/seeking.md)); the detector scores 810 frames per
-  second on the 96 GB card, its clock capped, 107 s per hour of source, and is then the slower of the two: the
-  pass ran at 723–808 frames per second on five films. A 4-hour 4K film's pass stays about an
+- **The first pass's cost.** It decodes every frame once, in software, and the detector scores each.
+  The decode alone runs at 730–2,360 frames per second on 1080p H.264 and 171 on an HEVC master
+  ([seeking.md](../../research/docs/seeking.md)); the detector scores 810 frames per second on the
+  first 96 GB card, its clock capped, 107 s per hour of source, and is then the slower of the two:
+  the pass ran at 723–808 frames per second on five films. A 4-hour 4K film's pass stays about an
   hour. Against days of upscale, that is nothing.
 - **Kept with the job.** The probabilities are saved with the first pass's record, so another
   threshold gives its cuts with no second decode, and a resumed job keeps its cuts.
@@ -673,12 +677,12 @@ nothing lost.
 - **Attention is a small share of the DiT's work** at SeedVR2's window lengths: 4 to 9% of the
   DiT's time measured (2 to 13.5% by its FLOP count, from short windows to the longest). No
   attention kernel can make the DiT faster than that share.
-- **The kernels measured run the DiT in the same time.** On an RTX PRO 6000, at 1080p and 4K, on
-  numz's code: SDPA, FlashAttention 2, SageAttention 2 and SageAttention 3 within 1.5% of one
+- **The kernels measured run the DiT in the same time.** On the first 96 GB card, at 1080p and 4K,
+  on numz's code: SDPA, FlashAttention 2, SageAttention 2 and SageAttention 3 within 1.5% of one
   another, under the drift between back-to-back runs (up to 9%). SageAttention 3 never ran in
-  SeedVR2's calls: windows of unequal lengths fall back to SageAttention 2. SageAttention took up
-  to 3 GiB more of the card. Each kernel's output differs from another's by 55 to 56 dB PSNR,
-  which VMAF doesn't see ([attention.md](../../research/docs/attention.md)).
+  SeedVR2's calls: windows of unequal lengths fall back to SageAttention 2. SageAttention took up to
+  3 GiB more of the card. Each kernel's output differs from another's by 55 to 56 dB PSNR, which
+  VMAF doesn't see ([attention.md](../../research/docs/attention.md)).
 - **On seedvr2x's lean attention**, measured on an RTX 5090: FlashAttention 2 peaked at the same
   memory as SDPA to the MiB, and SDPA ran a 4K picture's DiT step in 2.80 s against 2.87, and a
   1080p window of 11 latents in 7.37 s against 8.16
@@ -894,7 +898,7 @@ Higher PSNR-Y and VMAF, and lower LPIPS and flicker, are closer to the original.
 - **GPU time:** 2 or 4 times `standard`'s. `--plan` prints the job's time at each level on your
   card before anything runs (`time at each --quality: standard about …, enhanced about …,
   maximum about …, deghost about …`), and at 4K a 45-frame shot took about 63 minutes at
-  `maximum` against 15 at `standard`, on a 96 GB card whose clock is capped.
+  `maximum` against 15 at `standard`, on the first 96 GB card, its clock capped.
 - **Memory:** the memory of the longest run's windows. A later run, starting a frame to three
   into the shot, can split it into fewer, longer windows than the first, and the plan counts
   every run's, so that a few jobs swap more blocks, take a shorter window, or are refused, where
@@ -2373,13 +2377,13 @@ the changes between phases. Its files go beside the job's and
 are removed. From it each kind of unit gets a constant and a rate (per frame for an encode or a
 decode, per token for a window), and after every unit each estimate is corrected by the median
 of the last 5 ratios of measured to estimated time, which follows a card whose speed drifts: on
-one card the DiT's time per token moved between 0.23 and 0.45 ms.
+the first 96 GB card, its clock capped, the DiT's time per token moved between 0.23 and 0.45 ms.
 
 - **Its cost** is said as it ends, `time estimates: the job's own steps timed once, in 65.7 s,
   for the time left and --until`, and again in the line `time: estimated from a calibration
   of …`. On an RTX 5090: 65.7 s at 1080p with windows of 21 latents, 155.7 s at 4K with windows
   of 5, 44.9 s on a 45-frame clip at 1080p. Windows over 30 latents are sampled shorter, which
-  saves about half their share: on the 96 GB card, whose clock is capped, a 1080p job with
+  saves about half their share: on the first 96 GB card, its clock capped, a 1080p job with
   windows of 91 latents calibrated in 13 min 46 s before that rule, not measured since. Where
   blocks of the DiT are swapped and the job's longest window takes over 30 s, the window is
   sampled at the job's longest instead, timed again after the warm-up: a window's time per token
@@ -2738,7 +2742,7 @@ why it was taken, what it costs, and the option that changes it ([GPU memory](#g
 - **torch held to:** under WSL2, the limit PyTorch is held to, past which a step is refused
   rather than lent the system's memory.
 
-A longer job on the 96 GB card, under Linux, plans otherwise: the
+A longer job on the first 96 GB card, under Linux, plans otherwise: the
 960×540 copy of Sol Levante (the short of [the example](#an-example-sol-levante), 6,314 frames
 in 62 shots) to 1080p, planned by a build before 0.1.0, these lines worded as 0.1.0 words them:
 
@@ -2789,9 +2793,9 @@ that RTX 5090 by a build before 0.1.0, beside its desktop,
 ```
 
 About an hour and a half on that card, the decode the longest phase; 3 h for `enhanced`, 6 h for
-`maximum`; and the verdict of `--until`: this job ends by 07:30, at about 07:23. The 96 GB card,
-its clock capped by a fault, estimated it at about 9 hours, its calibration alone taking 13 min
-46 s, before windows over 30 latents were sampled shorter:
+`maximum`; and the verdict of `--until`: this job ends by 07:30, at about 07:23. The first 96 GB
+card, its clock capped by a fault, estimated it at about 9 hours, its calibration alone taking 13
+min 46 s, before windows over 30 latents were sampled shorter:
 
 ```
 03:36:59 time: about 8 h 58 min on this GPU as it runs now: 2 h 13 min for 62 encodes, 1 h 43 min for 67 windows, 5 h 2 min for the decode and write of 24 segments
