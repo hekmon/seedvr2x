@@ -4699,6 +4699,12 @@ def test_verify(
     (tmp_path / "empty").mkdir()
     assert cli.main(["verify", str(tmp_path / "empty")]) == 1
     assert "empty: no manifest.json, so not an output directory of seedvr2x" in caplog.text
+    # A path that isn't there, a file or in a directory that isn't, said so and nothing else.
+    for missing in (tmp_path / "nonexist", tmp_path / "nowhere" / "x.mkv"):
+        caplog.clear()
+        assert cli.main(["verify", str(missing)]) == 1
+        assert f"{missing}: no such file or directory" in caplog.text
+        assert "crc32" not in caplog.text and "--segment-cmd" not in caplog.text
     content = json.loads((out / "manifest.json").read_text())
     del content["segments"]
     (out / "manifest.json").write_text(json.dumps(content))

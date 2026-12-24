@@ -882,6 +882,10 @@ def _checked(output: Path) -> list[_Checked]:
     from seedvr2x.errors import JobError
 
     directory, only = (output, None) if output.is_dir() else (output.parent, output.name)
+    # A path that isn't there, said first: a mistyped name isn't a file missing its checksums. A
+    # segment its directory's manifest names is that manifest's to say, unfinished or missing.
+    if not output.exists() and not (directory / NAME).is_file():
+        raise JobError(f"{output}: no such file or directory")
     kept = _manifest_beside(output)
     if not output.is_dir() and kept.is_file() and not _checksums_beside(output).is_file():
         return [_counted_beside(output, kept)]
