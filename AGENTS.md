@@ -475,7 +475,11 @@ beside it; the `__init__.py` is seedvr2x's.
   dev dependency of `apps/seedvr2x` alone, pinned there, as `gguf` is: ComfyUI ships it, and the
   nodes' video path takes it (DESIGN.md, Repository and apps, the nodes); never the library's,
   which imports it nowhere, nor the shipped environment's. The tests that use it skip without it,
-  saying so. The floors' environment has it at the floor ComfyUI 0.45.3's requirements.txt sets,
+  saying so: the nodes' runs of Upscale Video skip where the run reaches its file, which master.py
+  writes through PyAV, and where it is read back (`standins.upscale_video`, `planes_of`:
+  `standins.NO_AV`), a refusal before the file and a plan only running (72 of the nodes' tests had
+  failed without it, 2026-12-24; 72 skipped and 588 passed since). The floors' environment has it at
+  the floor ComfyUI 0.45.3's requirements.txt sets,
   17.0.0.
 - huggingface_hub is declared, at the version the lock held already through diffusers: it pulls
   seedvr2x's own model files from its repo at the pinned revision, into Hugging Face's cache

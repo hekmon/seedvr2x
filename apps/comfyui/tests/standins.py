@@ -461,10 +461,17 @@ def frames_video(images: torch.Tensor, rate: Fraction = Fraction(24)) -> Any:
     return InputImpl.VideoFromComponents(Types.VideoComponents(images, rate))
 
 
+# PyAV, which ComfyUI ships and the CLI's environment has as a dev dependency (AGENTS.md,
+# Environment): Upscale Video writes its file through it (master.py), and the tests read the file
+# back through it. Where it is not installed, a test skips where it needs it, saying so, and every
+# other test runs (a refusal before the file, a plan only).
+NO_AV = "needs PyAV (av), which ComfyUI ships: Upscale Video writes its file through it"
+
+
 def planes_of(video: Any) -> npt.NDArray[np.uint16]:
     """The planes of the file a VIDEO of Upscale Video's is backed by, (T, 3, H, W) uint16, Y, Cb
-    and Cr, read back through PyAV."""
-    import av
+    and Cr, read back through PyAV (the test skipped without it: NO_AV)."""
+    av = pytest.importorskip("av", reason=NO_AV)
 
     found: list[npt.NDArray[np.uint16]] = []
     container: Any
@@ -506,18 +513,25 @@ def upscale_video(
 
     video = frames_video(images) if isinstance(images, torch.Tensor) else images
     with nodes_console() as said:
-        out = execute(
-            nodes.UpscaleVideo,
-            unique_id,
-            video=video,
-            models=handle,
-            resolution=resolution,
-            plan_only=plan_only,
-            quality=quality,
-            # An unwired optional input is not given (the executor leaves it out).
-            **({} if cuts is None else {"cuts": cuts}),
-            **inputs(settings, video=True),
-        )
+        try:
+            out = execute(
+                nodes.UpscaleVideo,
+                unique_id,
+                video=video,
+                models=handle,
+                resolution=resolution,
+                plan_only=plan_only,
+                quality=quality,
+                # An unwired optional input is not given (the executor leaves it out).
+                **({} if cuts is None else {"cuts": cuts}),
+                **inputs(settings, video=True),
+            )
+        except ModuleNotFoundError as error:
+            # The run reached its file without PyAV (master.py imports it there): the test
+            # needs it, and skips; a run refused before, or a plan only, needs none.
+            if error.name != "av":
+                raise
+            pytest.skip(NO_AV)
     given = out[0]
     return (given if plan_only else planes_of(given)), plan_of(said)
 
