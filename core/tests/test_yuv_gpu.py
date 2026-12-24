@@ -15,11 +15,13 @@ in a process of its own, from core/:
 A difference the night finds is reported to design, not made to pass: the expectation is bit for
 bit, which the test states and the message gives in samples and codes."""
 
+from typing import Any
+
 import pytest
 import torch
 from test_yuv import DEPTH_AND_SUBSAMPLING
 
-from seedvr2x.yuv import PIXEL_FORMATS, Reading, reading, to_rgb
+from seedvr2x.yuv import PIXEL_FORMATS, Reading, master_planes, reading, to_rgb
 
 GIB = 1 << 30
 
@@ -108,6 +110,71 @@ def test_the_conversion_on_the_cpu_is_the_same_for_the_nodes_dtype_and_an_int32s
     read = read_as(name, tags(name)[0], "bt709", "left")
     native, wide = (planes_of(read, d, seed=5) for d in dtypes(read.format.depth))
     assert to_rgb(native, read).view(torch.int32).equal(to_rgb(wide, read).view(torch.int32))
+
+
+# A division as the conversions make it: the dividend's dtype and device, and the divisor.
+Division = tuple[torch.dtype, torch.device, object]
+
+
+@pytest.fixture
+def divisions(monkeypatch: pytest.MonkeyPatch) -> list[Division]:
+    """Every true division of a tensor the test makes (`/` and `/=`), recorded and made."""
+    found: list[Division] = []
+    true, in_place = torch.Tensor.__truediv__, torch.Tensor.__itruediv__
+
+    def divide(self: torch.Tensor, other: Any) -> torch.Tensor:
+        found.append((self.dtype, self.device, other))
+        return true(self, other)
+
+    def divide_in_place(self: torch.Tensor, other: Any) -> torch.Tensor:
+        found.append((self.dtype, self.device, other))
+        return in_place(self, other)
+
+    monkeypatch.setattr(torch.Tensor, "__truediv__", divide)
+    monkeypatch.setattr(torch.Tensor, "__itruediv__", divide_in_place)
+    return found
+
+
+def on_the_frames_device(found: list[Division], where: torch.device) -> None:
+    """Each division of the samples by a 0-dim float32 tensor on the frames' device `where`, never
+    by a Python number, whose division CUDA makes a product with its reciprocal (the comment at
+    yuv.to_rgb's end); but the taps' positions, float64, by the subsampling's factor, 1, 2 or 4,
+    whose reciprocal is exact (yuv._taps)."""
+    assert found
+    for dtype, device, divisor in found:
+        assert device == where, (dtype, device, divisor)
+        if isinstance(divisor, torch.Tensor):
+            assert divisor.ndim == 0 and divisor.dtype == torch.float32, (dtype, divisor)
+            assert divisor.device == where, (dtype, divisor.device)
+        else:
+            assert dtype == torch.float64 and divisor in (1, 2, 4), (dtype, divisor)
+
+
+@pytest.mark.parametrize("name", DEPTH_AND_SUBSAMPLING)
+def test_every_division_of_to_rgb_is_by_a_tensor_on_the_frames_device(
+    name: str, divisions: list[Division]
+) -> None:
+    # On the CPU both divide to the same bit, so the comparison above can't see a Python number
+    # come back (impl-video-2's fix, held only by the card until the review of 2026-12-24): the
+    # frames on the meta device, where every tensor the conversion makes is the frames' device's.
+    where = torch.device("meta")
+    for tag in tags(name):
+        for location in LOCATIONS:
+            read = read_as(name, tag, MATRICES[0], location)
+            planes = [plane.to(where) for plane in planes_of(read, torch.int32, seed=0)]
+            divisions.clear()
+            out = to_rgb(planes, read)
+            assert out.device == where
+            on_the_frames_device(divisions, where)
+
+
+def test_every_division_of_master_planes_is_by_a_tensor_on_the_frames_device(
+    divisions: list[Division],
+) -> None:
+    where = torch.device("meta")
+    out = master_planes(torch.zeros((FRAMES, HEIGHT, WIDTH, 3), device=where))
+    assert out.device == where
+    on_the_frames_device(divisions, where)
 
 
 @pytest.mark.gpu

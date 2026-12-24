@@ -1357,16 +1357,20 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `_sides_refusal` in `declare`), naming its size, format and subsampling and giving the lossless
   crop (`rate.crop_remake`): the library's `tests/test_yuv.py` holds the rule, the CLI's
   `tests/test_sides.py` the words, the remake run and read back, and that nothing is planned or
-  loaded first. `to_rgb` and `master_planes` divide by 0-dim float32 tensors on the frames'
-  device, never by a Python number: CUDA's true division by a CPU scalar is a product with
-  its reciprocal, and the four divisions impl-video-2's fix had left moved 1,260 samples by
+  loaded first. `to_rgb` and `master_planes` divide the samples by 0-dim float32 tensors on the
+  frames' device, never by a Python number (the taps' positions, float64, by the subsampling's
+  factor alone, 1, 2 or 4, whose reciprocal is exact): CUDA's true division by a CPU scalar is a
+  product with its reciprocal, and the four divisions impl-video-2's fix had left moved 1,260
+  samples by
   one code in 225 of `tests/test_yuv_gpu.py`'s 252 cases (design's emulation on the CPU,
   2026-12-09; 0 once fixed); on the CPU the bits are the same (the 252 cases, the old
   conversion against the new). `core/tests/test_yuv_gpu.py` (`-m gpu`, in a process of its own)
   holds `to_rgb` on the card equal bit for bit to the CPU's for every format of the table in each
   range it reads (three sitings, two matrices, the nodes' plane dtypes and int32: the
   divisions by tensors on the frames' device, never run on a card before),
-  the same body on the CPU in the default suite, and prints its peak memory on the card for
+  the same body on the CPU in the default suite, which also holds every division of both
+  functions to that rule on the meta device (`/` and `/=` recorded: their divisors a Python number
+  again, 14 of its cases fail), and prints its peak memory on the card for
   a 1080p and a 4K frame of 8-bit 4:2:0, 10-bit 4:2:0 and 16-bit 4:4:4, a figure no plan
   counts yet. Not yet run on a card.
   `core/tests/test_yuv.py` holds the table, the rules and the conversion on closed forms (limited
