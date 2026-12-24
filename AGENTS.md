@@ -2425,10 +2425,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   fetched with the INFO line before it on Cuts' own bar,
   the detector closed after, the alpha left out, its refusals, its list into
   Upscale Video (`plans.CutList`, the shots and the cut list as a user reads it, a line a cut,
-  `Cut #1 - 0:00:01.440 (frame 36)` with the optional `frame rate` wired (FLOAT, `force_input`,
-  Get Video Components' fps; its float read as the fraction it stands for, `plans.rate_of`: the
-  float of 24000/1001 is 24000/1001 again), `Cut #1 - frame 36` unwired, `no cut: the clip is
-  one shot`, a rate no positive finite number refused before the detector runs; which its str()
+  `Cut #1 - 0:00:01.440 (frame 36)`, timed at the `VIDEO`'s own rate (no frame rate input; the
+  rate's float read as the fraction it stands for, `plans.rate_of`: the float of 24000/1001 is
+  24000/1001 again), `no cut: the clip is one shot`; which its str()
   gives and json.dumps refuses, so that ComfyUI's Preview as Text (PreviewAny) shows it,
   v0.44.0's order read: JSON, then str(); the output's tooltip saying so; the console keeping
   the probabilities and the possible cuts), its file's refusals worded for seedvr2x
@@ -2532,8 +2531,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   (`workflows/picture.json`, `clip.json`, ComfyUI's UI format): each parses, every node seedvr2x's
   or a stock one of a table read from v0.44.0, seedvr2x's sockets, outputs and widgets equal to
   their V3 schemas' in count, order and defaults, every optional input unwired but Upscale Video's
-  `cuts` (optional, recommended by its tooltip, so the clip example wires it) and Cuts' `frame
-  rate` (wired from Get Video Components' fps, the cut list's times), each optional socket saved
+  `cuts` (optional, recommended by its tooltip, so the clip example wires it), Cuts with no frame
+  rate input (the cut list timed at the video's own rate), each optional socket saved
   hollow (`shape` 7) and no required one, every link
   joining an output to an input of its type, Models wired into the upscale node and no Tuning
   node, no text display (no Preview as Text node, no STRING link, no text output, the counters
