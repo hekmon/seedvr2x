@@ -990,8 +990,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   frame number (the four `QUALITY` spells), a line `0 LEVEL` the first shot's, the numbers and times
   after the number ignored (`_NUMBER`, `_TIME`), any other word, a second level on a line and the
   first shot marked twice refused naming the line, a frame cut twice refused naming both lines
-  (`check_cuts` refusing cuts out of order), `0` alone refused by `check_cuts` with how to mark the
-  first shot; the file read as UTF-8 on every platform, a byte order mark at its start taken
+  (`check_order` refusing cuts out of order), `0` alone refused by `check_order` with how to mark
+  the first shot, both where the list is read (`main._listed`), before the model files and the first
+  pass, `check_cuts` asking it again beside the source's end; the file read as UTF-8 on every
+  platform, a byte order mark at its start taken
   (Windows' locale codec read it as part of the first number), one that isn't UTF-8 refused naming
   its line, `--plan FILE` writing UTF-8 with no mark. The marks are `args.marks` (set where the list
   is read, `main._listed`), the settings' `cut_levels` (`manifest.MARKS`, `[frame, level]` pairs,
@@ -1016,7 +1018,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `--plan`'s time at each `--quality` adds this job's as marked. `core/tests/ test_shotruns.py`
   holds `shot_levels`, `planned_shots` and `planned_runs` at mixed levels and one level for every
   shot as before; `test_record.py` the hash and the field; the CLI's `tests/test_job.py` the reading
-  and each refusal (the encodings and a frame cut twice too), `tests/test_timing.py` the units at
+  and each refusal (the encodings and a frame cut twice too), `tests/test_cli_run.py` a cut at 0
+  and cuts out of order refused with nothing asked of the pull and no first pass, a run and a
+  `--plan`, `tests/test_timing.py` the units at
   mixed levels, and `tests/test_levels_cli.py` a job with marks on a source of 37 frames, each
   shot's masters and `--dump-frames` equal frame for frame to the same shot in a job at its level
   alone (the window and tiles pinned in both, a reference job at deghost unwindowed), at `maximum`

@@ -176,12 +176,12 @@ def read_cuts(path: Path) -> tuple[list[int], dict[int, str]]:
     --quality's as it spells them (QUALITY), marks the shot that starts at that cut, and a line
     `0 LEVEL` the first shot (DESIGN.md, A level per shot, marked in the cut list, decided on
     2026-11-24); any other word, or a second level on a line, is refused naming the line, so that
-    a misspelt level can't pass unseen. `0` alone stays a cut at frame 0, refused (check_cuts).
+    a misspelt level can't pass unseen. `0` alone stays a cut at frame 0, refused (check_order).
 
     The file is read as UTF-8 on every platform, a byte order mark at its start taken (a
     Windows editor's; the locale's codec read it as part of the first frame number there), as
     --plan FILE writes it (UTF-8, no mark); a file that isn't is refused naming its line. A
-    frame cut twice is refused naming both lines; check_cuts refuses cuts out of order.
+    frame cut twice is refused naming both lines; check_order refuses cuts out of order.
 
     Returns the cuts and the marks: each marked shot's level, by the frame it starts at (0 for
     the first), empty for a list with no mark."""
@@ -227,7 +227,7 @@ def read_cuts(path: Path) -> tuple[list[int], dict[int, str]]:
         if levels:
             marks[frame] = levels[0]
         if not (levels and frame == 0):
-            # Frame 0 is check_cuts' to refuse, its words saying how to mark the first shot.
+            # Frame 0 is check_order's to refuse, its words saying how to mark the first shot.
             if frame in lines and frame != 0:
                 raise JobError(
                     f"{path}:{number}: frame {frame} cut again, line {lines[frame]} cutting there"
@@ -254,7 +254,20 @@ def shots_from_cuts(cuts: list[int], frames: int) -> list[Shot]:
 
 def check_cuts(cuts: Sequence[int], frames: int) -> None:
     """Refuse a cut list that isn't one of a source of `frames` frames: a cut is the first frame
-    of a shot, so it lies within the source, after frame 0, and they increase."""
+    of a shot, so it lies within the source, after frame 0, and they increase (check_order)."""
+    check_order(cuts)
+    if cuts and cuts[-1] >= frames:
+        raise JobError(
+            f"cut at frame {cuts[-1]}: the source has {frames} frames (0 to {frames - 1})"
+        )
+
+
+def check_order(cuts: Sequence[int]) -> None:
+    """Refuse what check_cuts refuses without the source's frame count: a cut at frame 0, and
+    cuts that don't increase. The command line asks it where the list is read (main._listed), so
+    that such a list is refused before the model files and the first pass (DESIGN.md, Pause and
+    resume: "what the command line alone can refuse is refused ahead of both, before the model
+    files and the first pass")."""
     previous = 0
     for cut in cuts:
         if cut == 0:
@@ -265,7 +278,3 @@ def check_cuts(cuts: Sequence[int], frames: int) -> None:
         if cut <= previous:
             raise JobError(f"cut at frame {cut} after one at {previous}: cuts must increase")
         previous = cut
-    if cuts and cuts[-1] >= frames:
-        raise JobError(
-            f"cut at frame {cuts[-1]}: the source has {frames} frames (0 to {frames - 1})"
-        )

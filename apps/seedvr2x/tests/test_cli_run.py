@@ -8042,6 +8042,54 @@ def test_cut_threshold_refused(
         assert cli._threshold(given) == value  # pyright: ignore[reportPrivateUsage]
 
 
+@pytest.mark.parametrize("plan", [False, True], ids=["run", "plan"])
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        (
+            "0\n3\n",
+            "a cut at frame 0: the first shot starts there without one; a line `0 LEVEL`, a"
+            " level's name after the 0 (standard, enhanced, maximum or deghost), marks the first"
+            " shot's level",
+        ),
+        ("4\n3\n", "cut at frame 3 after one at 4: cuts must increase"),
+    ],
+    ids=["at-0", "out-of-order"],
+)
+def test_a_cut_at_0_or_out_of_order_is_refused_before_the_model_files_and_the_first_pass(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,
+    caplog: pytest.LogCaptureFixture,
+    text: str,
+    said: str,
+    plan: bool,
+) -> None:
+    # Neither needs the source's frame count (job.check_order), so the list is refused where it
+    # is read, in check_cuts' words: nothing asked of the pull, no first pass, nothing made
+    # (DESIGN.md, Pause and resume: "what the command line alone can refuse is refused ahead of
+    # both, before the model files and the first pass").
+    from media import scan
+
+    source_path = job(tmp_path, monkeypatch)
+    asked = asked_of_the_pull(monkeypatch)
+    passes: list[Path] = []
+    command = scan.command
+
+    def commanded(path: Path, frames: str | None = None) -> list[str]:
+        passes.append(path)
+        return command(path, frames)
+
+    monkeypatch.setattr(scan, "command", commanded)
+    (tmp_path / "bad.txt").write_text(text)
+    planning = ("--plan", "plan.txt") if plan else ()
+    refusal = refused(tmp_path, source_path, caplog, "--cuts", "bad.txt", *planning)
+    assert said in refusal
+    assert asked == [] and passes == [] and steps.calls == []
+    assert "first pass" not in refusal
+    assert not (tmp_path / "out").exists() and not (tmp_path / "plan.txt").exists()
+
+
 def test_plan_then_run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -1095,12 +1095,15 @@ def _unmarked(args: argparse.Namespace, shots: "Sequence[Shot]") -> int:
 
 def _listed(args: argparse.Namespace) -> list[int]:
     """The cut list's cuts (--cuts; job.read_cuts), none without one, its marks kept in args.marks,
-    and --window refused where it marks no shot that has windows (_window_refused)."""
-    from job import read_cuts
+    a cut at frame 0 and cuts out of order refused (job.check_order: no frame count needed, so
+    before the model files and the first pass), and --window refused where it marks no shot that
+    has windows (_window_refused)."""
+    from job import check_order, read_cuts
 
     if not args.cuts:
         return []
     cuts, args.marks = read_cuts(args.cuts)
+    check_order(cuts)
     _window_refused(args, cuts)
     return cuts
 
