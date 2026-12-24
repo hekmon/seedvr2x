@@ -44,6 +44,7 @@ MODULES: tuple[str, ...] = (
     "stills",
     "stop",
     "timing",
+    "torch_build",
     "units",
 )
 PACKAGES: tuple[str, ...] = ("media",)

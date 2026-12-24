@@ -1,6 +1,8 @@
 """Every ffmpeg and ffprobe seedvr2x starts ends with seedvr2x (media/ffmpeg.py, ends_with_us;
 DESIGN.md, Output, Assembly, decided on 2026-10-29): killed, seedvr2x leaves none of them
-running, the user's --segment-cmd aside. The assembly's own are held by tests/test_assembled.py.
+running, the user's --segment-cmd aside; so does the child that reads torch's build list
+(torch_build.py, decided by design on 2026-12-24). The assembly's own are held by
+tests/test_assembled.py.
 
 Three ways, each on the CPU. A static scan of the source: every process it starts passes the
 hook but the segment command's shell. A child Python process that starts one at each kind of
@@ -191,8 +193,10 @@ def test_every_process_started_passes_the_hook_but_the_segment_commands_shell() 
         without += found.unhooked
         violations += found.violations
     assert not violations, violations
-    # 16 sites pass the hook today; a new one is counted here, so that it is added on purpose.
-    assert len(hooked) == 16, hooked
+    # 17 sites pass the hook today, the 17th torch_build.py's child (2026-12-24); a new one is
+    # counted here, so that it is added on purpose.
+    assert len(hooked) == 17, hooked
+    assert [each for each in hooked if each.startswith("torch_build.py:")] != [], hooked
     assert len(without) == 1 and without[0].startswith("media/writer.py:"), without
     # That one is the shell the user's command runs in.
     shell = int(without[0].split(":")[1])
@@ -526,6 +530,49 @@ def test_a_killed_run_leaves_none_of_the_ffmpeg_and_ffprobe_it_started(
     finally:
         for pid in pids:
             # It may end between the look and the kill: the test's own finding, not this one's.
+            if alive(pid):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, posix_signal.SIGKILL)
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+
+
+# What the child of torch_build runs in its place: it says its pid and waits, as the fakes do.
+SLEEPER = (
+    "import os, time; open(os.environ['FAKE_PIDS'], 'a').write(f'{os.getpid()}\\n');"
+    " time.sleep(1000)"
+)
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["hooked", "control_without"])
+@PROC
+@SIGNALS
+def test_a_killed_run_leaves_none_of_the_children_that_read_torch_s_build(
+    tmp_path: Path, fakes: dict[str, str], held: bool
+) -> None:
+    # The child that reads torch's build list (torch_build._child), its code replaced by one that
+    # waits: the child Python process that started it SIGKILLed alone, it is gone within seconds;
+    # the control, the hook replaced by none in torch_build, shows the test would see it left.
+    control = "" if held else "torch_build.ends_with_us = lambda: None\n"
+    script = f"import torch_build\n{control}torch_build.CHILD = {SLEEPER!r}\ntorch_build._child()\n"
+    child = subprocess.Popen(
+        [sys.executable, "-c", script], env=fakes, cwd=tmp_path, start_new_session=True
+    )
+    pids: list[int] = []
+    try:
+        assert waited(lambda: len(pids_of(tmp_path / "pids")) >= 1), pids_of(tmp_path / "pids")
+        pids = pids_of(tmp_path / "pids")
+        assert len(pids) == 1 and alive(pids[0]), pids
+        child.kill()
+        child.wait(timeout=30)
+        if held:
+            assert waited(lambda: not alive(pids[0])), pids
+        else:
+            time.sleep(1.5)
+            assert alive(pids[0]), pids
+    finally:
+        for pid in pids:
             if alive(pid):
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(pid, posix_signal.SIGKILL)

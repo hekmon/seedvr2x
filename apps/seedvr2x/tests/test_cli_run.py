@@ -252,8 +252,10 @@ def stand_in_model(patch: Callable[[Any, str, Any], None]) -> None:
     # Nor an NVML to list the other programs on it: a process of its own would find the
     # machine's own card shared by whatever else runs there, and be held to its free memory.
     patch(memory, "share", lambda index=0: memory.Share())
-    # Nor a driver to show it as a CUDA device before the model files (job.check_cuda_device).
+    # Nor a driver to show it as a CUDA device before the model files (job.check_cuda_device),
+    # nor to name it for torch's build to be checked against (torch_build.check): unchecked.
     patch(memory, "no_cuda_device", lambda library=None: None)
+    patch(memory, "cuda_card", lambda library=None: None)
     patch(detector, "Detector", StandInDetector)
     patch(pull, "PINNED", {**pull.PINNED, pull.DETECTOR: STAND_IN_DETECTOR})
     StandInDetector.built.clear()
@@ -1440,8 +1442,10 @@ def asked():
     sys.exit(7 if "torch" in sys.modules else 8)
 
 weights.check_models = lambda *a: None
-# The card's device count is the hidden card's here, none (job.check_cuda_device): a card's.
+# The card's device count is the hidden card's here, none (job.check_cuda_device): a card's,
+# which the driver names not (torch_build.check: unchecked).
 memory.no_cuda_device = lambda library=None: None
+memory.cuda_card = lambda library=None: None
 memory.startup = asked
 sys.exit(cli.main(sys.argv[1:]))
 """
@@ -6217,7 +6221,8 @@ def nothing_asked_of_the_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
         return lambda *arguments, **options: pytest.fail(f"asked of the GPU: {what}")
 
     monkeypatch.setattr(memory, "paravirtual", lambda: True)
-    for name in ("no_cuda_device", "startup", "probe", "card_free", "reading", "hold", "check"):
+    names = ("no_cuda_device", "cuda_card", "startup", "probe", "card_free", "reading", "hold")
+    for name in (*names, "check"):
         monkeypatch.setattr(memory, name, asked(f"memory.{name}"))
     monkeypatch.setattr(model, "nvidia_driver", asked("the driver's version, through NVML"))
     monkeypatch.setattr(cli, "_free_memory", asked("the GPU's free memory"))
@@ -6271,9 +6276,11 @@ def test_a_finished_job_asks_the_gpu_nothing(
     text = refused(tmp_path, source_path, caplog, *options, "--seed", "7")
     assert "another job than the one asked" in text and "settings.seed: 42 -> 7" in text
     # A job that isn't finished takes the GPU, and is refused where there is none: by torch's
-    # check where the driver didn't tell before the model files (job.check_cuda_device).
+    # check where the driver didn't tell before the model files (job.check_cuda_device), nor
+    # named a card for torch's build (torch_build.check).
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(memory_of_the_run(), "no_cuda_device", lambda library=None: None)
+    monkeypatch.setattr(memory_of_the_run(), "cuda_card", lambda library=None: None)
     monkeypatch.setattr(memory_of_the_run(), "startup", lambda: "backend:cudaMallocAsync")
     assert "no CUDA device" in refused(tmp_path, source_path, caplog, *JOB, output="new")
 
@@ -6494,6 +6501,74 @@ def test_no_cuda_device_is_refused_before_the_model_files(
     assert asked == [] and later == [] and steps.calls == []
     assert "first pass" not in text and "SHA-256" not in text
     assert not (tmp_path / "out").exists()
+
+
+# torch 2.14.1+cu130's build, the lock's, as torch_build's child reads it
+# (tests/test_torch_build.py).
+SHIPPED_BUILD = ("2.14.1+cu130", "13.0", ("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"))
+
+
+@pytest.mark.parametrize("plan", [False, True], ids=["run", "plan"])
+def test_a_card_torch_s_build_carries_no_code_for_is_refused_before_the_model_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,
+    caplog: pytest.LogCaptureFixture,
+    plan: bool,
+) -> None:
+    # A Pascal card, named by the driver (memory.cuda_card), on the shipped torch, whose build
+    # list a child reads (torch_build.read): refused before the pull and any model file's hashing
+    # (job.check_cuda_device, torch_build.check), as the nodes refuse it before any download,
+    # torch never imported: nothing asked of the pull, no header read, no allocator set, no first
+    # pass.
+    import torch_build
+    from seedvr2x import memory, weights
+
+    source_path = job(tmp_path, monkeypatch)
+    asked = asked_of_the_pull(monkeypatch)
+    later: list[str] = []
+    card = memory.CudaCard("NVIDIA TITAN Xp", (6, 1))
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: card)
+    monkeypatch.setattr(torch_build, "read", lambda: torch_build.Build(*SHIPPED_BUILD))
+    monkeypatch.setattr(weights, "check_models", lambda *a: later.append("check_models"))
+    monkeypatch.setattr(memory, "startup", lambda: later.append("startup") or "")
+    planning = ("--plan", "plan.txt") if plan else ()
+    text = refused(tmp_path, source_path, caplog, *JOB, *planning)
+    said = (
+        "torch 2.14.1+cu130, built for CUDA 13.0, carries code for compute capabilities 7.5, 8.0,"
+        " 8.6, 9.0, 10.0 and 12.0, none of which runs on this GPU (NVIDIA TITAN Xp, compute"
+        " capability 6.1): it needs torch built for an earlier CUDA, which seedvr2x's environment,"
+        " locked to this torch, doesn't install. No model file was downloaded or read"
+    )
+    assert said in text
+    assert asked == [] and later == [] and steps.calls == []
+    assert "first pass" not in text and "SHA-256" not in text
+    assert not (tmp_path / "out").exists() and not (tmp_path / "plan.txt").exists()
+
+
+def test_a_card_torch_s_build_runs_on_is_a_run_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, steps: Steps
+) -> None:
+    # An RTX 5090, named by the driver, on the shipped torch: the check passes and the job runs
+    # as it did, its build read once, after the device count and before the pull.
+    import torch_build
+    from seedvr2x import memory
+
+    source_path = job(tmp_path, monkeypatch)
+    order: list[str] = []
+    resolve = pull.resolve
+    card = memory.CudaCard("NVIDIA GeForce RTX 5090", (12, 0))
+    monkeypatch.setattr(
+        memory, "no_cuda_device", lambda library=None: order.append("device count") or None
+    )
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: order.append("card") or card)
+    monkeypatch.setattr(
+        torch_build, "read", lambda: order.append("build") or torch_build.Build(*SHIPPED_BUILD)
+    )
+    monkeypatch.setattr(pull, "resolve", lambda *a, **k: order.append("pull") or resolve(*a, **k))
+    assert upscale(tmp_path, source_path, "out", *JOB) == 0
+    assert steps.calls == UNINTERRUPTED
+    assert order == ["device count", "card", "build", "pull"]
 
 
 def memory_of_the_run() -> ModuleType:

@@ -276,12 +276,16 @@ def check_cuda_device() -> None:
     pulled or hashed, a video's run and a picture's alike, as the nodes refuse before any download
     (DESIGN.md, Repository and apps, the nodes' registry conditions; decided by design for the
     command line on 2026-12-24). Where the driver can't tell, torch's check after the model files
-    decides, as before."""
+    decides, as before. Then a card that torch's build carries no code for, refused there too
+    (torch_build.check: the card the driver's, torch's build list a child's, torch never imported
+    into this process before memory.startup; decided by design on 2026-12-24)."""
+    import torch_build
     from seedvr2x import memory
 
     why = memory.no_cuda_device()
     if why is not None:
         raise JobError(f"no CUDA device ({why}): seedvr2x runs on an NVIDIA card with CUDA")
+    torch_build.check()
 
 
 def check_order(cuts: Sequence[int]) -> None:

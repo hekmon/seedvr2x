@@ -102,6 +102,7 @@ def test_every_logger_is_named_for_its_layer() -> None:
         "cli.stop",
         "cli.stills",
         "cli.timing",
+        "cli.torch_build",
     }
     assert all(name.startswith("seedvr2x.") for name in named.values() if "cli" not in name)
 

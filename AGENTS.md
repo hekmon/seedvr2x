@@ -84,6 +84,9 @@ apps/seedvr2x/          the seedvr2x command: distribution seedvr2x (setuptools)
                          and a resume's checks (planner.py), saving and resume, its environment
                          record
   stills.py              a still picture's run: its options, -o, plan, load, pass, PNG or WebP
+  torch_build.py         a card torch's build carries no code for, refused before the model
+                         files: torch's build list read by a child of the interpreter and cached
+                         by torch's distribution (job.check_cuda_device asks it)
   media/                 I/O layer: ffprobe, ffmpeg pipes (its side channels: channel.py), FFV1
                          and PNG writers
   tests/                 the CLI's, with levels.py and conftest.py
@@ -1625,7 +1628,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   assembly refused for room included, then the file assembled (the start's side in
   `tests/test_cli_run.py`: the segments changed told once, a PNG segment, `--plan` saying it and
   writing nothing).
-- Every ffmpeg and ffprobe seedvr2x starts ends with it (`media/ffmpeg.py`'s `ends_with_us`), held
+- Every ffmpeg and ffprobe seedvr2x starts ends with it (`media/ffmpeg.py`'s `ends_with_us`), and
+  so does the child that reads torch's build list (`torch_build.py`, below), held
   for all of them by `tests/test_ends_with_us.py`: a static scan of the CLI's files
   (`apps/seedvr2x/`), a function (`scan`) held on its own to synthetic sources, one proof per rule
   (an aliased `subprocess` or `os`, a name imported from either, `os`'s starters by family,
@@ -1633,15 +1637,16 @@ marker. The image server, Linux's alone by its lock, has no such line.
   called, bound or in a `functools.partial`; the `subprocess` or `os` module itself bound or passed;
   asyncio's and pty's starters by name; multiprocessing whole), one leaving subprocess's exceptions,
   result type and pipe constants alone, and one counting the hooked and unhooked starts and leaving
-  plain uses alone; on the CLI's files it finds no violation, 16 starts with the hook (a new one is
-  counted on purpose) and one without, the segment command's shell, and on the library's
-  (`core/seedvr2x/`, the vendored code left out) none at all, the processes being the CLI's; `prctl`
-  resolved in the parent before any fork, the hook holding the typed C function and no `CDLL` (a
-  lookup in the child would allocate); a child process per kind of site (the startup check, probes,
-  fingerprint, packet count and the rest) with a fake ffmpeg and ffprobe on `PATH` that only wait,
-  SIGKILLed alone, and its control with the hook replaced by none in that site's module, where they
-  stay, the reader's and the writer's real ffmpeg (skipped without a build seedvr2x accepts), and
-  the segment command's shell, left running by a kill, as DESIGN.md has it. `/proc` tells the
+  plain uses alone; on the CLI's files it finds no violation, 17 starts with the hook, the 17th
+  torch_build's child (a new one is counted on purpose) and one without, the segment command's
+  shell, and on the library's (`core/seedvr2x/`, the vendored code left out) none at all, the
+  processes being the CLI's; `prctl` resolved in the parent before any fork, the hook holding the
+  typed C function and no `CDLL` (a lookup in the child would allocate); a child process per kind
+  of site (the startup check, probes, fingerprint, packet count and the rest) with a fake ffmpeg
+  and ffprobe on `PATH` that only wait, SIGKILLed alone, and its control with the hook replaced by
+  none in that site's module, where they stay, torch_build's child the same way (its code one that
+  waits), the reader's and the writer's real ffmpeg (skipped without a build seedvr2x accepts),
+  and the segment command's shell, left running by a kill, as DESIGN.md has it. `/proc` tells the
   processes left, so Linux only. Windows' twin (`_in_a_job`): on Linux, kernel32 faked (one job,
   its kill-on-close limit and the extended limits' 144 bytes, a job that can't be made refused
   saying which call); natively, a parent hard-killed (TerminateProcess) whose ffmpegs by Popen and
@@ -1850,7 +1855,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   version naming no release taken and said once), ComfyUI's device not CUDA's (the CPU in the
   words of before, an Intel card, any other by its type), no CUDA device, a card whose memory
   is the system's, a card without bfloat16, a torch whose build carries no code that runs on
-  the card (the library's `memory.runs_on`, by NVIDIA's rules as torch's own warning words them:
+  the card (the library's `memory.runs_on`, which the command line and the image server ask too,
+  below, by NVIDIA's rules as torch's own warning words them:
   a cubin on its major's capabilities from its own on, PTX on any from its own on, an
   arch-specific entry on its own alone, a family-specific one (`f`), cubin or PTX, on its major's
   from its own on;
@@ -1897,6 +1903,55 @@ marker. The image server, Linux's alone by its lock, has no such line.
   CLI's `tests/test_cli_run.py` and `tests/test_still_cli.py` the refusal, run and `--plan`, with
   nothing asked of the pull, no header read, no allocator set and no first pass, and a finished
   job asking it nothing (`nothing_asked_of_the_gpu`).
+- A card torch's build carries no code for, refused by the command line and the image server
+  before the model files, as the nodes refuse it (decided by design on 2026-12-24: on the shipped
+  torch, 2.14.1+cu130, built for sm_75 to sm_120 with no PTX, a Pascal or Volta card would pass
+  every other check and meet "no kernel image is available" at its first kernel). The card is
+  the driver's, read without torch and without a context (`memory.cuda_card`: cuInit,
+  cuDeviceGet, the compute capability's two attributes and cuDeviceGetName for CUDA's device 0,
+  torch's cuda:0; None, said at debug, where the driver names none), the rule the library's
+  (`memory.runs_on`, above), a build list that names no capability taken and said at WARNING.
+  The command line: `job.check_cuda_device` asks `torch_build.check` after the device count, so
+  only where it is asked (never by a job that takes no GPU), before `pull.resolve`; torch is not
+  imported into seedvr2x's process before `memory.startup`, so its build list is a child's
+  (`torch_build.read`: `sys.executable -P -c`, the card hidden from it, `CUDA_VISIBLE_DEVICES`
+  empty, started with `ends_with_us` and `NEW_GROUP` as ffmpeg is, a bound of 300 s), which
+  gives torch's version, its CUDA, its build list and its file; its answer kept only where that
+  torch is the distribution's (its version, and its package directory the distribution's
+  `torch/`, both resolved: a torch whose files are links, uv's `UV_LINK_MODE=symlink`, is
+  checked, another on `sys.path` refused), and cached in `torch-build.json` beside the probe's cache
+  (`probe.cache_directory`), keyed by torch's distribution read through importlib.metadata
+  without importing it (its version, the SHA-256 of its RECORD's text, its location; none
+  without RECORD, never cached then), at most `KEPT` (8) torches. Measured on 2026-12-24 (WSL2,
+  this machine's disk): the child's torch import 0.9 to 2.2 s, the CLI's venv's CUDA build and
+  the floors' CPU build alike, the interpreter's start 0.01 s, the cached answer about 10 ms at
+  most (the key alone 8.4 to 10.3 ms on the shipped CUDA build). The driver naming no card, a child failing, timing out or answering of another
+  torch, a cache unreadable, damaged (the child again, written over) or unwritable: no refusal,
+  said at debug, torch's own checks after the model files deciding. The words name the card, its
+  capability, torch's version and CUDA and the torch it needs (`memory.cuda_wanted`: an earlier
+  CUDA for an older card), which the app's environment, locked to its torch, doesn't install (nor
+  the server's image), no option, no run promised and no later version of seedvr2x. The image
+  server: `main.bring_up` asks `service.check_build` before `service.check_files`, torch read in
+  its own process (`service.torch_build`, the seam its tests stand in: `get_arch_list`, no CUDA
+  call; `memory.startup` came first, in `main._environment`), no child and no cache, refused as a
+  `Refusal` in its own words, the start ending with 1. `library_fixtures.no_driver_asked`,
+  `test_cli_run.stand_in_model` and the image server's `serving.quiet_driver` stand the driver's
+  card in as None (nothing checked); `core/tests/test_memory.py` holds `cuda_card` on a stand-in
+  library (the calls in order, each failing, both platforms' names, no library), in a process of
+  its own on the hidden card (None, torch never imported) and, `-m gpu`, against torch's reading
+  (not yet run on a card); the CLI's `tests/test_torch_build.py` the check and its words, torch
+  never imported, the cache (another version, RECORD or location another key, both kept, the
+  oldest dropped past `KEPT`, eleven damages each asking the child again and written over, an
+  unwritable directory, a torch without RECORD never cached), the child's command and
+  environment, a child failing or answering of another torch, a torch of linked files (each file,
+  or `torch/` itself) taken and another beside it refused, and the real child on this
+  environment's torch; `tests/test_cli_run.py` and `tests/test_still_cli.py` the refusal, run and
+  `--plan`, nothing pulled, no header read, no allocator set and no first pass, and a supported
+  card's job as before, its card and build asked after the device count and before the pull;
+  `tests/test_ends_with_us.py` the child counted among the hooked starts (17) and gone with a
+  killed seedvr2x, its control left; the server's `tests/test_service.py` the start refused
+  before the pull and the machine, `serve`'s exit 1 and line, a supported card's start as
+  before, and the in-process reading of torch.
 - The card read on Windows itself (`seedvr2x/memory.py`: `NVML_WINDOWS`, `CUDA_WINDOWS`,
   `_libraries`, `_unread`): NVML through `nvml.dll` (System32, or NVSMI's directory) and the
   driver through `nvcuda.dll`, the probe's too; a reading NVML can't make said at INFO the first

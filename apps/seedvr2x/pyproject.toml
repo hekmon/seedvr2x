@@ -63,6 +63,7 @@ py-modules = [
     "stills",
     "stop",
     "timing",
+    "torch_build",
     "units",
 ]
 packages = ["media"]

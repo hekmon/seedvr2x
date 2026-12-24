@@ -1116,6 +1116,119 @@ def test_serve_makes_the_card_only_once_it_listens(
     assert seen == [503]
 
 
+# ---- A card torch's build carries no code for -------------------------------------------------
+
+# torch 2.14.1+cu130's, the server's lock's: its version, CUDA and build list.
+SHIPPED_BUILD = ("2.14.1+cu130", "13.0", ("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"))
+PASCAL = memory.CudaCard("NVIDIA TITAN Xp", (6, 1))
+
+
+def built(monkeypatch: pytest.MonkeyPatch, card: memory.CudaCard | None) -> list[str]:
+    """The driver's card and torch's build stood in (memory.cuda_card, service.torch_build), and
+    the model files' pull and the card made recorded: what was asked, in order."""
+    asked: list[str] = []
+    resolve = pull.resolve
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: asked.append("card") or card)
+    monkeypatch.setattr(services, "torch_build", lambda: asked.append("build") or SHIPPED_BUILD)
+    monkeypatch.setattr(pull, "resolve", lambda *a, **k: asked.append("pull") or resolve(*a, **k))
+    return asked
+
+
+def test_a_card_torch_s_build_carries_no_code_for_refuses_the_start_before_any_model_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cpu_models: model.Models
+) -> None:
+    """A Pascal card, named by the driver, on the server's torch: the start refused in the
+    server's words (service.check_build) before the model files are pulled or read and before the
+    card's reads are made (the machine), as the nodes and the command line refuse it (design,
+    2026-12-24)."""
+    asked = built(monkeypatch, PASCAL)
+    machine = StandIn(cpu_models)
+    with live(monkeypatch, tmp_path, cpu_models, ready=False, machine=machine) as server:
+        with pytest.raises(Refusal) as refused:
+            main.bring_up(server.running)
+        assert str(refused.value) == (
+            "torch 2.14.1+cu130, built for CUDA 13.0, carries code for compute capabilities 7.5,"
+            " 8.0, 8.6, 9.0, 10.0 and 12.0, none of which runs on this GPU (NVIDIA TITAN Xp,"
+            " compute capability 6.1): it needs torch built for an earlier CUDA, which the image"
+            " server's environment and its image, locked to this torch, don't install. No model"
+            " file was downloaded or read"
+        )
+        assert asked == ["card", "build"]
+        assert server.service.files is None and machine.reserves == []
+        assert server.service.state is services.State.STARTING
+
+
+def test_serve_refuses_such_a_card_with_1_before_the_card_s_reads(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import signal
+
+    asked = built(monkeypatch, PASCAL)
+    made: list[str] = []
+
+    def factory() -> Any:
+        made.append("machine")
+        raise AssertionError("the card's reads made")
+
+    monkeypatch.setattr(signal, "signal", lambda *args: None)
+    with caplog.at_level(logging.ERROR, logger="imgserver.main"):
+        code = main.serve(options(tmp_path), None, ("127.0.0.1", 0), factory, Metrics())
+    assert code == 1 and asked == ["card", "build"] and made == []
+    (line,) = [each.getMessage() for each in caplog.records if each.name == "imgserver.main"]
+    assert line.startswith("torch 2.14.1+cu130, built for CUDA 13.0, carries code for")
+    assert line.endswith("No model file was downloaded or read; the server stops")
+
+
+def test_a_card_torch_s_build_runs_on_starts_as_before(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cpu_models: model.Models
+) -> None:
+    asked = built(monkeypatch, memory.CudaCard("NVIDIA GeForce RTX 5090", (12, 0)))
+    with live(monkeypatch, tmp_path, cpu_models) as server:
+        assert server.service.state is services.State.READY
+    assert asked == ["card", "build", "pull"]
+
+
+def test_a_card_the_driver_doesn_t_name_asks_nothing_of_torch_s_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cpu_models: model.Models
+) -> None:
+    asked = built(monkeypatch, None)
+    with live(monkeypatch, tmp_path, cpu_models) as server:
+        assert server.service.state is services.State.READY
+    assert asked == ["card", "pull"]
+
+
+@pytest.mark.parametrize("arches", [(), ("gfx90a", "sm_x")])
+def test_a_build_list_that_names_no_capability_is_taken_and_said_at_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, arches: tuple[str, ...]
+) -> None:
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: PASCAL)
+    monkeypatch.setattr(services, "torch_build", lambda: ("2.14.1+cpu", "", arches))
+    with caplog.at_level(logging.WARNING, logger="imgserver.service"):
+        services.check_build()
+    assert [(each.levelno, each.getMessage()) for each in caplog.records] == [
+        (
+            logging.WARNING,
+            f"torch 2.14.1+cpu names no compute capability it was built for ({arches!r}): taken"
+            " as one that runs on the GPU",
+        )
+    ]
+
+
+def test_torch_s_build_is_read_in_process_without_asking_the_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The real seam, the card hidden: torch's own version, CUDA and build list, and no call that
+    # asks the device.
+    for name in ("is_available", "device_count", "get_device_capability", "init"):
+        monkeypatch.setattr(
+            torch.cuda, name, lambda *a, name=name: pytest.fail(f"torch.cuda.{name} asked")
+        )
+    version, cuda, arches = services.torch_build()
+    assert version == str(torch.__version__)
+    assert cuda == str(torch.version.cuda or "")
+    assert arches == tuple(torch.cuda.get_arch_list())
+
+
 # ---- The smaller DiT files the start's plan names ----------------------------------------------
 
 FULL_HD = (1920, 1080)

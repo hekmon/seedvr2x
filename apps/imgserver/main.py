@@ -436,13 +436,15 @@ def launch(
 
 
 def bring_up(running: Running, machine: "Callable[[], Machine] | None" = None) -> None:
-    """The start, listening: the model files checked, the card's reads made (`machine`, where
+    """The start, listening: a card torch's build carries no code for refused (service.check_build,
+    before any model file), the model files checked, the card's reads made (`machine`, where
     the server was launched without them), the card read, the plan and the reservation made, the
     models loaded, the warm-up run. Refusal or service.Failed where it is refused."""
     import service as services
     from seedvr2x import record
 
     service = running.service
+    services.check_build()
     files = service.check_files()
     if service.machine is None:
         assert machine is not None

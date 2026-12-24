@@ -138,6 +138,53 @@ class Machine(Protocol):
     def watched(self, models: "Models") -> Any: ...
 
 
+def torch_build() -> tuple[str, str, tuple[str, ...]]:
+    """torch's version ("2.14.1+cu130"), the CUDA it was built with ("13.0"; empty for a build
+    without CUDA) and its build list ("sm_75", ..., "sm_120"), read in this process, where main has
+    set the allocator (memory.startup) before torch's import: no CUDA call, get_arch_list reading
+    the build's flags (torch/cuda/__init__.py in 2.14.1). The seam the tests stand in."""
+    import torch
+
+    arches = tuple(str(each) for each in torch.cuda.get_arch_list())
+    return str(torch.__version__), str(torch.version.cuda or ""), arches
+
+
+def check_build() -> None:
+    """Refuse a card that torch's build carries no code for (memory.runs_on), at the start before
+    any model file is pulled or read, as the nodes and the command line refuse one (design,
+    2026-12-24): on the server's torch, 2.14.1+cu130, whose build list is sm_75 to sm_120 with no
+    PTX, a Pascal or Volta card would pass the card's checks (Card) and meet a CUDA error at its
+    first kernel, after its models were read. The card is the driver's (memory.cuda_card, the
+    first CUDA device, which Card runs on); where it names none, nothing is refused, said at debug,
+    and Card's own checks decide. A build list that names no capability is taken, said at
+    WARNING, as torch's own check takes an empty one."""
+    card = memory.cuda_card()
+    if card is None:
+        logger.debug("torch's build not checked against the GPU: its driver named no card")
+        return
+    version, cuda, arches = torch_build()
+    built = memory.built_for(arches)
+    if not built:
+        logger.warning(
+            "torch %s names no compute capability it was built for (%r): taken as one that runs"
+            " on the GPU",
+            version,
+            arches,
+        )
+        return
+    if memory.runs_on(arches, card.capability):
+        return
+    major, minor = card.capability
+    with_cuda = f", built for CUDA {cuda}," if cuda else ""
+    raise Refusal(
+        f"torch {version}{with_cuda} carries code for {memory.capabilities_said(built)}, none of"
+        f" which runs on this GPU ({card.name}, compute capability {major}.{minor}): it needs"
+        f" torch built for {memory.cuda_wanted(built, card.capability)}, which the image server's"
+        " environment and its image, locked to this torch, don't install. No model file was"
+        " downloaded or read"
+    )
+
+
 class Card:
     """The machine's first CUDA device, through torch: imported here, after main set the
     allocator (memory.startup)."""

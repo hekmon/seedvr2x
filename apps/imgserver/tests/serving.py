@@ -297,6 +297,7 @@ def quiet_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     started in a fixture of a wider scope than a test: the driver is asked nothing."""
     monkeypatch.setattr(memory, "paravirtual", lambda: False)
     monkeypatch.setattr(memory, "NVML", "libnvidia-ml.so.none-in-a-cpu-test")
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: None)
     for name in memory.VARIABLES:
         monkeypatch.delenv(name, raising=False)
     state = (("_spills", False), ("_native", False), ("_limit", None), ("_footing", None))

@@ -65,6 +65,10 @@ def no_driver_asked(
         # The stand-in's card is a CUDA device to the apps' first check, the card hidden or not
         # (memory.no_cuda_device; test_memory.py holds the real one).
         monkeypatch.setattr(memory, "no_cuda_device", lambda library=None: None)
+        # Nor does its driver name it (memory.cuda_card): the apps' check of torch's build
+        # against the card has no capability to judge, and asks nothing of torch's build, unless
+        # a test gives one (test_memory.py holds the real one).
+        monkeypatch.setattr(memory, "cuda_card", lambda library=None: None)
         for name in memory.VARIABLES:
             monkeypatch.delenv(name, raising=False)
     state = (("_spills", False), ("_native", False), ("_limit", None), ("_footing", None))

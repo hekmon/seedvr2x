@@ -80,7 +80,10 @@ Both start from the source, one video file, and differ only at the end.
   version 0.2.0.
 - **An NVIDIA driver of the 580 series or later** (580.65.06 on Linux; under WSL2, the
   Windows driver), which PyTorch's CUDA 13.0 build needs, and a card that CUDA 13 supports:
-  NVIDIA's release notes list them.
+  NVIDIA's release notes list them. seedvr2x refuses, before it downloads or reads a model file,
+  a machine with no CUDA device and a card its torch carries no code for (a Pascal or Volta card
+  with the torch it ships, built for compute capabilities 7.5 to 12.0 with no PTX), naming the
+  card and the build.
 - **A CUDA GPU**: one NVIDIA card per job. What counts is the memory free at the start, not the
   card's size: at least 6.58 GiB for a 1080p output and 11.64 GiB for 4K on a Linux card nothing
   else uses, and 6.08 and 14.83 GiB on a run held to the card, [under

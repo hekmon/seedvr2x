@@ -1895,6 +1895,42 @@ def test_no_cuda_device_is_refused_for_a_picture_before_the_model_files(
     assert later == [] and not machine.loads and not (tmp_path / "out.png").exists()
 
 
+@pytest.mark.parametrize("plan", [False, True], ids=["run", "plan"])
+def test_a_card_torch_s_build_carries_no_code_for_is_refused_for_a_picture_before_the_model_files(
+    machine: Machine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    plan: bool,
+) -> None:
+    # As a video's run (test_cli_run.py): a Volta card, named by the driver, on the shipped
+    # torch, whose build list a child reads (torch_build.check): the picture is refused before the
+    # pull and any model file's header or hash, the allocator never set, nothing loaded or written.
+    import torch_build
+    from seedvr2x import memory, pull
+
+    later: list[str] = []
+    card = memory.CudaCard("Tesla V100-SXM2-16GB", (7, 0))
+    arches = ("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120")
+    monkeypatch.setattr(memory, "cuda_card", lambda library=None: card)
+    monkeypatch.setattr(
+        torch_build, "read", lambda: torch_build.Build("2.14.1+cu130", "13.0", arches)
+    )
+    monkeypatch.setattr(pull, "resolve", lambda *a, **k: later.append("pull.resolve"))
+    monkeypatch.setattr(weights, "check_models", lambda *a: later.append("check_models"))
+    monkeypatch.setattr(memory, "startup", lambda: later.append("startup") or "")
+    options = ("--plan",) if plan else ()
+    caplog.clear()
+    assert run(machine, make_picture(tmp_path / "in.png"), tmp_path / "out.png", *options) == 1
+    said = (
+        "none of which runs on this GPU (Tesla V100-SXM2-16GB, compute capability 7.0): it needs"
+        " torch built for an earlier CUDA, which seedvr2x's environment, locked to this torch,"
+        " doesn't install. No model file was downloaded or read"
+    )
+    assert said in caplog.text
+    assert later == [] and not machine.loads and not (tmp_path / "out.png").exists()
+
+
 # Lossless WebP ----------------------------------------------------------------------------------
 
 
