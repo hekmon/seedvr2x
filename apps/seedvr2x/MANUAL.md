@@ -1611,6 +1611,23 @@ The plan counts all of this against the host's available memory, a container's l
 included. A job it can't fit, or whose copies the host won't pin, is refused before the run,
 naming the memory it needs, part by part.
 
+**The last rungs.** A job that fits no other way is planned again with what costs time and
+nothing else, each said in a line of its own with its cost:
+
+- **The decoder's tail a frame at a time,** where the decode is what doesn't fit: the decoder's
+  last blocks, after its last temporal upsampling, run a frame at a time, their peak 20 to 27%
+  lower, the decode 1.06 to 1.17 times as long. Its frames are the plain decoder's in tiles of
+  640 to 896, 1024 and 1088 px, and other in tiles of 512, 576 and 960, the same in every run; a
+  frame decoded on its own, at `deghost`, gave the same bits with it and without, where measured.
+- **The VAE's least room,** under PyTorch's expandable segments on a held run, where it was
+  measured: the room each VAE pass leaves free lowered from 1.25 GiB to 0.5, its decode about
+  1.2 times as long.
+
+A plan refused for its decode takes the tail, then the room too; one refused for its encode
+takes the room, then the tail where the decode is short next. A refusal beyond them, or a pin's,
+says the rungs its figure counts. `--compile` takes neither, unmeasured there: a compiled job only
+a rung would fit is refused, saying that it runs without `--compile`.
+
 **What a small card can't run:** a size whose smallest window or smallest tiles don't fit,
 counted from what is free at the start, not from the card's size. 4K takes 11.64 GiB free on
 a card alone, 14.83 on a run held to the card, and 1080p 6.58 and 6.08 ([the plan](#the-plan)):
