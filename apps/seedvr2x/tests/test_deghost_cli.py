@@ -362,6 +362,47 @@ def test_a_runs_tiles_are_the_frames_by_the_plan_and_its_level(
         assert passes(manifest, replace(plan, frame_tiles=None), index) == own
 
 
+@pytest.mark.parametrize("quality", ["deghost", "standard"])
+def test_a_frame_alones_tiled_pass_keeps_its_scratch_in_memory(
+    tmp_path: Path, quality: str
+) -> None:
+    # The 96 GB card at 1080p (94.26 GiB free, a driver that refuses): the plan's own passes
+    # untiled, a frame alone's in 1280/832-px tiles; at deghost and for the frames of a shot
+    # marked deghost beside a packed one, a frame's pass takes its store in system memory, the
+    # plan's allowance a frame's scratch (shot_plan._kept), where with none it was a file in the
+    # shot's directory, made, mapped and removed at every frame (review, 2026-12-24).
+    import planner
+    from seedvr2x.frames import padded_size
+    from seedvr2x.shot_plan import Pins
+    from seedvr2x.shotruns import planned_shots, shot_levels
+    from seedvr2x.shots import Shot
+    from units import Units
+
+    marks = {} if quality == "deghost" else {3: "deghost"}
+    manifest = marked(tmp_path, [3, 4], quality, marks)
+    shots = [Shot(0, 3), Shot(3, 7)]
+    levels = shot_levels(shots, quality, marks)
+    plan, _ = planner.plan(
+        round(94.26 * 1024**3), (1080, 1920), planned_shots(shots, levels), Pins(),
+        64 * 1024**3, split=True, alone=quality != "deghost",
+    )  # fmt: skip
+    assert (plan.encode_tiles, plan.decode_tiles) == (None, None)
+    assert plan.frame_tiles == FrameTiles(Tiles(1280), Tiles(832))
+    units = Units(tmp_path / "job", manifest)
+    padded = padded_size((1080, 1920))
+    index = len(manifest.runs) - 1  # the frames alone's run: a shot's at deghost, the marked one
+    encode, decode = run._passes(manifest, plan, index)  # pyright: ignore[reportPrivateUsage]
+    assert (encode, decode) == (Tiles(1280), Tiles(832))
+    for tiles in (encode, decode):
+        store = run._scratch(units, index, tiles, plan.scratch_allowance)  # pyright: ignore[reportPrivateUsage]
+        assert store is not None and store.where(1, padded) == "system memory"
+        with store.store(1, padded):
+            assert not (tmp_path / "job").exists()
+        # With the allowance of before, none: a file beside the units.
+        before = run._scratch(units, index, tiles, 0)  # pyright: ignore[reportPrivateUsage]
+        assert before is not None and before.where(1, padded) != "system memory"
+
+
 def test_a_frames_window_files_are_named_past_9999() -> None:
     # A shot of each frame alone has a window a frame: past 9,999 frames, 5 digits, a unit file
     # still (resume.UNIT_FILE), as the latents of 6 digits and more are.

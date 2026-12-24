@@ -242,7 +242,7 @@ class Peaks:
     dit: int  # the longest window's (dit_peak)
     decode: int
     host: int  # the system memory the plan takes, a shot's (`shot`) and the scratch's in it
-    scratch: int  # the scratch of the longest shot's tiled passes; 0 untiled
+    scratch: int  # the longest tiled shot's scratch, a frame's at least where it tiles; 0 untiled
     window: int  # the longest window the job really runs, in latents
     tokens: int  # the DiT's tokens per latent
     # How `free` was read: what the driver reported free to the process, what the whole card had
@@ -1100,11 +1100,6 @@ def _planned(
             instead=window,
             shortfall=shortfall,
         )
-    if recorded is None:
-        # The frames alone's tiles, chosen beside the place made, which fits them (_alone); a
-        # recorded plan keeps its own, its place made around them (_around).
-        frames = pins if job.frame_pins is None else job.frame_pins
-        made = replace(made, frame_tiles=_alone(job, made, frames))
     return made, replace(_peaks(job, made), shortened=shortened, shrunk=shrunk)
 
 
@@ -1186,6 +1181,16 @@ def _made(
                 start.encode_tiles, start.decode_tiles, *_host_short(job, start, host_available)
             )
             made, refused = kept, _unfit(job, kept, host_available)
+    if recorded is None and refused is None:
+        # The frames alone's tiles, chosen beside the place made, which fits them (_alone); a
+        # recorded plan keeps its own, its place made around them (_around). Then the scratch's
+        # allowance again, which counts a frame's where they tile a pass and the plan's own
+        # passes don't (_kept), and the plan judged with it: a host it no longer fits is one
+        # only where the run keeps its scratch in system memory whole (_allowance).
+        frames = pins if job.frame_pins is None else job.frame_pins
+        made = replace(made, frame_tiles=_alone(job, made, frames))
+        made = replace(made, scratch_allowance=_allowance(job, made, host_available))
+        refused = _unfit(job, made, host_available)
     return made, refused, shrunk
 
 
@@ -2423,9 +2428,19 @@ def held_said(job: _Job, latents: int) -> str:
 def _kept(job: _Job, plan: Plan) -> int:
     """The scratch of the job's longest shot under the plan, in bytes (scratch); 0 when neither
     pass is tiled. One pass's: the encode's and the decode's are the same size, and never open
-    together."""
+    together. Where a frame alone's pass is tiled (Plan.frame_tiles), a frame's at least: the
+    frames' tiles are chosen apart from the plan's own (_alone), and since their cap (2026-12-04)
+    a plan whose own passes are untiled tiles them, each frame then making, mapping and removing
+    a scratch file a pass beyond an allowance of 0 (the 96 GB card at 1080p, 1280/832, at
+    `deghost`): a 1080p store took 634 ms as a file on a Windows drive under WSL2 against 75 ms
+    in memory, 8.3 against 2.6 ms on tmpfs, /dev/shm (design's review, 2026-12-24, the command
+    line's Scratch)."""
     tiled = plan.encode_tiles is not None or plan.decode_tiles is not None
-    return peaks.scratch(job.padded, job.frames) if tiled else 0
+    own = peaks.scratch(job.padded, job.frames) if tiled else 0
+    frames = plan.frame_tiles
+    if frames is None or (frames.encode is None and frames.decode is None):
+        return own
+    return max(own, peaks.scratch(job.padded, 1))
 
 
 def _allowance(job: _Job, plan: Plan, host_available: int | None) -> int:
@@ -2433,8 +2448,8 @@ def _allowance(job: _Job, plan: Plan, host_available: int | None) -> int:
     (Plan.scratch_allowance), a larger one going to its file: half of what the host has
     available once the pinned copies and what the run holds of a shot at the most (_shot_held)
     are counted, and no more than the longest tiled shot needs (DESIGN.md, Memory planner, Host
-    RAM: provisional, until measured on a consumer host); 0 when no pass is tiled. It shapes no
-    bit.
+    RAM: provisional, until measured on a consumer host), a frame's where only a frame alone's
+    pass is tiled (_kept); 0 when no pass is tiled. It shapes no bit.
 
     PROVISIONAL (implementation, 2026-10-11), two choices DESIGN.md doesn't make. No more either
     than what the host has left once the process's own memory is counted with them

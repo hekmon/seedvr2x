@@ -848,10 +848,13 @@ def said(
     if predicted.scratch:
         # A scratch over the allowance goes whole to its file (scratch.Scratch).
         allowed = plan.scratch_allowance
+        # The plan's own passes untiled, the scratch is a frame alone's (shot_plan._kept): the
+        # packed shots keep none.
+        own_tiled = plan.encode_tiles is not None or plan.decode_tiles is not None
         over = sum(
             number
             for count, number in windowed_frames.items()
-            if peaks.scratch(job.padded, count) > allowed
+            if own_tiled and peaks.scratch(job.padded, count) > allowed
         )
         frames_tiled = plan.frame_encode_tiles is not None or plan.frame_decode_tiles is not None
         if alone and frames_tiled and peaks.scratch(job.padded, 1) > allowed:
@@ -865,10 +868,11 @@ def said(
         whose = "the longest tiled shot"
         if alone and not each and frames_tiled:
             whose = "the longest tiled shot, or a frame where each frame's pass goes alone"
-        if framed:
+        if framed or not own_tiled:
             # Each frame's pass is a shot of one frame's (shotruns.planned_shots): each frame's
             # pass alone where any shot takes each frame alone, a packed shot of one frame's
-            # where none does (design's third review of impl-fix-6, R3-L2, 2026-12-02).
+            # where none does (design's third review of impl-fix-6, R3-L2, 2026-12-02); a frame
+            # alone's too where the plan's own passes, the packed shots', are untiled.
             whose = "a frame, each frame's pass alone" if alone else "a frame, each shot's one"
             where = "over it, it goes whole to a memory-mapped file" if over else "which holds it"
         if framed and not frames_tiled:

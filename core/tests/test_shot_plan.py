@@ -3692,6 +3692,49 @@ def test_a_card_that_holds_the_whole_frame_gives_its_frames_the_capped_tiles(
         assert predicted.need(phase) <= predicted.budget, phase
 
 
+@pytest.mark.parametrize("target", [HD, (720, 1280)])
+@pytest.mark.parametrize("mixed", [False, True], ids=["deghost", "mixed"])
+def test_a_frame_alones_tiled_pass_is_allowed_its_scratch_in_memory(
+    target: tuple[int, int], mixed: bool
+) -> None:
+    # The 96 GB card: the plan's own passes untiled, a frame alone's tiled (1280/832 at 1080p,
+    # whole/832 at 720p): the allowance a frame's scratch, which the plan counted as none before,
+    # each frame's tiled pass then a file made, mapped and removed (review, 2026-12-24). At
+    # deghost, and in a job whose packed shot of 100 frames, untiled, sits beside frames alone.
+    planned = [Shot(0, 1), Shot(1, 101)] if mixed else [Shot(0, 1)]
+    frame = peaks.scratch(padded_size(target), 1)
+    for host in (64 * GIB, None):
+        made, predicted = shot_plan.plan(
+            BOX_19, target, planned, NO_PINS, host, split=True, alone=mixed
+        )
+        assert (made.encode_tiles, made.decode_tiles) == (None, None)
+        assert made.frame_tiles is not None and made.frame_tiles.decode == Tiles(832)
+        assert made.scratch_allowance == predicted.scratch == frame
+    # A host short of it keeps the allowance bounded as before: half of what is left once the
+    # rest is counted, never past the process's own (_allowance), never a refusal.
+    made, predicted = shot_plan.plan(
+        BOX_19, target, planned, NO_PINS, 64 * GIB, split=True, alone=mixed
+    )
+    rest = shot_plan.HOST_RESIDENT + predicted.shot
+    short = rest + frame // 3
+    made, predicted = shot_plan.plan(
+        BOX_19, target, planned, NO_PINS, short, split=True, alone=mixed
+    )
+    assert made.scratch_allowance == frame // 3 and predicted.host == short
+
+
+def test_a_frame_alones_scratch_in_memory_counts_in_the_host() -> None:
+    # A clip in memory (in_memory: clip.py) keeps a frame alone's tiled scratch in system memory
+    # whole: the plan counts it, and a host short of it by a byte refuses the plan.
+    frame = peaks.scratch(padded_size(HD), 1)
+    made, predicted = shot_plan.plan(BOX_19, HD, [Shot(0, 1)], NO_PINS, None, in_memory=True)
+    assert made.scratch_allowance == predicted.scratch == frame
+    host = predicted.host
+    assert shot_plan.plan(BOX_19, HD, [Shot(0, 1)], NO_PINS, host, in_memory=True)[0] == made
+    with pytest.raises(HostShort, match="for a tiled shot's scratch"):
+        shot_plan.plan(BOX_19, HD, [Shot(0, 1)], NO_PINS, host - 1, in_memory=True)
+
+
 def test_a_frames_largest_tiles_under_the_cap_are_taken_as_before(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

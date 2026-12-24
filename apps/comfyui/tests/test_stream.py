@@ -897,6 +897,38 @@ def test_a_tiled_scratch_beyond_its_allowance_is_a_file_removed_once_unmapped(
     assert not workspace.root.exists()
 
 
+def test_a_frame_alones_tiled_pass_keeps_its_scratch_in_memory(tmp_path: Path) -> None:
+    """At deghost on the 96 GB card at 1080p (94.26 GiB free, a driver that refuses) the plan's own
+    passes are untiled and a frame alone's tiled, 1280/832 px: the plan allows a frame's scratch
+    (shot_plan._kept), so that each frame's pass (stream._frames_alone, its Passes' one_frame)
+    keeps its store in system memory, no file made in the run's directory; with the allowance of
+    before, none, each frame's tiled pass made, mapped and removed a file (review, 2026-12-24)."""
+    from seedvr2x import weights
+    from seedvr2x.memory import Reading
+    from seedvr2x.passes import FrameTiles, Tiles
+
+    free = round(94.26 * 1024**3)
+    planner = nodes.clip_planner(plans.Settings(), (1080, 1920), [Shot(0, 30)], 0, "deghost")
+    made, _ = planner(Reading(free, None, free, False), None, weights.DIT_7B, False).plan
+    assert (made.encode_tiles, made.decode_tiles) == (None, None)
+    assert made.frame_tiles == FrameTiles(Tiles(1280), Tiles(832))
+    passes = stream.Passes(
+        made.window,
+        made.encode_tiles,
+        made.decode_tiles,
+        made.tail_frames,
+        made.scratch_allowance,
+        made.frame_tiles,
+    ).one_frame()
+    padded = sizes.padded_size((1080, 1920))
+    with stream.Workspace(tmp_path / "seedvr2x") as workspace:
+        scratch = stream.FileScratch(workspace, passes.allowance)
+        assert scratch.where(1, padded) == "system memory"
+        with scratch.store(1, padded):
+            assert not list(workspace.root.glob("scratch-*"))
+        assert "a file of" in stream.FileScratch(workspace, 0).where(1, padded)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows' mapping sets the file's end there")
 def test_a_scratch_file_s_room_is_reserved_by_the_library(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -2674,3 +2674,31 @@ def test_the_system_memory_line_names_a_run_that_holds_the_most_as_a_run() -> No
         lines = planner.said(made, predicted, "a card", HD, shots, Pins(window=20), quality=quality)
         (line,) = [each for each in lines if each.startswith("plan: system memory: ")]
         assert whose in line, line
+
+
+def test_the_scratch_line_of_a_frame_alone_beside_untiled_packed_shots() -> None:
+    # On the 96 GB card at 1080p, a packed shot untiled beside a shot marked deghost, whose frames
+    # go alone in 1280/832-px tiles: the scratch is a frame's, in memory (shot_plan._kept), and
+    # the line says so; before, it said the packed shot's scratch went to a file, which it never
+    # did, its passes untiled (review, 2026-12-24).
+    from seedvr2x.shotruns import planned_runs
+
+    shots, levels = [Shot(0, 3), Shot(3, 7)], ["standard", "deghost"]
+    made, predicted = planner.plan(
+        round(94.26 * GIB),
+        HD,
+        planned_shots(shots, levels),
+        Pins(),
+        64 * GIB,
+        split=True,
+        alone=True,
+        runs=planned_runs(levels, 2),
+    )
+    assert (made.encode_tiles, made.decode_tiles) == (None, None)
+    lines = planner.said(made, predicted, "a card", HD, shots, Pins(), levels=levels, unmarked=1)
+    (line,) = [each for each in lines if each.startswith("plan: scratch: ")]
+    assert line == (
+        "plan: scratch: what a tiled pass keeps of the shot's frames between its tiles: 0.01 GiB"
+        " for a frame, each frame's pass alone; in system memory up to an allowance of 0.01 GiB,"
+        " which holds it"
+    )

@@ -1118,9 +1118,19 @@ marker. The image server, Linux's alone by its lock, has no such line.
   with the frame's allowance their tiled decodes kept their scratch in files beside the job, on
   a Windows drive under WSL2 1.608 s a frame against 0.599, and `standard`'s time came out 77%
   long (DESIGN.md, Each frame on its own, "The other levels' times in its plan", RTX 5090,
-  2026-11-22); the frames alone keep the plan's allowance. `tests/test_timing.py` holds the
-  allowance and each store's place at 1080p and 4K (13 frames' 165,335,040 and 656,547,840 bytes,
-  in memory) without a pass of that size, the frames alone's the frame's, a packed plan's short
+  2026-11-22); the frames alone keep the plan's allowance, which counts a frame's scratch where
+  their tiles tile a pass and the plan's own passes don't (`shot_plan._kept`, the allowance made
+  again once they are chosen, bounded as before, a clip's scratch in system memory whole counted
+  in the host; design, 2026-12-24: on the 96 GB card at 1080p at `deghost`, its own passes
+  untiled and the frames' 1280/832 px, an allowance of 0 made, mapped and removed a file in each
+  frame's tiled pass, a 1080p store 634 ms as a file on a Windows drive under WSL2 against 75 in
+  memory, 8.3 against 2.6 on tmpfs, /dev/shm): `core/tests/test_shot_plan.py` the allowance at
+  1080p and 720p, at `deghost` and with a shot marked so, and the host's refusal in memory,
+  `tests/test_deghost_cli.py` a run's frame alone keeping its scratch in memory,
+  `tests/test_planner.py` the scratch line a frame's beside packed shots untiled, the nodes'
+  `tests/test_stream.py` no scratch file. `tests/test_timing.py` holds the allowance and each
+  store's place at 1080p and 4K (13 frames' 165,335,040 and 656,547,840 bytes, in memory)
+  without a pass of that size, the frames alone's the frame's, a packed plan's short
   allowance still a file in the calibration's directory, the encode's second length within it,
   and the models the same either way on `Steady`; `tests/test_deghost_cli.py` the switch told
   by a run and a `--plan` at deghost and not at standard.
@@ -1179,7 +1189,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   them only where every shot is one frame; the plan's lines say both pairs
   (`planner._frame_pass_said`, the frames' named the largest of at most the cap's side that fit; the
   scratch line a frame's, "each frame's pass alone" where any shot takes each frame alone and "each
-  shot's one" where none does, none where both frames' passes are untiled), and the output's record
+  shot's one" where none does, a frame's too where the plan's own passes are untiled, none where
+  both frames' passes are untiled), and the output's record
   (the CLI's `main._job_record`, the nodes' `_record`), the nodes' plan text and plan only line the
   frames' where the plan is a frame's, the plan's own elsewhere, a mixed job's frames' pair staying
   in the manifest's plan. No other pass of more than one frame runs on a frame's plan. A job of
