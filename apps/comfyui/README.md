@@ -20,7 +20,9 @@ loads.
 
 > **Not published yet.** The nodes are built and tested against ComfyUI v0.44.0 (their video path
 > against v0.45.3) and are installed by hand, as below; they are published in ComfyUI's registry
-> with version 0.1.0, for ComfyUI 0.48.2 and later ([DESIGN.md](../../DESIGN.md)).
+> with version 0.1.0, for ComfyUI 0.48.2 and later ([DESIGN.md](../../DESIGN.md)). Both ways in,
+> the registry's archive and the whole repository, import with no error and register the seven
+> nodes in ComfyUI 0.45.4 and 0.48.2.
 
 ## The nodes
 
@@ -300,10 +302,11 @@ The node shows how far it has got, in what ComfyUI gives a node:
 
 ## Install
 
-The nodes run on an NVIDIA graphics card with its own memory, under Linux or Windows. Elsewhere
-(macOS, an AMD or Intel card, a graphics chip that shares the computer's memory, ComfyUI started on
-the CPU) ComfyUI still lists them, and each refuses when it runs, before anything is downloaded,
-saying what it found.
+The nodes run on an NVIDIA graphics card with its own memory that computes in bfloat16, under
+Linux or Windows. Elsewhere (macOS, an AMD or Intel card, a graphics chip that shares the
+computer's memory, a card that can't compute in bfloat16, ComfyUI started on the CPU) ComfyUI
+still lists them, and each refuses when it runs, before anything is downloaded, saying what it
+found; so does a torch the nodes don't run on (below).
 
 **From ComfyUI's registry**, once published: find seedvr2x in ComfyUI's Manager and install it.
 The Manager puts the nodes and their library (this repository's `apps/comfyui` and `core`, nothing
@@ -336,8 +339,11 @@ rest of the repository (the command line among it) stays beside them, unused by 
   2.10 or later; under an older one (Comfy Desktop offers 2.9.1) each node refuses when it runs,
   saying so. torch's CUDA build must carry code for your card: an RTX 50 card needs CUDA 12.8 or
   later (Comfy Desktop's cu128 or cu130), and under a build without it (cu126) each node refuses
-  when it runs, naming the build to choose. The nodes' and the library's tests pass on the processor under torch 2.10, 2.11,
-  2.12 and 2.13.
+  when it runs, naming the build to choose: on an RTX 5090, torch 2.12.1 built for CUDA 12.6
+  passed every other check, and its first kernel failed. The nodes' and the library's tests pass
+  on the processor under torch 2.10, 2.11, 2.12 and 2.13, and on an RTX 5090 under 2.10 to 2.13
+  built for CUDA 13.0 (2.10 and 2.11 for 12.8 too), and natively on Windows under 2.12.1, Comfy
+  Desktop's default (2026-12-15).
 - **An older ComfyUI, with transformers 4.x**: diffusers from 0.40 on takes a huggingface_hub of
   1.23 or later, which transformers 4.x refuses (it takes below 1.0), so installing the rows
   there would upgrade huggingface_hub and break transformers. Install diffusers 0.39.0 first, the
