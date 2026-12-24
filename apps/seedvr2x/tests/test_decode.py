@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
+from test_rate import as_split
 
 from media import ffmpeg
 from media.conversion import PIXEL_FORMATS, Conversion
@@ -486,7 +487,8 @@ def test_drifted_join_scanned_without_errors(
     # the steady 41 ms passing sptenc's rule; refused all the same, its frames leaving the
     # declared rate's timeline (source._leaves), a join at every frame being a constant rate of
     # its own, 1000/41 fps, named there, where joins further apart are no rate's
-    # (tests/test_rate.py); read with it.
+    # (tests/test_rate.py); read with it. Each segment's duration given to the join as n9.0.2
+    # reads it, 41 ms, which ffmpeg's master rounds to 42 (tests/test_rate.py's as_split).
     master, joined, listed = tmp_path / "master.mkv", tmp_path / "joined.mkv", tmp_path / "list"
     frames = 32
     run(
@@ -498,7 +500,8 @@ def test_drifted_join_scanned_without_errors(
         *("1", "-segment_frames", ",".join(str(k) for k in range(1, frames))),
         str(tmp_path / "seg_%06d.mkv"),
     )
-    listed.write_text("".join(f"file 'seg_{k:06d}.mkv'\n" for k in range(frames)))
+    durations = as_split(master, list(range(1, frames)))
+    listed.write_text("".join(f"file 'seg_{k:06d}.mkv'\n{d}" for k, d in enumerate(durations)))
     run("-f", "concat", "-i", str(listed), "-c", "copy", str(joined))
     assert scan(joined) == Scan(frames, frames - 1, Fraction(41000), Fraction(41000))
     with pytest.raises(MediaError) as refused:

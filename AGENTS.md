@@ -1544,7 +1544,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   Other rates declared are held to seedvr2x's own test of what sptenc's rule passes (rates
   contradicted within its 1 ms: 24000/1001 declared 24/1, 48 declared 50/1, 33 ms a frame
   declared 30/1; joins by ffmpeg's concat demuxer that drift half a frame, refused with the
-  remake that puts them back), and what stays read (constant rates to their time base's
+  remake that puts them back, each split segment's duration given to the join as n9.0.2 reads
+  it, `as_split`: ffmpeg's master rounds the last frame's up, 0.17 ms late a join where n9.0.2
+  ran 0.83 ms early, too slowly for half a frame in these files), and what stays read (constant rates to their time base's
   rounding, joins that keep the frame grid, a video starting after its audio). A source
   declared or read at more than 1,000 fps is refused once before the first pass, `--frame-rate`
   too, the master written at 2,000 fps included; 1,000 itself holds. Matroska's readings of the
@@ -1597,7 +1599,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   file, not a second video track, and checked there by bytes, name and type; ffmpeg's note that
   a cover has no rate to estimate tolerated for the cover alone, its fixture (`unrated`) a
   source whose late MP3 track makes ffmpeg's probe stop short, which the test checks ffmpeg
-  does print; the rehearsal's line and its estimate from a timed read. `tests/test_assembled.py`
+  does print; the rehearsal's line and its estimate from a timed read; a warning at the join
+  refused, naming it (ffmpeg's master warns of a non-monotonic DTS joining MPEG-4 Part 2
+  segments of one frame with B-frames at 24000/1001, n9.0.2 not: the user's command's MPEG-4
+  segments there are of 2 frames and more). `tests/test_assembled.py`
   holds what the command line does with it: a segment's hash recorded when it is finished
   (`tests/test_units.py`, `tests/test_cli_segment_cmd.py` for a command's), a damaged one made
   again before the join; the rehearsal said before it reads, recorded, trusted by a resume under

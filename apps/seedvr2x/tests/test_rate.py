@@ -2591,10 +2591,33 @@ def test_one_odd_step_shows_the_grid(caplog: pytest.LogCaptureFixture) -> None:
     assert index.frames == 14 and held_rows(index) == [1, 3, 5, 7, 8, 10, 12]
 
 
+def as_split(master: Path, cuts: list[int], frame_rate: Fraction = NTSC_FILM) -> list[str]:
+    """The duration of each segment of `master` (in milliseconds, at `frame_rate`) split before
+    each frame of `cuts`, as ffmpeg n9.0.2 makes and reads it, a concat list's line each: its
+    last frame's time less its first's, and the last frame's duration as n9.0.2's Matroska
+    demuxer reads it from the master's default duration, truncated to the millisecond, 41 ms at
+    24000/1001.
+    ffmpeg's master rounds it since 642ae726 (2026-07-21), 42 ms: its plain join of the same
+    split then runs 0.17 ms late a join where n9.0.2's ran 0.83 ms early (2,400 frames split
+    every 20), too slowly for these files' frames to leave the timeline by half a frame. Given
+    to the join, the durations make the file n9.0.2's plain join makes, on either build: the
+    drift DESIGN.md measured (Input, the concat demuxer), the frames' times the same."""
+    index = scan(master).index
+    assert index is not None and index.time_base == MS
+    last = int(1000 / frame_rate)
+    pts = index.pts.tolist()
+    ends = [*cuts, len(pts)]
+    return [
+        f"duration {(pts[end - 1] - pts[first] + last) / 1000:.3f}\n"
+        for first, end in zip([0, *cuts], ends, strict=True)
+    ]
+
+
 def concat_joined(master: Path, directory: Path, cuts: list[int]) -> Path:
-    """`master` split losslessly before each frame of `cuts` (the segment muxer, timestamps
-    reset) and joined by ffmpeg's concat demuxer, the join a directory's refusal gives
-    (cli._directory_refused), in `directory`."""
+    """`master`, at 24000/1001, split losslessly before each frame of `cuts` (the segment
+    muxer, timestamps reset) and joined by ffmpeg's concat demuxer, the join a directory's
+    refusal gives (cli._directory_refused), in `directory`: each segment's duration that of
+    n9.0.2's reading (as_split), so that the join drifts as there on any build."""
     directory.mkdir()
     run(
         *("-i", str(master), "-map", "0:v", "-c", "copy", "-f", "segment"),
@@ -2602,7 +2625,12 @@ def concat_joined(master: Path, directory: Path, cuts: list[int]) -> Path:
         str(directory / "seg_%06d.mkv"),
     )
     listed = directory / "list"
-    listed.write_text("".join(f"file 'seg_{k:06d}.mkv'\n" for k in range(len(cuts) + 1)))
+    listed.write_text(
+        "".join(
+            f"file 'seg_{k:06d}.mkv'\n{duration}"
+            for k, duration in enumerate(as_split(master, cuts))
+        )
+    )
     path = directory / "joined.mkv"
     run("-f", "concat", "-i", str(listed), "-c", "copy", str(path))
     return path
@@ -2940,7 +2968,11 @@ def test_the_join_advised_keeps_every_frame_on_the_grid(
     quoted = shlex.quote(str(directory))
     said = rate.grid_join(quoted, declares)
     listed = directory / "plain.txt"
-    listed.write_text("".join(f"file 'seg_{k:06d}.{suffix}'\n" for k in range(len(lengths))))
+    # The split's durations as n9.0.2 reads them (as_split), so that the join is the same file on
+    # either build; an encoded segment's are its encoder's.
+    cuts = list(accumulate(lengths))[:-1]
+    durations = as_split(master, cuts, declares) if not encoder else [""] * len(lengths)
+    listed.write_text("".join(f"file 'seg_{k:06d}.{suffix}'\n{d}" for k, d in enumerate(durations)))
     alone = tmp_path / "plain.mkv"
     run("-f", "concat", "-safe", "0", "-i", str(listed), "-c", "copy", str(alone))
     if plain in ("holds", "drifts"):

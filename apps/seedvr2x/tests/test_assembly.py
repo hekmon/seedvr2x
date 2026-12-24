@@ -166,13 +166,14 @@ def make_job(
     seed: int = 1,
     drawn: Callable[[int, int], np.ndarray] = pictures,
     records: Sequence[Sequence[tuple[str, str]]] = (),
+    least: int = 1,
 ) -> Job:
-    """A job of `parts` segments of 1 to 6 frames, FFV1Writer's masters, written 4 at a time.
-    records, when given, is each segment's record (its stream's tags); the one master of the same
-    frames, which sources are made from, carries none."""
+    """A job of `parts` segments of `least` to 6 frames, FFV1Writer's masters, written 4 at a
+    time. records, when given, is each segment's record (its stream's tags); the one master of
+    the same frames, which sources are made from, carries none."""
     directory.mkdir(parents=True)
     chosen = random.Random(seed)
-    counts = [chosen.randint(1, 6) for _ in range(parts)]
+    counts = [chosen.randint(least, 6) for _ in range(parts)]
     firsts = [sum(counts[:place]) for place in range(parts)]
     segments = [(directory / f"seg_{place:06d}.mkv", count) for place, count in enumerate(counts)]
     with ThreadPoolExecutor(4) as pool:
@@ -192,13 +193,13 @@ def make_job(
 @pytest.fixture(scope="module")
 def jobs(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Job]:
     """Jobs by rate and number of segments, each made once."""
-    made: dict[tuple[str, int], Job] = {}
+    made: dict[tuple[str, int, int], Job] = {}
 
-    def get(name: str = "24000/1001", parts: int = PARTS) -> Job:
-        if (name, parts) not in made:
+    def get(name: str = "24000/1001", parts: int = PARTS, least: int = 1) -> Job:
+        if (name, parts, least) not in made:
             directory = tmp_path_factory.mktemp("job") / "segments"
-            made[name, parts] = make_job(directory, RATES[name], parts)
-        return made[name, parts]
+            made[name, parts, least] = make_job(directory, RATES[name], parts, least=least)
+        return made[name, parts, least]
 
     return get
 
@@ -864,7 +865,12 @@ CODECS = [
 def test_segments_of_a_users_command(
     tmp_path: Path, jobs: Callable[..., Job], monkeypatch: pytest.MonkeyPatch, codec: str
 ) -> None:
-    job = encoded(tmp_path / "encoded", jobs(), codec)
+    # MPEG-4 Part 2's segments of 2 to 6 frames: ffmpeg's master (642ae726 and on, not n9.0.2)
+    # guesses the DTS of a segment of one frame with B-frames from its pts and its duration,
+    # Matroska storing none, and at 24000/1001 the join prints "Non-monotonic DTS" at each such
+    # segment, which the strict join refuses (test_a_warning_at_the_join_is_refused_naming_it);
+    # segments of 2 frames and more print nothing on either build, nor x264's and x265's of 1.
+    job = encoded(tmp_path / "encoded", jobs(least=2 if codec == "mpeg4" else 1), codec)
     late, jittered = job.segments[3], job.segments[5]
     assert min(int(p[0]) for p in packets(late[0])[0]) == 500
     jitter = [
@@ -904,6 +910,40 @@ def test_segments_of_a_users_command(
     data = [p[3:] for path, _ in job.segments for p in packets(path)[0]]
     assert [p[3:] for p in video] == data
     assert decoded(output) == [md5 for path, _ in job.segments for md5 in decoded(path)]
+
+
+# What ffmpeg's master prints joining segments of MPEG-4 Part 2 of one frame with B-frames at
+# 24000/1001 (test_segments_of_a_users_command), each such segment's DTS guessed from its pts and
+# duration; n9.0.2 prints nothing on the same files (2026-12-24).
+NON_MONOTONIC = (
+    "[vost#1:0/copy @ 0x5b5315083d80] [warning] Non-monotonic DTS; previous: 1502, current: 1501;"
+    " changing to 1502. This may result in incorrect timestamps in the output file."
+)
+
+
+def test_a_warning_at_the_join_is_refused_naming_it(
+    tmp_path: Path, jobs: Callable[..., Job], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The join is strict: a timestamp ffmpeg changes as it joins is a file other than the
+    # segments', refused, naming what ffmpeg said, nothing put in place. The line is master's
+    # own, given to the join's run here so that the refusal holds on any build.
+    job = jobs()
+    ran = assembly._run  # pyright: ignore[reportPrivateUsage]
+
+    def warned(command: list[str]) -> tuple[int, list[str]]:
+        status, lines = ran(command)
+        return status, [*lines, NON_MONOTONIC] if "concat" in command else lines
+
+    monkeypatch.setattr(assembly, "_run", warned)
+    output, work = tmp_path / "out.mkv", workdir(tmp_path)
+    with pytest.raises(MediaError) as refused:
+        assemble(output, job.segments, job.frame_rate, job.master, indexed(job.master), work)
+    assert str(refused.value).startswith(f"{output}: joining its segments with ffmpeg: it reported")
+    assert "Non-monotonic DTS; previous: 1502, current: 1501; changing to 1502" in str(
+        refused.value
+    )
+    assert not output.exists() and not partial_path(output).exists()
+    assert not list(work.iterdir())
 
 
 def test_segments_that_differ_are_refused(tmp_path: Path, jobs: Callable[..., Job]) -> None:
@@ -1094,7 +1134,8 @@ def test_read_back_as_a_source(
     if kind.startswith("masters"):
         source = rich(tmp_path / "source", job)
     else:
-        grey = make_job(tmp_path / "grey", job.frame_rate, PARTS, drawn=flat)
+        # Of 2 frames and more: test_segments_of_a_users_command says why.
+        grey = make_job(tmp_path / "grey", job.frame_rate, PARTS, drawn=flat, least=2)
         job = encoded(tmp_path / "encoded", grey, "mpeg4")
         source = transport(tmp_path / "source", job)
     first = assembly.start(indexed(source))
