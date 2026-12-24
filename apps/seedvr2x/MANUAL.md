@@ -1251,7 +1251,9 @@ uv run seedvr2x photo.jpg --resolution 2160 -o photo.2160p.png
   PNG, as three equal planes in a WebP, which has no grey mode. An alpha plane opaque at every
   pixel is dropped, said in one line, nothing of the picture changing. An MPO, a camera's stereo
   pair or a photo with an HDR gain map, is read as its first image, a warning saying what is
-  left out.
+  left out. A 16-bit colour PNG is read by TorchCodec's decoder, which `uv sync` installs (the
+  library's extra `files`): where it is missing or doesn't load, that PNG is refused as the
+  environment's, saying how to install it, never as a damaged picture.
 - **What is refused,** each with its reason: a picture of several frames (an animated GIF, APNG
   or WebP, JPEGs one after another, a TIFF's pages), with the ffmpeg command that makes a video
   of it (for a TIFF's pages, save each as a file of its own); a camera's raw file (DNG, NEF, CR2

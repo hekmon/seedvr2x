@@ -44,7 +44,8 @@ size and, if it wants, a seed. Everything else is fixed when the server starts.
 - **From the repository:** [uv](https://docs.astral.sh/uv/), which installs Python 3.13 and the
   locked dependencies.
 - No ffmpeg: the server reads pictures with Pillow (a 16-bit colour PNG with TorchCodec's
-  decoder, which needs no FFmpeg) and writes them with seedvr2x's own writers.
+  decoder, which needs no FFmpeg, installed with the server) and writes them with seedvr2x's own
+  writers.
 - The attention is PyTorch's SDPA, the one kernel; FlashAttention 2 is gone.
 
 ## Running it
@@ -317,7 +318,7 @@ Each error carries seedvr2x's message as text.
 | 413 | A body over the limit, which follows `--max-input`. The body is not read. |
 | 422 | The body is empty; the picture refused (not a picture, damaged, raw, HDR, animated, transparent, over `--max-input`, too small for the size asked); or the output over `--max-size`. The message names the way out. A body that is not a picture the server reads also carries `Accept-Post`, the formats it takes. |
 | 503 | The queue is full, the server holds as many connections as it takes, or it is starting or stopping, with `Retry-After` (15 s). After a CUDA error the server has failed and answers 503 without `Retry-After`: it takes no picture until it is restarted. |
-| 500 | A picture failed (out of memory, an output not finite); the server goes on. A CUDA error other than out of memory answers 500 too, then the server exits ([exit codes](#exit-codes)). |
+| 500 | A picture failed (out of memory, an output not finite), or the server can't read it: a 16-bit colour PNG where TorchCodec, which the server's environment installs, is missing or doesn't load, which the log says. The server goes on. A CUDA error other than out of memory answers 500 too, then the server exits ([exit codes](#exit-codes)). |
 
 ### `GET /health`
 
