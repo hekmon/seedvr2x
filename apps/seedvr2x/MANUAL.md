@@ -1783,8 +1783,8 @@ hour of 1080p, [disk use](#disk-use)), inside WSL2's virtual disk.
 ## On Windows itself
 
 The command line runs natively on Windows on x86-64, pictures and videos alike: a job, its
-resume and its finished `.mkv`, as on Linux. Version 0.2.0 makes Windows first-class; until
-then, what differs:
+resume and its finished `.mkv`, as on Linux. Windows, with a card of its own memory, is version
+0.1.0's beside Linux. What differs there:
 
 - **What it needs:** the same as on Linux, from Windows' own builds: an NVIDIA driver of the 580
   series or later, and an ffmpeg and ffprobe of 7.1 or later on `PATH`, built with zscale (a

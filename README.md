@@ -55,7 +55,7 @@ beside the original and the other levels.</sub>
 
 ## Try it
 
-On Linux (WSL2 included), with an NVIDIA GPU (one per job), ffmpeg 7.1 or later and
+On Linux (WSL2 included) or Windows, with an NVIDIA GPU (one per job), ffmpeg 7.1 or later and
 [uv](https://docs.astral.sh/uv/):
 
 ```
