@@ -1771,7 +1771,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   is the system's, a card without bfloat16, a torch whose build carries no code that runs on
   the card (`models.runs_on`, by NVIDIA's rules as torch's own warning words them: a cubin on its
   major's capabilities from its own on, PTX on any from its own on, an arch-specific entry on its
-  own alone; `words.no_kernels`, naming the build's CUDA and capabilities, the card's, and the
+  own alone, a family-specific one (`f`), cubin or PTX, on its major's from its own on;
+  `words.no_kernels`, naming the build's CUDA and capabilities, the card's, and the
   way out, torch built for a later, an earlier or another CUDA; a list that names no capability
   taken and said once, as torch takes an empty one): on the RTX 5090, torch 2.12.1+cu126, built
   for 5.0 to 9.0, passed every other check and its first kernel failed with "no kernel image is

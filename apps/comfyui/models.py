@@ -274,11 +274,14 @@ def runs_on(arches: tuple[str, ...], capability: tuple[int, int]) -> bool:
     compatibility as torch's own warning words them (torch/cuda/__init__.py's `_check_capability`
     in 2.14.1, its words met under 2.12.1: "8.6 which supports hardware CC >=8.6,<9.0"): a cubin
     runs on its major's capabilities from its own on, PTX ("compute_") is compiled by the driver
-    for any capability from its own on, and an arch-specific entry ("a") runs on its own alone.
-    An entry that reads as none counts as none. On an RTX 5090 (12.0), torch 2.12.1+cu126 (built
-    for 5.0 to 9.0, no PTX) passed every other check and its first kernel failed with "no kernel
-    image is available for execution on the device"; 2.10.0 to 2.13.0 on cu130 and 2.10.0 and
-    2.11.0 on cu128 ran the nodes' GPU tests (registry-study, 2026-12-15)."""
+    for any capability from its own on, an arch-specific entry ("a") runs on its own alone, and
+    a family-specific one ("f", CUDA 12.9's), cubin or PTX, on its family alone: its major's
+    capabilities from its own on (torch's own check strips the suffix and keeps every entry within
+    its major, _CompatInterval). An entry that reads as none counts as none. On an RTX 5090
+    (12.0), torch 2.12.1+cu126 (built for 5.0 to 9.0, no PTX) passed every other check and its
+    first kernel failed with "no kernel image is available for execution on the device"; 2.10.0
+    to 2.13.0 on cu130 and 2.10.0 and 2.11.0 on cu128 ran the nodes' GPU tests
+    (registry-study, 2026-12-15)."""
     for arch in arches:
         found = _ARCH.match(arch)
         code = arch_capability(arch)
@@ -286,7 +289,7 @@ def runs_on(arches: tuple[str, ...], capability: tuple[int, int]) -> bool:
             continue
         if found.group(3) == "a":
             runs = capability == code
-        elif found.group(1) == "compute":
+        elif found.group(1) == "compute" and found.group(3) != "f":
             runs = capability >= code
         else:
             runs = capability[0] == code[0] and capability[1] >= code[1]
