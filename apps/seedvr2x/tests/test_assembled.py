@@ -228,13 +228,18 @@ def held_to_the_source(final: Path, source: Path, tmp_path: Path, frames: int = 
         check=True,
     )
     assert others(final) == others(reference)
+    # Each stream's language as the build's own remux holds it, not as the source's tags say:
+    # ffmpeg's master writes Matroska's ISO 639-2/B codes (4f139753, 2026-12-02), `fra` as `fre`.
+    languages = [s["tags"].get("language") for s in others(reference)]
+    assert languages[1] in ("fra", "fre")
     kinds = [(s["codec_type"], s["codec_name"], s["tags"].get("language")) for s in others(final)]
     assert kinds == [
-        ("audio", "flac", "eng"),
-        ("audio", "aac", "fra"),
-        ("subtitle", "subrip", "eng"),
-        ("attachment", "ttf", None),
+        ("audio", "flac", languages[0]),
+        ("audio", "aac", languages[1]),
+        ("subtitle", "subrip", languages[2]),
+        ("attachment", "ttf", languages[3]),
     ]
+    assert languages == ["eng", languages[1], "eng", None]
     attached = others(final)[3]
     assert attached["tags"]["filename"] == "font.ttf"
     assert attached["tags"]["mimetype"] == "application/x-truetype-font"
