@@ -10,7 +10,6 @@ import json
 import logging
 import re
 import shlex
-import shutil
 import struct
 import subprocess
 import sys
@@ -23,27 +22,13 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC
+from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC, ffmpeg_reason
 from PIL import Image, ImageCms
 
 from seedvr2x import picture, png
 from seedvr2x.errors import ExtraMissing, PictureRefused, Refusal
 
-
-def _ffmpeg_reason() -> str | None:
-    """Why the tests against ffmpeg's decode are skipped, None when they run."""
-    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
-        return "ffmpeg and ffprobe are not on PATH"
-    banner = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout
-    found = re.search(r"ffmpeg version n?(\d+)\.(\d+)", banner)
-    if found is None:
-        return f"ffmpeg's version is not a release: {banner.splitlines()[:1]}"
-    if (int(found[1]), int(found[2])) < (7, 1):
-        return f"ffmpeg {found[1]}.{found[2]} is older than 7.1"
-    return None
-
-
-FFMPEG_REASON = _ffmpeg_reason()
+FFMPEG_REASON = ffmpeg_reason()
 needs_ffmpeg = pytest.mark.skipif(FFMPEG_REASON is not None, reason=str(FFMPEG_REASON))
 
 # ffmpeg's conversion of a 4:2:0 picture upsamples the chroma with a bicubic filter that

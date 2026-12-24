@@ -4,7 +4,9 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+import library_fixtures
 import pytest
 from posix_only import SHELL_FAKE
 
@@ -92,6 +94,7 @@ def fake_build(
     setparams: tuple[str, ...] = tuple(SETPARAMS),
     demuxers: tuple[str, ...] | None = None,
     bitstream_filters: tuple[str, ...] | None = None,
+    version: str = "n0.0-fake",
 ) -> None:
     """An ffmpeg answering -filters, -encoders, -decoders, -muxers, -version and -h
     filter=setparams as a real one lays them out (n9.0.2), header included; shell builtins only,
@@ -106,7 +109,7 @@ def fake_build(
         + [f" V....D {name:<20} A codec." for name in decoders],
         "-muxers": ["Formats:", " D. = Demuxing supported", " .E = Muxing supported", " ---"]
         + [f"  E  {name:<16} A format." for name in muxers],
-        "-version": ["ffmpeg version n0.0-fake Copyright (c) 2000-2026 the FFmpeg developers"],
+        "-version": [f"ffmpeg version {version} Copyright (c) 2000-2026 the FFmpeg developers"],
     }
     if demuxers is not None:
         lists["-demuxers"] = [
@@ -139,6 +142,57 @@ def test_complete_build(build: Path) -> None:
 
 
 WITHOUT_ZSCALE = tuple(name for name in FILTERS if name != "zscale")
+
+
+# A build of ffmpeg's master names no version (ffbuild/version.sh at n9.0.2): the user's of
+# 2026-12-23.
+MASTER = "N-130592-g2f9b44c128-20261223"
+
+
+def test_the_library_s_tests_ask_what_the_check_asks() -> None:
+    # The library's tests can't import the command line (core/tests/test_library.py): their copy
+    # of what the check asks of ffmpeg (library_fixtures.ffmpeg_reason) is the check's own.
+    assert library_fixtures.FFMPEG_FILTERS == ffmpeg.FILTERS
+    assert library_fixtures.FFMPEG_ENCODERS == ffmpeg.ENCODERS
+    assert library_fixtures.FFMPEG_DECODERS == ffmpeg.DECODERS
+    assert library_fixtures.FFMPEG_MUXERS == ffmpeg.MUXERS
+    assert library_fixtures.FFMPEG_OPTIONS == ffmpeg.OPTIONS
+
+
+def test_a_build_of_master_is_accepted_by_its_listings(build: Path) -> None:
+    # No version to read: the check and the library's tests take the build by what it lists
+    # (under a master build, 42 of the library's tests against ffmpeg skipped while they asked
+    # for a release 7.1 or later, 2026-12-24).
+    fake_build(build, version=MASTER)
+    assert ffmpeg.check() == MASTER
+    assert library_fixtures.ffmpeg_reason() is None
+
+
+@pytest.mark.parametrize(
+    ("lists", "missing"),
+    [
+        ({"filters": WITHOUT_ZSCALE}, "the zscale filter"),
+        (
+            {"setparams": WITHOUT_CHROMA_LOCATION},
+            "the chroma_location option of its setparams filter (ffmpeg 7.1 and later have it)",
+        ),
+        ({"encoders": ("png", "rawvideo", "wrapped_avframe")}, "the ffv1 encoder"),
+        ({"decoders": ("h264", "rawvideo")}, "the ffv1 decoder"),
+        ({"muxers": ("matroska", "framehash", "null", "image2")}, "the rawvideo muxer"),
+        ({"ffprobe": False}, None),
+    ],
+)
+def test_the_library_s_tests_skip_where_the_check_refuses(
+    build: Path, lists: dict[str, Any], missing: str | None
+) -> None:
+    fake_build(build, version=MASTER, **lists)
+    with pytest.raises(MediaError):
+        ffmpeg.check()
+    assert library_fixtures.ffmpeg_reason() == (
+        "ffmpeg and ffprobe are not on PATH"
+        if missing is None
+        else f"the ffmpeg on PATH lacks {missing}: no build seedvr2x accepts"
+    )
 
 
 def test_without_zscale_says_how_to_get_it(build: Path) -> None:

@@ -4,8 +4,6 @@ filter decoding exactly, read back by Pillow, TorchCodec, seedvr2x's reader and 
 
 import io
 import json
-import re
-import shutil
 import struct
 import subprocess
 import zlib
@@ -16,25 +14,14 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 import torch
-from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC
+from library_fixtures import TORCHCODEC, WITHOUT_TORCHCODEC, ffmpeg_reason
 from PIL import Image, ImageCms, ImageOps
 from test_record import read_xmp
 
 from seedvr2x import picture, png
 from seedvr2x.record import DIGITAL_SOURCE_TYPE, Model, Record
 
-_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
-_banner = (
-    subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout if _FFMPEG else ""
-)
-_version = re.search(r"ffmpeg version n?(\d+)\.(\d+)", _banner)
-FFMPEG_REASON = (
-    "ffmpeg and ffprobe are not on PATH"
-    if not _FFMPEG
-    else "ffmpeg's version is not a release 7.1 or later"
-    if _version is None or (int(_version[1]), int(_version[2])) < (7, 1)
-    else None
-)
+FFMPEG_REASON = ffmpeg_reason()
 needs_ffmpeg = pytest.mark.skipif(FFMPEG_REASON is not None, reason=str(FFMPEG_REASON))
 
 RNG = np.random.default_rng(20261103)

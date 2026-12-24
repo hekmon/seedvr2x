@@ -24,6 +24,8 @@ runs 10% away), so every test has a ratio of 1.0, frozen clocks, unless it sets 
 
 import importlib.abc
 import importlib.util
+import shutil
+import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -121,6 +123,74 @@ def module_from_source(
     sys.modules[name] = module
     loader.exec_module(module)
     return module
+
+
+# What the command line's startup check asks of the ffmpeg on PATH for any job
+# (apps/seedvr2x/media/ffmpeg.py: FILTERS, ENCODERS, DECODERS, MUXERS, OPTIONS), the tests' copy,
+# so that the library's tests against ffmpeg run on any build the command line accepts without
+# importing the command line (tests/test_library.py's rule); the CLI's tests/test_ffmpeg_check.py
+# holds it to the command line's own.
+FFMPEG_FILTERS = (
+    "zscale",
+    "format",
+    "scale",
+    "setparams",
+    "split",
+    "select",
+    "idet",
+    "deband",
+    "null",
+)
+FFMPEG_ENCODERS = ("ffv1", "rawvideo", "wrapped_avframe")
+FFMPEG_DECODERS = ("ffv1", "rawvideo")
+FFMPEG_MUXERS = ("framehash", "null", "rawvideo", "matroska")
+FFMPEG_OPTIONS = (("setparams", "chroma_location", "7.1"),)
+
+
+def _ffmpeg_lines(*options: str) -> list[list[str]]:
+    """ffmpeg's answer to `options`, each line's fields; none where ffmpeg fails."""
+    result = subprocess.run(
+        ["ffmpeg", "-hide_banner", *options], capture_output=True, text=True, check=False
+    )
+    return [] if result.returncode != 0 else [line.split() for line in result.stdout.splitlines()]
+
+
+def ffmpeg_reason() -> str | None:
+    """Why the library's tests against ffmpeg skip, None where ffmpeg and ffprobe are on PATH and
+    ffmpeg lists everything the command line's check asks of it (`media.ffmpeg.check` for any job:
+    its filters, encoders, decoders and muxers, and setparams' chroma_location, which came with
+    ffmpeg 7.1), read as that check reads them: by ffmpeg's listings, never by its version string,
+    which a build of ffmpeg's master gives as N-<commits>-g<hash>, no version at all (ffmpeg's
+    master of 2026-12-23 skipped 42 of these tests, a version 7.1 or later having been asked)."""
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        return "ffmpeg and ffprobe are not on PATH"
+
+    def listed(option: str) -> set[str]:
+        return {fields[1] for fields in _ffmpeg_lines(option) if len(fields) > 1}
+
+    def options(name: str) -> set[str]:
+        return {
+            fields[0]
+            for fields in _ffmpeg_lines("-h", f"filter={name}")
+            if len(fields) > 1 and fields[1].startswith("<") and fields[1].endswith(">")
+        }
+
+    filters, encoders, decoders = listed("-filters"), listed("-encoders"), listed("-decoders")
+    muxers = listed("-muxers")
+    missing = [
+        *(f"the {name} filter" for name in FFMPEG_FILTERS if name not in filters),
+        *(
+            f"the {option} option of its {name} filter (ffmpeg {since} and later have it)"
+            for name, option, since in FFMPEG_OPTIONS
+            if name in filters and option not in options(name)
+        ),
+        *(f"the {name} encoder" for name in FFMPEG_ENCODERS if name not in encoders),
+        *(f"the {name} decoder" for name in FFMPEG_DECODERS if name not in decoders),
+        *(f"the {name} muxer" for name in FFMPEG_MUXERS if name not in muxers),
+    ]
+    if missing:
+        return f"the ffmpeg on PATH lacks {', '.join(missing)}: no build seedvr2x accepts"
+    return None
 
 
 # TorchCodec, the library's extra `files` (core/pyproject.toml): the command line's and the image

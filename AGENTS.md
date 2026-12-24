@@ -603,7 +603,11 @@ marker. The image server, Linux's alone by its lock, has no such line.
   and pyright of the project touched, without `-n`; the whole suite once at the end. A failure there
   is fixed in its patch and only its files run again, never a second suite; a patch re-cut on a
   moved main runs the files its conflicts touched. Tests that need ffmpeg skip without a build
-  seedvr2x accepts (see [Environment](#environment)).
+  seedvr2x accepts (see [Environment](#environment)), told by what the build lists, never by its
+  version string, which a build of ffmpeg's master gives as `N-<commits>-g<hash>`: the library's
+  by `library_fixtures.ffmpeg_reason`, the tests' copy of what `media/ffmpeg.py`'s check asks,
+  which the CLI's `tests/test_ffmpeg_check.py` holds to the check's own (42 of the library's tests
+  skipped under master while they asked for a release 7.1 or later, 2026-12-24).
 - **The floors' environment** ([Environment](#environment)): Python 3.12 and each of the
   library's ranges at its floor, made from `core/pyproject.toml` itself by uv's lowest resolution
   of its direct requirements, in one resolution with the CPU builds of torch and torchvision from
