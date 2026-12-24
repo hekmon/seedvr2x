@@ -180,7 +180,9 @@ about twice `standard`'s time, its fine details that hold still free to change f
 frame ([the manual's animation](MANUAL.md#animation) says why and how). `--quality` is the level
 of every shot the cut list doesn't mark: a level's name at the end of a cut's line runs that shot
 at that level, so that one job takes `deghost` for the fast scenes alone and `maximum` for the
-rest ([the manual](MANUAL.md#a-level-per-shot-marked-in-the-cut-list)).
+rest ([the manual](MANUAL.md#a-level-per-shot-marked-in-the-cut-list)). seedvr2x marks no shot by
+itself: your eyes choose, on the clips, and a very short shot the detector missed takes a cut
+added to the list by hand.
 
 A source whose smooth gradients come in fine steps, most often dark shaded animation and
 near-black haze, can come out with those steps drawn as contour lines across the sky or the

@@ -447,6 +447,10 @@ threshold, 0.3 by default.
   0.155, while a continuous shot in the same flight peaked at 0.232: no threshold separates
   them
   ([scene-detection.md](../../research/docs/scene-detection.md#native-4k-animation-cuts-inside-fast-camera-motion)).
+- **Very short shots** can be missed: on a fast passage of an animated episode, two shots of 2
+  frames and 1 scored their cuts 0.024 and 0.076, under the possible cuts' 0.1, so the list
+  named neither; their frames, run inside the shot before them, ghosted at `maximum`. Most misses
+  score so, beyond any threshold's reach: a cut added to the list by hand is the way (below).
 - **Still pictures** can give false cuts. They cost no fidelity, but a step may show on a held
   drawing.
 
@@ -944,6 +948,19 @@ uv run seedvr2x episode.mkv -o episode.1080p.mkv --cuts episode.cuts.txt --quali
 - **A mark changed** is a changed cut list: before the job's first unit, its plan is made again
   from its record, with no decode; once a unit is made, it is another job, every shot made again.
   Choose the marks on short clips before the long run ([animation](#choosing-on-short-clips)).
+- **The marks are yours:** seedvr2x marks no shot by itself, from the source or from an output.
+  Two studies looked for a rule that tells the shots that ghost from the source. The second,
+  fitted on an episode's two ghosting shots, missed all three shots of a passage of it that the
+  eyes then saw ghost at `maximum`, each on one or two of its frames: a score for a whole shot
+  misses a ghost on a few frames. So the eyes choose, on short clips.
+- **The level changes how many frames ghost, not the ghost:** on a fast shot whose drawings are
+  held two frames each, of three frames in a row the first ghosted at `standard` alone, the second
+  at `standard` and `enhanced`, the third at all three packed levels, alike. So `maximum` can leave
+  a ghost on a frame or two; on that passage, `deghost` left none.
+- **A shot the detector missed** takes no mark of its own: its frames run inside the shot before.
+  Where a very short shot ghosts at its neighbour's level, add its cut to the list by hand (a line
+  of its first frame's number, and the level after it), as for any missed cut ([when it gets it
+  wrong](#when-it-gets-it-wrong)).
 - The record in each output keeps `--quality`, and names each level the list marks with its count
   of shots ([the record](#the-record-in-each-output)).
 
@@ -1003,13 +1020,15 @@ them on short clips of your source first.
    too.
 
 Then `--plan FILE` on the whole source writes its cut list: mark the fast scenes' shots there,
-and run with it. The marks and the deband you settle on run the whole job: a mark changed once
-the job has made a unit is another job, every shot made again, so settle them on the clips
-first. `maximum` runs a shot four times and `deghost` takes about twice `standard`'s time, and
-`--plan` prints each level's time on your card, and this job's as marked, before anything
-runs. `deghost` was not measured on live action and is for
-animation until it is; on live action, the eyes found that `--deband` took detail from dark
-scenes.
+add by hand the cut of a very short shot the list misses, and run with it. seedvr2x chooses no
+shot's level by itself: which shots ghost is for your eyes
+([a level per shot](#a-level-per-shot-marked-in-the-cut-list)). The marks and the deband you
+settle on run the whole job: a mark changed once the job has made a unit is another job, every
+shot made again, so settle them on the clips first. `maximum` runs a shot four times and
+`deghost` takes about twice `standard`'s time, and `--plan` prints each level's time on your
+card, and this job's as marked, before anything runs. `deghost` was not measured on live action
+and is for animation until it is; on live action, the eyes found that `--deband` took detail
+from dark scenes.
 
 ### Cutting a clip and comparing two runs
 

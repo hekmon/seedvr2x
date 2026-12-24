@@ -93,6 +93,11 @@ The command line's [manual](../seedvr2x/MANUAL.md#animation) has the guidance fo
 by step, and what each level does to it. The command line's `--deband`, for a source whose
 gradients come out in terraces, has no node.
 
+The quality is the whole video's: the command line's cut list marks a level shot by shot, `deghost`
+for the fast scenes that ghost and another level for the rest, which the nodes' cut list doesn't
+([the manual](../seedvr2x/MANUAL.md#a-level-per-shot-marked-in-the-cut-list)). Neither chooses a
+shot's level by itself: which shots ghost is for your eyes, on short clips.
+
 There is no attention widget. seedvr2x runs PyTorch's own SDPA, which ComfyUI's PyTorch has, with
 nothing to install. At SeedVR2's window lengths attention is 4 to 9% of the DiT's time, so no
 kernel can make the DiT faster than that share: measured, SDPA, FlashAttention 2, SageAttention 2
