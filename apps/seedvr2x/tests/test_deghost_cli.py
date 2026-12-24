@@ -389,7 +389,7 @@ def test_the_help_says_what_deghost_does_and_for_what(
         "for animation whose fast scenes still ghost, where the model blends the drawings a group"
         " packs",
         "fine details that hold still may change from frame to frame",
-        "not measured on live action",
+        "no eyes judged it on live action, where its measures are mixed",
         "--plan says each level's time on this GPU",
     ):
         assert said in text, said
