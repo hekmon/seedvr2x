@@ -803,7 +803,7 @@ def _verify(output: Path) -> int:
     import planner
     from media import ffmpeg
     from media.checksums import check_frames, read_checksums
-    from media.ffmpeg import MediaError, argument, input_args
+    from media.ffmpeg import MediaError, input_args, png_sequence
     from media.writer import count_frames
     from seedvr2x.errors import Refusal
 
@@ -844,13 +844,14 @@ def _verify(output: Path) -> int:
             found = _png_listing(item.path, len(checksums)) if item.png else []
             if not found:
                 # PNG frames numbered from 0 (writer.PNGWriter), the first one required. image2
-                # reads the whole name as its pattern, so a % of the directory's is written %%
-                # ("sequence": printf's %d alone, no glob), the frames' own %06d after it.
+                # reads the whole name as its pattern ("sequence": printf's %d alone, no glob),
+                # so the writer's own pattern, png_sequence: every % of the name as argument
+                # gives it written %%, a current directory's too where argument makes a Windows
+                # name absolute, which escaped before argument it was not.
                 pattern = ["-pattern_type", "sequence", "-start_number", "0"]
                 pattern += ["-start_number_range", "1"]
-                escaped = Path(str(item.path).replace("%", "%%")) / "%06d.png"
                 reading = (
-                    ["-f", "image2", *pattern, "-i", argument(escaped)]
+                    ["-f", "image2", *pattern, "-i", png_sequence(item.path)]
                     if item.png
                     else input_args(item.path)
                 )

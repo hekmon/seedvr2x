@@ -445,7 +445,9 @@ def test_segments_merged_with_manifest(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 @pytest.mark.usefixtures("stand_in")
-def test_png_segments(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_png_segments(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (tmp_path / "cuts.txt").write_text("4\n")
     status = upscale(
         tmp_path,
@@ -479,6 +481,14 @@ def test_png_segments(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     percent = tmp_path / "50%off" / "png"
     shutil.copytree(tmp_path / "png", percent)
     assert cli.main(["verify", str(percent)]) == 0
+    # A name ffmpeg.argument makes absolute, as it does a Windows name with a drive and no root
+    # (`D:png` from a current directory `D:\50%off`), the abspath faked here for a relative name:
+    # the % the current directory brings is escaped too, the pattern made by png_sequence after
+    # argument, never before it (review of fix-1224-sec, L2, 2026-12-24).
+    with monkeypatch.context() as patches:
+        patches.chdir(tmp_path / "50%off")
+        patches.setattr(ffmpeg, "argument", os.path.abspath)
+        assert cli.main(["verify", "png"]) == 0
     # Its files listed before its frames are decoded: the first missing, or one not its own,
     # named as such.
     first = tmp_path / "png" / "seg_000001" / "000000.png"

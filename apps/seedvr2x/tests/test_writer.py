@@ -523,8 +523,9 @@ def test_png_to_a_relative_name_holding_a_colon(
     with PNGWriter(path, 32, 16, RATE, BT709) as writer:
         writer.write(frames_of(2, 32, 16))
     assert sorted(entry.name for entry in path.iterdir()) == ["000000.png", "000001.png"]
-    # verify's pattern, as cli._verify gives it.
-    reading = ["-f", "image2", "-start_number", "0", "-i", argument(path / "%06d.png")]
+    # verify's pattern, as main._verify gives it.
+    sequence = ["-pattern_type", "sequence", "-start_number", "0"]
+    reading = ["-f", "image2", *sequence, "-i", ffmpeg.png_sequence(path)]
     assert check_frames(reading, "rgb48be", 32, 16, writer.checksums) == []
 
 
