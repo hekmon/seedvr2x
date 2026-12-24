@@ -2859,3 +2859,26 @@ marker. The image server, Linux's alone by its lock, has no such line.
 - Subject: `seedvr2x: <what changed>[: <why, with the figure>]`, on one line.
 - A body only when the subject can't carry it, wrapped at about 90 columns.
 - One logical change per commit. A vendoring commit names the upstream commit (`numz 4490bd1`).
+
+## Release
+
+A release's steps, in this order (decided on 2026-12-24):
+
+1. The GPU checks on the final code, before anything is tagged: `pytest -m gpu` in each
+   project's directory, `test_regression.py` in a process of its own ([Tests](#tests)).
+2. One commit, `seedvr2x: 0.1.0`, the version in the five places that say it: the root's
+   `pyproject.toml` (the registry's), `core/pyproject.toml`, `core/seedvr2x/__init__.py` (named in
+   every output's record), `apps/seedvr2x/pyproject.toml` and `apps/imgserver/pyproject.toml`; the
+   two locks' records of the local projects refreshed by `uv lock` in `apps/seedvr2x/` and
+   `apps/imgserver/`, every third-party version as it was.
+3. The tag `v0.1.0-rc.1`, which runs the image workflow alone
+   (`.github/workflows/imgserver-image.yml`): a pre-release, its image tagged `0.1.0-rc.1` and
+   never `latest`. The registry's workflow runs by hand only, so the tag publishes nothing there.
+4. The image's build and push to ghcr.io watched to their end: the workflow's first run.
+5. The user makes the package `ghcr.io/hekmon/seedvr2x-imgserver` public in GitHub's settings: a
+   personal account's first package on GitHub's container registry is private, and the image
+   server's README's `docker run` would fail for anyone else.
+6. The tag `v0.1.0`: the image again, tagged `0.1.0`, `0.1` and `latest`.
+7. The registry's workflow run by hand (`.github/workflows/comfy-registry.yml`): it publishes the
+   root's version, 0.1.0, which can't be changed once published, so it comes last.
+8. A run of the nodes installed from the registry, in a ComfyUI of the user's.
