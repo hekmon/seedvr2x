@@ -320,7 +320,7 @@ memory allows.
 
 | numz option | seedvr2x |
 |---|---|
-| `input` (a video, an image or a directory) | one video file, or one picture (PNG, JPEG, WebP, TIFF, BMP or a GIF of one frame), told by its content ([still pictures](#still-pictures)); a directory is refused, with the three ways to join its segments back into one file ([the two workflows](#the-two-workflows)) |
+| `input` (a video, an image or a directory) | one video file, or one picture (PNG, JPEG, WebP, TIFF, BMP or a GIF of one frame), told by its content ([still pictures](#still-pictures)); a directory is refused: of segments, with the three ways to join them back into one file ([the two workflows](#the-two-workflows)); of pictures, with both ways, a still picture a run each and a video's frames joined first into one lossless video, with the ffmpeg command where the frames allow it |
 | `--output` | `-o`, required: a `.mkv` path gives the finished file, another video suffix being refused; any other path is a directory of output segments, new or empty, or an unfinished job's, which the same command resumes ([the two workflows](#the-two-workflows)); for a picture, a new `.png` or `.webp` file; there is no default `output/` directory |
 | `--batch_size`, `--temporal_overlap`, `--prepend_frames`, `--uniform_batch_size` | gone: shots, windows and the mixing of shared latents replace them, sized by the planner; `--window` caps the windows, in latents: a batch of 4n + 1 frames is a window of n + 1 latents, so `--batch_size 49` is `--window 13` |
 | `--chunk_size`, `--cache_dit`, `--cache_vae` | gone: one process for the whole job, streaming |
@@ -387,6 +387,17 @@ A plain join by ffmpeg's concat demuxer gives every frame back, but each join's 
 to 1 ms off, and such a file is refused once a frame lies half a frame from its place: after
 21 to 68 joins at 24000/1001, by how the segments were made; none drifted at 25 fps, nor from
 MP4 segments ([a frame rate its timestamps contradict](#a-frame-rate-its-timestamps-contradict)).
+
+**A directory of pictures is no input either.** A still picture is upscaled one at a time, a run
+each. A video's frames, a PNG segment of seedvr2x's among them, go as a video, joined first into
+one lossless video at their frame rate, in their order; a run a frame would upscale each frame
+alone. The message gives the ffmpeg command that joins them, FFV1 in Matroska at a rate you
+choose, only where the file it makes is read as the frames are: every file of the directory a
+frame named by its number in order, of one width and with no gap, all RGB PNGs of 8 or 16 bits
+with no transparency, whose every sample the file keeps, or all colour JPEGs with their chroma
+at 4:2:0 or 4:4:4, whose planes it keeps whole, read back within 3 of 255 levels of the still
+path's reading of each JPEG (ffmpeg n9.0.2). Anywhere else, grey or transparent frames, mixed
+kinds, gaps or other names, it says the way in words alone.
 
 ## How shots are found
 
@@ -1920,7 +1931,7 @@ ERROR SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov: HDR, transfer smpte20
 | **A matrix other than BT.709, BT.601 or BT.2020 non-constant luminance** | The others need a conversion seedvr2x never makes, or are too rare to be tested. | Convert it with your own tools. |
 | **RGB tagged limited range** | Rare, and most likely a wrong tag: either reading could be wrong. | Correct the tag, or convert the file. |
 | **A full-range `yuvj` format tagged limited range** | A contradiction: `yuvj` is full range by definition. | Correct the tag, or convert the file. |
-| **A directory** | The source is the only input ([the two workflows](#the-two-workflows)). | Give the file the segments came from, or join them back into one. |
+| **A directory** | The source is the only input ([the two workflows](#the-two-workflows)), and a picture is one file. | Give the file the segments came from, or join them back into one. Of pictures: one run a still picture, or a video's frames joined first into one lossless video at their frame rate, in their order (the message gives the ffmpeg command where the frames allow it), never a run a frame, which would upscale each frame alone. |
 | **An image file seedvr2x doesn't read as a picture:** JPEG XL, AVIF, HEIC, EXR and the like | ffmpeg would run it as a video of one frame. seedvr2x reads PNG, JPEG, WebP, TIFF, BMP and a GIF of one frame as pictures ([still pictures](#still-pictures)), and refuses any other image format. | Make a PNG of it with a tool that reads it; the message gives an ffmpeg command, for where your ffmpeg decodes it. |
 
 The pixel formats read: planar YUV 4:2:0, 4:2:2 and 4:4:4 at 8 to 16 bits; 4:1:1, 4:1:0 and

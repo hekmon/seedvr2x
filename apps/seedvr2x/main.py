@@ -2483,14 +2483,23 @@ def _directory_refused(path: Path) -> str:
     with that rule"): the file its segments were split from, or their join on the frame grid,
     each way with its command (rate.grid_join), the directory in them as a shell takes it, every
     command on a line of its own (DESIGN.md, What it prints). A directory that holds pictures and
-    no video segment (_segments_in) is told that seedvr2x takes one picture at a time, with no
-    join to give (decided by design on 2026-12-24)."""
+    no video segment (_segments_in) is told both ways (decided by design on 2026-12-24): a still
+    picture is upscaled one at a time, and frames of a video go as a video, joined first into one
+    lossless file, with the command that makes it only where its file is sure to be read as the
+    frames are (_frames_joined), never a run per frame, which would upscale each alone; a PNG
+    segment's own directory (_png_segment) the video's way alone."""
     from media import rate
 
     if not _segments_in(path) and _pictures_in(path):
+        if _png_segment(path):
+            return (
+                f"{path}: the frames of one of seedvr2x's PNG segments; seedvr2x takes a video as"
+                f" one file: {_frames_joined(path)}"
+            )
         return (
-            f"{path}: a directory of pictures; seedvr2x takes one picture at a time: run it once"
-            " per picture, each to an -o of its own"
+            f"{path}: a directory of pictures; seedvr2x takes a still picture or a video, one"
+            " file at a time. Still pictures: run it once per picture, each to an -o of its own."
+            f" Frames of a video: {_frames_joined(path)}"
         )
 
     # The source is the only gateway, so that every cut comes from seedvr2x's own detection or a
@@ -2584,6 +2593,122 @@ def _pictures_in(path: Path) -> bool:
         return any(_picture(entry) is not None for entry in path.iterdir())
     except OSError:
         return False
+
+
+# The rate the command for a directory of a video's frames gives the video it makes, the user's
+# to choose (_join_command): the frames hold none, as picture.py's VIDEO_RATE for an animated
+# picture's.
+FRAMES_RATE = "24000/1001"
+
+# A picture's name numbered as a frame of a sequence: what comes before the number, the number,
+# the suffix (_numbered).
+_NUMBERED = re.compile(r"(?P<before>.*?)(?P<number>\d+)(?P<suffix>\.[^.]+)", re.ASCII)
+
+
+def _png_segment(path: Path) -> bool:
+    """Whether a directory is one of seedvr2x's PNG segments, by its names: 000000.png and on,
+    every file of it a frame (writer.PNGWriter)."""
+    try:
+        names = [entry.name for entry in path.iterdir() if entry.is_file()]
+    except OSError:
+        return False
+    return "000000.png" in names and all(re.fullmatch(r"\d{6}\.png", name) for name in names)
+
+
+def _numbered(path: Path) -> "tuple[str, int] | None":
+    """The pattern of image2's demuxer for the frames in `path` and the first frame's number,
+    where every file of the directory is a frame named by its number in one pattern, the numbers
+    of one width (image2's %0Nd) and following one another from the first, with no gap (image2
+    stops at the first): `frame_0001.png` to `frame_0240.png`, `DIR/frame_%04d.png` from 1;
+    None for any other naming, unpadded numbers of several widths among them."""
+    from media.ffmpeg import argument
+
+    try:
+        names = [entry.name for entry in path.iterdir() if entry.is_file()]
+    except OSError:
+        return None
+    found = [_NUMBERED.fullmatch(name) for name in names]
+    matches = [match for match in found if match is not None]
+    if not names or len(matches) != len(names):
+        return None
+    if len({(match["before"], match["suffix"], len(match["number"])) for match in matches}) != 1:
+        return None
+    numbers = sorted(int(match["number"]) for match in matches)
+    if numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+        return None
+    before, digits, suffix = matches[0]["before"], matches[0]["number"], matches[0]["suffix"]
+    escaped = before.replace("%", "%%") + f"%0{len(digits)}d" + suffix.replace("%", "%%")
+    return f"{argument(path).replace('%', '%%')}{os.sep}{escaped}", numbers[0]
+
+
+def _frame_kind(path: Path) -> "tuple[object, ...] | None":
+    """What a frame is, by its header (Pillow, nothing decoded), where it is one the video path
+    reads as the still path does once ffmpeg has joined it into FFV1 (_frames_joined): an RGB PNG
+    of 8 or 16 bits with no transparency (bgr0, gbrp16le), or a JPEG in colour, its chroma 4:2:0
+    or 4:4:4 (yuv420p, yuv444p, full range); the kind with its size, so that frames of one kind
+    are told apart from mixed ones. None for any other: grey and alpha, which the video path
+    refuses (yuv.py), a palette, other formats and subsamplings, a file Pillow can't open."""
+    from PIL import Image
+
+    try:
+        with Image.open(path, formats=("PNG", "JPEG")) as image:
+            if image.format == "PNG" and image.mode == "RGB" and "transparency" not in image.info:
+                return ("PNG", image.tile[0][3] if image.tile else None, image.size)
+            layers = getattr(image, "layer", None)
+            if image.format != "JPEG" or image.mode != "RGB" or not layers or len(layers) != 3:
+                return None
+            sampling = tuple((horizontal, vertical) for _, horizontal, vertical, _ in layers)
+            if len(set(sampling)) == 1:
+                return ("JPEG", "4:4:4", image.size)
+            if sampling == ((2, 2), (1, 1), (1, 1)):
+                return ("JPEG", "4:2:0", image.size)
+            return None
+    except (OSError, ValueError, SyntaxError):
+        return None
+
+
+def _join_command(path: Path) -> str | None:
+    """The ffmpeg command that joins the frames in `path` into one lossless file the video path
+    reads as the still path reads the frames (design, 2026-12-24): only where every file is a
+    frame of one kind it takes (_frame_kind) and they are numbered in order with no gap in one
+    pattern (_numbered: the command's -start_number and %0Nd from the names); None anywhere
+    else, the way then said in words alone. FFV1 in Matroska at FRAMES_RATE, as an animated
+    picture's refusal makes one (picture._several_frames). No pixel format is asked: FFV1 keeps
+    the frames' own, RGB's samples and a JPEG's YUV planes kept whole (ffmpeg n9.0.2,
+    2026-12-24); the full range and the centred chroma tagged, a JPEG's (JFIF): untagged, its
+    yuvj420p was squeezed into a limited range's codes, and its chroma's siting left to the
+    video path's guess; on RGB frames the two tags change no sample."""
+    from seedvr2x.errors import shell_word
+
+    numbered = _numbered(path)
+    if numbered is None:
+        return None
+    kinds = {_frame_kind(entry) for entry in path.iterdir() if entry.is_file()}
+    if len(kinds) != 1 or None in kinds:
+        return None
+    pattern, first = numbered
+    video = shell_word(f"{path.resolve().name or 'frames'}.mkv")
+    return (
+        f"ffmpeg -framerate {FRAMES_RATE} -start_number {first} -i {shell_word(pattern)} -c:v ffv1"
+        f" -color_range pc -chroma_sample_location center {video}"
+    )
+
+
+def _frames_joined(path: Path) -> str:
+    """The way of a directory of a video's frames: join them into one lossless video first, at
+    their rate and in their order, and give seedvr2x that file, never a run per frame; with the
+    command that does it where it is sure to be read as the frames are (_join_command)."""
+    way = (
+        "join them into one lossless video first, at their frame rate, keeping their order, and"
+        " give seedvr2x that file, rather than a run per frame, which would upscale each frame"
+        " alone"
+    )
+    command = _join_command(path)
+    if command is None:
+        return way
+    return (
+        f"{way}; for these frames, at {FRAMES_RATE} frames a second here (set theirs):\n{command}"
+    )
 
 
 def _kept(record: "Manifest", segments: int, resumes: bool = True) -> str:

@@ -17,6 +17,7 @@ import pytest
 from levels import levels
 from library_fixtures import grow, sparse
 from posix_only import NAME
+from test_deband import needs_ffmpeg
 from test_probe import (
     BT2020,
     SDR_TAGS,
@@ -582,13 +583,20 @@ def test_directory_refused_first(tmp_path: Path) -> None:
         assert sorted(tmp_path.rglob("*")) == files
 
 
+# The way of a directory of a video's frames, said in words where no command is given
+# (main._frames_joined).
+FRAMES_WAY = (
+    "join them into one lossless video first, at their frame rate, keeping their order, and give"
+    " seedvr2x that file, rather than a run per frame, which would upscale each frame alone"
+)
+
+
 @pytest.mark.parametrize("beside", ["", "seg_000000.mkv", "manifest.json"])
-def test_a_directory_of_pictures_is_refused_as_one_picture_at_a_time(
-    tmp_path: Path, beside: str
-) -> None:
-    # A directory that holds pictures and no video segment (decided by design on 2026-12-24): one
-    # picture at a time, a run each, with no join of segments to give; nothing written. Beside a
-    # video file or seedvr2x's manifest, the segments' refusal and its join as before.
+def test_a_directory_of_pictures_is_refused_saying_both_ways(tmp_path: Path, beside: str) -> None:
+    # A directory that holds pictures and no video segment (decided by design on 2026-12-24): a
+    # still picture one at a time, a run each, and frames of a video joined first into one
+    # lossless video, never a run per frame; named by no number, no command; nothing written.
+    # Beside a video file or seedvr2x's manifest, the segments' refusal and its join as before.
     from PIL import Image
 
     pictures = tmp_path / "pics"
@@ -605,16 +613,165 @@ def test_a_directory_of_pictures_is_refused_as_one_picture_at_a_time(
     )
     assert result.returncode == 1, result.stderr
     said = (
-        f"{pictures}: a directory of pictures; seedvr2x takes one picture at a time: run it once"
-        " per picture, each to an -o of its own"
+        f"{pictures}: a directory of pictures; seedvr2x takes a still picture or a video, one file"
+        " at a time. Still pictures: run it once per picture, each to an -o of its own. Frames of"
+        f" a video: {FRAMES_WAY}"
     )
     segments = f"{pictures}: a directory; seedvr2x takes one video file, the source, so that"
     if beside:
         assert segments in result.stderr and said not in result.stderr
     else:
         assert said in result.stderr and segments not in result.stderr
-        assert "ffmpeg" not in result.stderr and "join" not in result.stderr
+        assert "ffmpeg" not in result.stderr and "concat" not in result.stderr
     assert sorted(tmp_path.rglob("*")) == files
+
+
+def _frames_refused(directory: Path) -> str:
+    """The refusal of `directory` as an input, by the command line's first steps (FIRST)."""
+    args = [str(directory), "-o", str(directory.parent / "out"), "--model-dir", str(directory)]
+    result = subprocess.run(
+        [sys.executable, "-c", FIRST, *args], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1, result.stderr
+    return result.stderr
+
+
+def _joined(stderr: str, cwd: Path) -> Path:
+    """The file the refusal's ffmpeg command makes, run in `cwd`, checked by the video path's
+    declaration: FFV1 at the rate the command chose."""
+    from media.source import declare
+
+    assert (
+        f"{FRAMES_WAY}; for these frames, at 24000/1001 frames a second here (set theirs):\n"
+        in (stderr)
+    )
+    [line] = [line for line in stderr.splitlines() if line.startswith("ffmpeg -framerate ")]
+    command = shlex.split(line)
+    subprocess.run([*command[:1], "-v", "error", *command[1:]], cwd=cwd, check=True)
+    video = cwd / command[-1]
+    declared = declare(video)
+    assert declared.stream.codec_name == "ffv1"
+    assert declared.stream.frame_rate == Fraction(24000, 1001)
+    return video
+
+
+def _planes(*reading: str) -> list[str]:
+    """The MD5 of each frame ffmpeg reads, in 16-bit RGB."""
+    framemd5 = ["ffmpeg", "-v", "error", *reading, "-pix_fmt", "rgb48le", "-f", "framemd5", "-"]
+    listed = subprocess.run(framemd5, capture_output=True, text=True, check=True).stdout
+    return [line.rsplit(",", 1)[1].strip() for line in listed.splitlines() if line[0] != "#"]
+
+
+def _made(directory: Path, pattern: str, count: int, start: int, pix_fmt: str = "rgb24") -> None:
+    """`count` frames of testsrc2, each another picture (2 a second), into `directory` under
+    image2's `pattern` from `start`, in ffmpeg's `pix_fmt`."""
+    directory.mkdir()
+    made = ["-f", "lavfi", "-i", "testsrc2=s=64x48:r=2", "-frames:v", str(count)]
+    numbered = ["-pix_fmt", pix_fmt, "-start_number", str(start), str(directory / pattern)]
+    subprocess.run(["ffmpeg", "-v", "error", *made, *numbered], check=True)
+
+
+@needs_ffmpeg
+def test_a_png_segments_directory_is_refused_as_a_videos_frames_alone(tmp_path: Path) -> None:
+    # seedvr2x's own PNG segment, 000000.png and on (writer.PNGWriter, 16-bit RGB), given back
+    # as an input: the video's way alone, its frames by the writer's pattern from 0, and the file
+    # the command makes holds them sample for sample, at the rate it chose (design, 2026-12-24).
+    segment = tmp_path / "seg_000000"
+    _made(segment, "%06d.png", 5, 0, "rgb48be")
+    stderr = _frames_refused(segment)
+    assert (
+        f"{segment}: the frames of one of seedvr2x's PNG segments; seedvr2x takes a video as one"
+        f" file: {FRAMES_WAY}"
+    ) in stderr
+    assert "Still pictures" not in stderr and "once per picture" not in stderr
+    pattern = shlex.quote(f"{segment}/%06d.png")
+    assert f"-start_number 0 -i {pattern} -c:v ffv1 " in stderr
+    video = _joined(stderr, tmp_path)
+    assert video.name == "seg_000000.mkv"
+    frames = _planes("-start_number", "0", "-i", str(segment / "%06d.png"))
+    assert len(frames) == 5 and _planes("-i", str(video)) == frames
+
+
+@needs_ffmpeg
+def test_a_directory_of_numbered_frames_is_given_their_sequence(tmp_path: Path) -> None:
+    # RGB frames named by their number in order, from 1: image2's sequence pattern from the
+    # first, beside the still pictures' way, the file holding every frame sample for sample.
+    frames = tmp_path / "my frames"
+    _made(frames, "frame_%04d.png", 4, 1)
+    stderr = _frames_refused(frames)
+    assert "Still pictures: run it once per picture, each to an -o of its own." in stderr
+    pattern = shlex.quote(f"{frames}/frame_%04d.png")
+    assert f"-start_number 1 -i {pattern} -c:v ffv1 " in stderr
+    video = _joined(stderr, tmp_path)
+    assert video.name == "my frames.mkv"
+    assert _planes("-i", str(video)) == _planes(
+        "-start_number", "1", "-i", str(frames / "frame_%04d.png")
+    )
+
+
+@pytest.mark.parametrize("subsampling", ["yuvj420p", "yuvj444p"])
+@needs_ffmpeg
+def test_jpeg_frames_joined_by_the_command_are_read_as_the_still_path_reads_them(
+    tmp_path: Path, subsampling: str
+) -> None:
+    # JPEG frames, 4:2:0 and 4:4:4, joined by the refusal's command and read back by the video
+    # path (its reader, zscale's conversion), against each JPEG read by the still path
+    # (picture.read): each frame within 3 of 255 codes of its own picture, 2.35 at most on
+    # ffmpeg n9.0.2 (2026-12-24: zscale's and libjpeg's chroma upsampling and conversions
+    # differ, as tests/test_picture.py holds ffmpeg's decode within 3 levels), and further from
+    # every other frame, so that the frames come in their order.
+    from media.source import examine
+    from seedvr2x import picture
+
+    frames = tmp_path / "jpegs"
+    _made(frames, "f_%03d.jpg", 4, 1, subsampling)
+    video = _joined(_frames_refused(frames), tmp_path)
+    source = examine(video)
+    assert source.conversion.guessed == () and source.conversion.color_range == "full"
+    with source.decoder() as reader:
+        read = reader.read(source.frames).astype(np.int64)
+    stills = [
+        np.rint(picture.read(each.read_bytes(), each.name).pixels * 65535).astype(np.int64)
+        for each in sorted(frames.iterdir())
+    ]
+    assert len(read) == len(stills) == 4
+    for index, still in enumerate(stills):
+        apart = [np.abs(frame - still).max() for frame in read]
+        assert apart[index] <= 3 * 257, (index, apart)
+        assert all(apart[index] < other for at, other in enumerate(apart) if at != index), apart
+
+
+@pytest.mark.parametrize(
+    ("kind", "names"),
+    [
+        # Grey, and an alpha even all opaque: FFV1 would keep them, and the video path refuses
+        # grey and alpha formats (yuv.py), where the still path reads both.
+        ("L", ("f_1.png", "f_2.png", "f_3.png")),
+        ("RGBA", ("f_1.png", "f_2.png", "f_3.png")),
+        ("LA", ("f_1.png", "f_2.png", "f_3.png")),
+        # A gap, which image2 stops at; numbers unpadded, of several widths; no number.
+        ("RGB", ("f_1.png", "f_2.png", "f_4.png")),
+        ("RGB", tuple(f"f_{number}.png" for number in range(1, 13))),
+        ("RGB", ("a.png", "b.png")),
+        # Kinds mixed, numbered in order: a frame of another size among them.
+        ("mixed", ("f_1.png", "f_2.png", "f_3.png")),
+    ],
+)
+def test_frames_the_command_cannot_join_as_they_are_are_given_the_way_in_words(
+    tmp_path: Path, kind: str, names: tuple[str, ...]
+) -> None:
+    # Anywhere the joined file isn't sure to be read as the frames are (decided by design on
+    # 2026-12-24): the way in words alone, no command, never a glob pattern.
+    from PIL import Image
+
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    for name in names:
+        mode, side = (kind, 16) if kind != "mixed" else ("RGB", 24 if name == "f_2.png" else 16)
+        Image.new(mode, (side, side), (40,) * len(mode)).save(frames / name)
+    stderr = _frames_refused(frames)
+    assert f"Frames of a video: {FRAMES_WAY}" in stderr
+    assert "ffmpeg" not in stderr and "glob" not in stderr
 
 
 def test_verify_reads_no_frame_to_probe(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

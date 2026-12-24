@@ -2250,10 +2250,24 @@ marker. The image server, Linux's alone by its lock, has no such line.
   for the process, in front of any thread (the library's `warnings.catch_warnings` would not be
   thread-safe); the animated refusal's ffmpeg command, run on a GIF of uneven delays, making a
   file the video path's `declare` accepts (FFV1, bgr0, 10/1), skipped without an ffmpeg seedvr2x
-  accepts. The video's `--format`, `--quality`, `--min-segment` and `--resolution` have no parser
-  default, applied after the branch (`main._video_arguments`; the help says 1080, a picture takes
-  it in `stills.py`), and `tests/test_cli_run.py` holds a video job's record unchanged, its
-  settings recording 1080 with and without the option. The size line (`job.default_smaller`: the
+  accepts. A directory of pictures given as input (`main._directory_refused`, design,
+  2026-12-24) is told both ways, a still picture a run each and a video's frames joined first
+  into one lossless video (`_frames_joined`), with the ffmpeg command only where its file is
+  sure to be read as the frames are (`_join_command`: every file a frame numbered in order in
+  one pattern of one width with no gap, `_numbered`, all of one kind the video path takes,
+  `_frame_kind`, an RGB PNG of 8 or 16 bits with no transparency or a colour JPEG at 4:2:0 or
+  4:4:4; FFV1 in Matroska at `FRAMES_RATE`, the full range and centred chroma tagged so that
+  JPEG frames keep their codes), the way in words alone anywhere else (grey, alpha, mixed kinds,
+  gaps, unnumbered names: the video path refuses grey and alpha, and a glob sorts by name), a
+  PNG segment's own directory (`_png_segment`, 000000.png and on) the video's way alone: the
+  CLI's `tests/test_cli.py` the words, each case of words alone, and the commands run, the
+  frames of a 16-bit PNG segment and of numbered frames read back from the file sample for
+  sample, JPEG frames at 4:2:0 and 4:4:4 read back by the video path within 3 of 255 levels of
+  the still path's reading of each (2.35 at most, ffmpeg n9.0.2). The video's `--format`,
+  `--quality`, `--min-segment` and `--resolution` have no parser default, applied after the
+  branch (`main._video_arguments`; the help says 1080, a picture takes it in `stills.py`), and
+  `tests/test_cli_run.py` holds a video job's record unchanged, its settings recording 1080 with
+  and without the option. The size line (`job.default_smaller`: the
   default makes the output smaller than the source, naming the `--resolution` that keeps its size,
   by the displayed short side) is held for a picture, with `--plan`, with a sample aspect, with a
   size given (nothing more) and where the output is not smaller (nothing), and for a video in the
