@@ -1034,9 +1034,9 @@ shot's level by itself: which shots ghost is for your eyes
 settle on run the whole job: a mark changed once the job has made a unit is another job, every
 shot made again, so settle them on the clips first. `maximum` runs a shot four times and
 `deghost` takes about twice `standard`'s time, and `--plan` prints each level's time on your
-card, and this job's as marked, before anything runs. `deghost` was not measured on live action
-and is for animation until it is; on live action, the eyes found that `--deband` took detail
-from dark scenes.
+card, and this job's as marked, before anything runs. No eyes judged `deghost` on live action,
+where its measures are mixed, so it is for animation until they do; on live action, the eyes
+found that `--deband` took detail from dark scenes.
 
 ### Cutting a clip and comparing two runs
 
