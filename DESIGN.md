@@ -1773,6 +1773,19 @@ from a cut list.
   video's run and a picture's, the driver's count of devices read without torch, as the nodes
   refuse before any download (decided and built on 2026-12-24); the check once torch is loaded
   stays.
+- A card the torch build carries no code for is refused by the command line and the image
+  server too, by the nodes' rule (NVIDIA's, the library's `runs_on`), before any model file:
+  the card's name and compute capability read from the driver without torch, the build's list
+  asked of torch. The command line asks it in a child process, so that the allocator is still
+  set before torch's import, and caches the answer by torch's installed distribution (its
+  version, its RECORD's SHA-256, its location; the child took 0.9 to 2.2 s, the cached answer
+  about 10 ms at most, 2026-12-24); the image server asks in its own process, the allocator
+  set, before its model files. On the torch both ship (2.14.1 for CUDA 13.0, built for compute
+  capabilities 7.5 to 12.0, no PTX) a Pascal or Volta card would fail at its first kernel
+  (inferred, no such card run) where it is now refused, naming the card and torch's build and
+  saying that it needs torch built for an earlier CUDA, which their locked environments and
+  the server's image don't install: no run is promised on such a card (decided with the user
+  and built on 2026-12-24).
 - A directory of segments is no input (the user's decision, 2026-10-05). The source is the only
   gateway, so every cut and every output segment comes from seedvr2x's own detection and
   rules, never from an outside splitter's joins: of an earlier split's 411 joins, 63 scored
