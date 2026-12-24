@@ -176,8 +176,11 @@ def test_the_models_nodes_labels_placeholder_and_tooltips_say_what_they_are() ->
         if "_sharp" not in name:
             made = made.replace("_sharp", "")
         assert made == name
-    for part in ("_int8_convrot.safetensors", "_dyn.gguf", "_fp16.safetensors", "no _sharp"):
+    for part in ("_int8_convrot.safetensors", "_dyn.gguf", "_fp16.safetensors"):
         assert part in folder.tooltip, part
+    # The 7B's names said in plain words (a review's finding, 2026-12-24: "no _sharp for the 7B").
+    said = "the 7B's files, not the Sharp 7B's, are named the same without _sharp"
+    assert said in folder.tooltip and "no _sharp" not in folder.tooltip
     model = spec["model"].tooltip
     # The % is the model card's error per weight (models/hf/README.md, "How to read it").
     assert "error per weight" in model and "the median over the 7B's 288" in model
