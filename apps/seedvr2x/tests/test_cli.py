@@ -749,6 +749,49 @@ def test_jpeg_frames_joined_by_the_command_are_read_as_the_still_path_reads_them
         assert all(apart[index] < other for at, other in enumerate(apart) if at != index), apart
 
 
+def _raw(path: Path) -> tuple[str, bytes]:
+    """The pixel format ffmpeg decodes `path`'s video to, and its frames' planes as decoded, raw,
+    every frame's after the last's: no conversion asked."""
+    probed = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"]
+    shown = subprocess.run(
+        [*probed, "stream=pix_fmt", "-of", "csv=p=0", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    planes = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return shown, planes
+
+
+@pytest.mark.parametrize(
+    ("subsampling", "joined"), [("yuvj420p", "yuv420p"), ("yuvj444p", "yuv444p")]
+)
+@needs_ffmpeg
+def test_jpeg_frames_joined_by_the_command_keep_their_planes_bit_for_bit(
+    tmp_path: Path, subsampling: str, joined: str
+) -> None:
+    # The file the refusal's command makes of JPEG frames is lossless: its frames' YCbCr planes,
+    # as ffmpeg decodes them, are each JPEG's own as ffmpeg decodes it, byte for byte, in order,
+    # 4:2:0 and 4:4:4 (yuvj formats in, their full range kept and tagged, never squeezed into a
+    # limited range's codes: main._join_command).
+    frames = tmp_path / "jpegs"
+    _made(frames, "f_%03d.jpg", 4, 1, subsampling)
+    video = _joined(_frames_refused(frames), tmp_path)
+    decoded = [_raw(each) for each in sorted(frames.iterdir())]
+    assert {shown for shown, _ in decoded} == {subsampling}
+    shown, planes = _raw(video)
+    assert shown == joined
+    size = len(decoded[0][1])
+    assert size == 64 * 48 * (3 if subsampling == "yuvj444p" else 1.5)
+    assert [planes[at : at + size] for at in range(0, len(planes), size)] == [
+        each for _, each in decoded
+    ]
+
+
 @pytest.mark.parametrize(
     ("kind", "names"),
     [

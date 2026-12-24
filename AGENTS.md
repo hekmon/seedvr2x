@@ -2282,11 +2282,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
   CLI's `tests/test_cli.py` the words, each case of words alone, and the commands run, the
   frames of a 16-bit PNG segment and of numbered frames read back from the file sample for
   sample, JPEG frames at 4:2:0 and 4:4:4 read back by the video path within 3 of 255 levels of
-  the still path's reading of each (2.35 at most, ffmpeg n9.0.2). The video's `--format`,
-  `--quality`, `--min-segment` and `--resolution` have no parser default, applied after the
-  branch (`main._video_arguments`; the help says 1080, a picture takes it in `stills.py`), and
-  `tests/test_cli_run.py` holds a video job's record unchanged, its settings recording 1080 with
-  and without the option. The size line (`job.default_smaller`: the
+  the still path's reading of each (2.35 at most, ffmpeg n9.0.2), and the file's YCbCr planes as
+  ffmpeg decodes them each JPEG's own, byte for byte (under n9.0.2 and master). The video's
+  `--format`, `--quality`, `--min-segment` and `--resolution` have no parser default, applied
+  after the branch (`main._video_arguments`; the help says 1080, a picture takes it in
+  `stills.py`), and `tests/test_cli_run.py` holds a video job's record unchanged, its settings
+  recording 1080 with and without the option. The size line (`job.default_smaller`: the
   default makes the output smaller than the source, naming the `--resolution` that keeps its size,
   by the displayed short side) is held for a picture, with `--plan`, with a sample aspect, with a
   size given (nothing more) and where the output is not smaller (nothing), and for a video in the
