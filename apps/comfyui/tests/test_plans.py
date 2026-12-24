@@ -464,6 +464,24 @@ def test_no_text_of_the_nodes_says_film_and_upscale_video_says_it_reads_from_the
     assert "streams the clip" not in description
 
 
+def test_the_readme_counts_the_nodes_of_each_category_and_says_the_clip_needs_a_video() -> None:
+    # The node library's two categories as the README names them, counted from the schemas; the
+    # clip example's Load Video names a file ComfyUI doesn't ship (workflows/clip.json).
+    readme = " ".join(
+        (Path(nodes.__file__).parent / "README.md").read_text(encoding="utf-8").split()
+    )
+    categories = [node.GET_SCHEMA().category for node in nodes.NODES]
+    settings = categories.count(nodes.SETTINGS_CATEGORY)
+    others = categories.count(nodes.CATEGORY)
+    assert (settings, others) == (3, 4)
+    assert "**seedvr2x Tile**, **seedvr2x Blocks Swapped** and **seedvr2x Window Length**" in readme
+    assert "The other four are in `seedvr2x`." in readme
+    assert (
+        "The clip's Load Video names `input.mp4`, which ComfyUI doesn't ship: put a video of your"
+        " own in ComfyUI's `input` folder and choose it there." in readme
+    )
+
+
 def test_quality_is_a_combo_of_the_levels_on_upscale_video_alone_in_a_users_words() -> None:
     from seedvr2x.shotruns import QUALITY
 

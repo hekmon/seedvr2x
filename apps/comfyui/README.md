@@ -48,7 +48,7 @@ loads.
   model, no window crossing a cut, and gives the upscaled `VIDEO` ([The video](#the-video)).
 - **seedvr2x Tile**, **seedvr2x Blocks Swapped** and **seedvr2x Window Length**, in the node
   library's `seedvr2x/plan settings`, set one of the plan's numbers yourself
-  ([Setting a value yourself](#setting-a-value-yourself)). The other three are in `seedvr2x`.
+  ([Setting a value yourself](#setting-a-value-yourself)). The other four are in `seedvr2x`.
 
 Upscale Image takes `images` first, then `models`, and gives `images`; Upscale Video takes `video`
 first, then `models`, and gives `video`. The settings are widgets, each at its default:
@@ -371,7 +371,8 @@ rest of the repository (the command line among it) stays beside them, unused by 
   optional input unconnected, but for the clip's `cuts`: it has seedvr2x Cuts between Load Video
   and Upscale Video, with Models wired into Cuts as well as into Upscale Video, and Save Video
   after it, set to `mkv` so that it copies the lossless file as it is
-  ([The video](#the-video)).
+  ([The video](#the-video)). The clip's Load Video names `input.mp4`, which ComfyUI doesn't ship:
+  put a video of your own in ComfyUI's `input` folder and choose it there.
 
 ## Model files
 
