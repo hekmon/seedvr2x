@@ -885,8 +885,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
   loaded for `HELD` and placed for the whole card and for 24 blocks swapped with the VAE
   away, in turn, a 256-px picture's `still.upscale` equal bit for bit to models loaded for
   each plan, each release leaving no tensor of the models (`strays`) and the memory
-  allocated back to its figure before the load; its body runs on the CPU with the
-  stand-ins in the default suite. Not yet run on a card. The planners' `held`
+  allocated back to its figure before the load; the default suite runs its picture's pass on the
+  CPU with the stand-ins (`compared` and `picture` on test_still.py's models, and `PLANS`' whole
+  card no `HELD`), not its loop: the load for `HELD`, the places and releases, `strays`, the
+  memory given back, `drop` and the direct loads run on the card alone. Passed on the RTX 5090,
+  natively and under WSL2 (impl-wsl2-17), and on the 96 GB card (impl-box-21), 2026-12-10. The
+  planners' `held`
   (`shot_plan.plan`, `still_plan.plan`): `tests/test_shot_plan.py` and `tests/test_still_plan.py`
   hold the plan the card alone gives where the host is short, no pinned copy counted, a job the
   host refused planned, `held=False` changing no plan (the plan matrix's 5,120 cases too), and
@@ -1372,7 +1376,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   functions to that rule on the meta device (`/` and `/=` recorded: their divisors a Python number
   again, 14 of its cases fail), and prints its peak memory on the card for
   a 1080p and a 4K frame of 8-bit 4:2:0, 10-bit 4:2:0 and 16-bit 4:4:4, a figure no plan
-  counts yet. Not yet run on a card.
+  counts yet. Passed on the RTX 5090, natively and under WSL2 (impl-wsl2-17), and on the 96 GB
+  card (impl-box-21), 2026-12-10, 19 cases each.
   `core/tests/test_yuv.py` holds the table, the rules and the conversion on closed forms (limited
   and full white and black exact at every depth, 8-bit RGB as v * 257, the siting's geometry
   worked out by hand, a grey's channels within one code of each other, a 16-bit grey's G one code
@@ -1461,7 +1466,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   maximum, three shots, one of a single frame, the planner's plan and `tiled_plans`).
   `tests/test_machine_gpu.py` (`-m gpu`) reads the card through `models.read_hardware`, unfaked:
   CUDA, bfloat16 and not integrated, the platform Linux's or Windows', no HIP build, and
-  `models.refuse_unsupported` passing it. Neither run on a card yet.
+  `models.refuse_unsupported` passing it. Both passed on the RTX 5090, natively and under WSL2
+  (impl-wsl2-17, `test_stream_gpu.py` under cudaMallocAsync too), and on the 96 GB card
+  (impl-box-21), 2026-12-10.
 - The shot detector in the first pass (`media/scan.py`) is held by `tests/test_detection.py`, a
   recording stand-in in its place: its frames are the official extraction command's byte for
   byte, on 18 pixel formats whatever the official command's scaler threads (1, 4, or ffmpeg's
