@@ -3,8 +3,10 @@
 admission and the queue, the key, /health and /metrics, and a picture's file against what the
 library makes of the same picture."""
 
+import fcntl
 import io
 import re
+import resource
 import socket
 import sys
 import time
@@ -999,6 +1001,36 @@ def test_a_client_gone_while_its_picture_waits_is_dropped(
         assert gate.calls == 1
         assert admitted.running == 0
         assert server.request("GET", "/health")[0] == 200
+
+
+def test_a_client_is_told_gone_or_not_on_a_descriptor_past_1023() -> None:
+    """select() refuses a descriptor of 1024 or more (FD_SETSIZE), and its ValueError was taken
+    for a client gone: every picture waiting on such a socket was dropped at its first poll
+    (review1224's security report: fd 1103 told gone, its peer open). The soft limit of open
+    files is raised for the test where the hard one allows it."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and hard < 1100:
+        pytest.skip(f"the hard limit of open files, {hard}, keeps descriptors under 1100")
+    if soft != resource.RLIM_INFINITY and soft < 1100:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (1100, hard))
+    ours, peer = socket.socketpair()
+    try:
+        high = socket.socket(fileno=fcntl.fcntl(ours.fileno(), fcntl.F_DUPFD, 1024))
+        ours.close()
+        with high:
+            assert high.fileno() >= 1024
+            handler = web.Handler.__new__(web.Handler)
+            handler.connection = high
+            assert not handler._gone()  # pyright: ignore[reportPrivateUsage]
+            peer.sendall(b"x")  # a byte the client sent after its body: not gone
+            assert not handler._gone()  # pyright: ignore[reportPrivateUsage]
+            assert high.recv(1) == b"x"
+            peer.close()
+            assert handler._gone()  # pyright: ignore[reportPrivateUsage]
+    finally:
+        ours.close()
+        peer.close()
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
 
 
 # ---- /metrics -------------------------------------------------------------------------------

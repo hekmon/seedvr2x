@@ -11,7 +11,7 @@ method 501 (OPTIONS * included)."""
 
 import hmac
 import logging
-import select
+import selectors
 import socket
 import threading
 import time
@@ -490,12 +490,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _gone(self) -> bool:
         """Whether the client has closed its connection while its picture waits: its socket
-        readable with nothing to read."""
+        readable with nothing to read. Asked by poll, which takes any descriptor: select()
+        refuses one of 1024 or more, and its ValueError was taken for a client gone, every
+        picture waiting on such a socket dropped (review1224's security report, 2026-12-24); a
+        ValueError now is a socket closed, its descriptor -1."""
         connection: socket.socket = self.connection
         try:
-            readable, _, _ = select.select([connection], [], [], 0)
-            if not readable:
-                return False
+            with selectors.PollSelector() as selector:
+                selector.register(connection, selectors.EVENT_READ)
+                if not selector.select(0):
+                    return False
             return connection.recv(1, socket.MSG_PEEK) == b""
         except (OSError, ValueError):
             return True
