@@ -475,6 +475,10 @@ def test_png_segments(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
             pattern, "rgb48be"
         )
     assert cli.main(["verify", str(tmp_path / "png")]) == 0
+    # Under a directory whose name holds %, which image2 reads as its pattern's: the same.
+    percent = tmp_path / "50%off" / "png"
+    shutil.copytree(tmp_path / "png", percent)
+    assert cli.main(["verify", str(percent)]) == 0
     # Its files listed before its frames are decoded: the first missing, or one not its own,
     # named as such.
     first = tmp_path / "png" / "seg_000001" / "000000.png"

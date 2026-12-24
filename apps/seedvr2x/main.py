@@ -843,10 +843,14 @@ def _verify(output: Path) -> int:
             checksums = read_checksums(item.checksums)
             found = _png_listing(item.path, len(checksums)) if item.png else []
             if not found:
-                # PNG frames numbered from 0 (writer.PNGWriter), the first one required.
-                pattern = ["-start_number", "0", "-start_number_range", "1"]
+                # PNG frames numbered from 0 (writer.PNGWriter), the first one required. image2
+                # reads the whole name as its pattern, so a % of the directory's is written %%
+                # ("sequence": printf's %d alone, no glob), the frames' own %06d after it.
+                pattern = ["-pattern_type", "sequence", "-start_number", "0"]
+                pattern += ["-start_number_range", "1"]
+                escaped = Path(str(item.path).replace("%", "%%")) / "%06d.png"
                 reading = (
-                    ["-f", "image2", *pattern, "-i", argument(item.path / "%06d.png")]
+                    ["-f", "image2", *pattern, "-i", argument(escaped)]
                     if item.png
                     else input_args(item.path)
                 )
