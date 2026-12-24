@@ -4908,8 +4908,10 @@ first pass, whose shots are its input, and before the models load:
     power reading capped its clock under load (about 580 MHz, where it ran 2.6 GHz free), its
     values holding but a healthy card taking 2 to 3 times less, unmeasured; from 2026-11-10 its
     replacement, a healthy card's clock (about 1.9 to 2.9 GHz under load, impl-box-1 to 3), each
-    figure by its date (recorded on 2026-12-24). Milestone 3's estimates were measured on the RTX
-    5090 (2026-10-21 to 23).
+    figure by its date (recorded on 2026-12-24). The user documents tell no card's story: they
+    say a 96 GB card, keep the figures a capped clock doesn't move and leave out the times only
+    the first card gave (decided with the user on 2026-12-24). Milestone 3's estimates were
+    measured on the RTX 5090 (2026-10-21 to 23).
 - **A plan shapes the output a little.** Its window lengths set where a long shot's joins
   fall, and its VAE tiles where the picture is cut. A larger card gives fewer joins and larger
   tiles, closer to the one-window, untiled run, but for a frame upscaled on its own, whose
