@@ -554,6 +554,33 @@ def test_a_failed_card_refuses_the_cuts_node_and_a_cuda_error_marks_it(
     models.reset()
 
 
+def test_the_first_upscale_after_the_cuts_node_failed_the_card_is_refused_as_an_earlier_runs(
+    machine: StandIn, weights_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The Cuts node marks the card without making the nodes' machine: the upscale run that makes
+    # it is refused at its start in the earlier run's words, as every later one is, and not as a
+    # run the card failed in (the review of 2026-12-24, the nodes' finding 6).
+    error = "CUDA error: an illegal memory access was encountered"
+
+    def failing(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(error)
+
+    monkeypatch.setattr(shot_detector, "probabilities", failing)
+    models.use(None)
+    monkeypatch.setattr(models, "CudaMachine", lambda: machine)
+    with pytest.raises(words.Refused, match="the graphics card failed: CUDA error: an illegal"):
+        run_cuts(clip_images(20), model_dir=str(weights_dir))
+    assert models._machine is None  # pyright: ignore[reportPrivateUsage]
+    for each in range(2):
+        with nodes_console() as said, pytest.raises(words.Refused) as refused:
+            upscale_image(handle(tmp_path), plans.Settings(), clip_images(1), RESOLUTION, "9")
+        assert str(refused.value) == str(words.card_failed(error, earlier=True)), each
+        assert not any("the graphics card failed: " in line for line in said.messages), each
+    assert len(models._failures) == 1  # pyright: ignore[reportPrivateUsage]
+    assert machine.loads == [] and machine.made == [], "nothing was loaded"
+    models.reset()
+
+
 def no_cache(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
     """Hugging Face's cache made to fail any test that reads it or downloads into it, the calls
     recorded: a model folder is the user's choice of neither (the user, 2026-11-08)."""

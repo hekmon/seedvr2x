@@ -1716,8 +1716,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   the error's first line on the node (`progress.FAILED`), at ERROR in the console and in ComfyUI's
   error with the restart (`words.card_failed`), every later run refused at its start with nothing
   read, a CUDA error at a run's end poll holding models not kept, out of memory freeing as before;
-  the Cuts node refused on a failed card and marking one (`tests/test_cuts_node.py`). The CLI's and
-  the server's CUDA errors still end their process (`main.py`, `service.py`).
+  the Cuts node refused on a failed card and marking one, the first upscale run after it, which
+  makes the nodes' machine, refused in an earlier run's words too (`words.Refused`'s `earlier`)
+  (`tests/test_cuts_node.py`). The CLI's and the server's CUDA errors still end their process
+  (`main.py`, `service.py`).
 - A card a wait was abandoned on (`waiting.abandoned`: past its bound, or inside a release, ended
   by an exception; DESIGN.md, Allocator, "A stall at `deghost`, and the stop's cleaning", decided
   on 2026-11-22: on the RTX 5090 under WSL2 a SIGTERM ended a window's stalled wait and the RoPE

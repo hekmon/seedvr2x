@@ -1390,6 +1390,8 @@ def session[T](
     are told (progress.Preparing), for the node to show; observing only."""
     restore_rng = rng_states()
     # A card an earlier run failed refuses this one at its start (_session), with nothing to keep.
+    # The Cuts node marks a card without making the machine, so the machine made before is no
+    # sign: the refusal says itself an earlier run's (words.Refused's `earlier`).
     before = _machine
     earlier = before is not None and waiting.failed(model.card_index(before.device)) is not None
     try:
@@ -1397,7 +1399,7 @@ def session[T](
             yield run
     except BaseException as error:
         made = _machine
-        if made is None or earlier:
+        if made is None or earlier or (isinstance(error, words.Refused) and error.earlier):
             raise
         card = model.card_index(made.device)
         if waiting.cuda_failed(error):

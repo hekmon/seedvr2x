@@ -87,7 +87,8 @@ class Refused(Exception):
     out, in the nodes' terms, in ComfyUI's error dialog and, once, in its console at WARNING.
     The node's text box says `line`, one short line (the user, 2026-11-08) pointing at the
     error. `logged`: the console has the refusal already (models.session says a failed card at
-    ERROR)."""
+    ERROR). `earlier`: a card an earlier run failed, refused at this run's start (card_failed's
+    `earlier`), which models.session passes on as it is."""
 
     # ComfyUI's error report names an exception by its class's module and name (v0.44.0's
     # execution.py, full_type_name, read, not copied: GPL-3.0), and a custom node's module is its
@@ -99,6 +100,7 @@ class Refused(Exception):
 
     line: str = REFUSED
     logged: bool = False
+    earlier: bool = False
 
     def __init__(self, message: str = "", line: str | None = None) -> None:
         super().__init__(message)
@@ -841,12 +843,14 @@ def card_failed(error: str, earlier: bool = False) -> Refused:
     cudaMallocAsync a free there reports the error again and ends the process at once. Said by the
     run the error stopped, and by every later run at its start (`earlier`)."""
     if earlier:
-        return Refused(
+        refused = Refused(
             f"the graphics card failed during an earlier seedvr2x run ({error}), and nothing on it"
             " can be freed or run again inside this ComfyUI: restart ComfyUI, then run again."
             " Nothing was read from the card and nothing was run",
             line=FAILED,
         )
+        refused.earlier = True
+        return refused
     return Refused(
         f"the graphics card failed: {error}. seedvr2x leaves everything on the card as it is,"
         " since freeing memory there could end ComfyUI at once: restart ComfyUI, then run again",
