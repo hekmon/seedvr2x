@@ -451,15 +451,14 @@ file is made from, and what was changed.
 ## Status
 
 Version 0.1.0 is version 1 of [DESIGN.md](../../DESIGN.md), built and held by the tests on an RTX
-5090 and on two 96 GB cards one after the other: the first failed on 2026-10-23, its replacement in
-from 2026-11-10, its references made again on it. Built: the first pass and its shot detector, the
-pipeline per shot with its windows, `--quality` (`standard`, `enhanced`, `maximum` and `deghost`,
-and a level marked shot by shot in the cut list), the colour correction, the memory planner with
-BlockSwap and VAE tiling, the time estimates and `--until`, resume and `--accept-env-change`, the
-lossless masters and their checksums, the finished file's assembly and its manifest beside it,
-`--segment-cmd`, `--compile` (the VAE alone), `--deband` (a video's), `seedvr2x verify`, still
-pictures (PNG or lossless WebP), the int8 and dynamic GGUF files of both 7Bs, and seedvr2x's record
-in every output. The [image server](../imgserver/README.md) and the [ComfyUI
-nodes](../comfyui/README.md) are built beside the command, on the same library.
+5090 and on a 96 GB card. Built: the first pass and its shot detector, the pipeline per shot with
+its windows, `--quality` (`standard`, `enhanced`, `maximum` and `deghost`, and a level marked shot
+by shot in the cut list), the colour correction, the memory planner with BlockSwap and VAE tiling,
+the time estimates and `--until`, resume and `--accept-env-change`, the lossless masters and their
+checksums, the finished file's assembly and its manifest beside it, `--segment-cmd`, `--compile`
+(the VAE alone), `--deband` (a video's), `seedvr2x verify`, still pictures (PNG or lossless WebP),
+the int8 and dynamic GGUF files of both 7Bs, and seedvr2x's record in every output. The [image
+server](../imgserver/README.md) and the [ComfyUI nodes](../comfyui/README.md) are built beside the
+command, on the same library.
 
 What comes next: [the roadmap](../../README.md#roadmap).

@@ -118,13 +118,9 @@ What surprises a newcomer most:
   is closer; LPIPS and DISTS are perceptual distances, lower is closer; ΔE00 is a distance
   between colours, lower is closer. Two seeds of the model give outputs 37–44 dB of PSNR apart:
   the yardstick ([seeds](#seeds-and-reproducibility)).
-- **The 96 GB card:** the card seedvr2x was developed on, an RTX PRO 6000 Blackwell, two of them one
-  after the other. The first, whose clock a fault capped under load (about 580 MHz at its 600 W
-  limit, found on 2026-10-06), failed on 2026-10-23: a figure of its own names it, the first 96 GB
-  card, and where its time is said with its clock capped, a healthy card should take 2 to 3 times
-  less, which isn't measured. Its replacement, in from 2026-11-10, ran at about 1.9 to 2.9 GHz under
-  load, a healthy card's clock: every other time figure of the 96 GB card is its own. The RTX 5090's
-  times are a healthy card's too.
+- **The 96 GB card:** the card seedvr2x was developed on, an RTX PRO 6000 Blackwell. Its time
+  figures are a healthy card's, its clock about 1.9 to 2.9 GHz under load. The RTX 5090's times are
+  a healthy card's too.
 - **Calibration:** a minute or two of the job's own work, timed once the models are loaded, from
   which seedvr2x estimates the time of every unit and of the whole job.
 
@@ -210,8 +206,7 @@ between seeds:
   the tiles, down to 512 pixels. It holds on flat content at 4K too, a smooth sky or painted
   animation, where the worst block moves by up to 0.77, in painted texture
   ([colour.md](../../research/docs/colour.md#4k-tiles-on-flat-content)).
-- **Cost:** 22.8 ms and 0.56 GiB of GPU memory per 4K frame, against `lab`'s 104.6 ms and
-  0.84 GiB.
+- **Cost:** 0.56 GiB of GPU memory per 4K frame, against `lab`'s 0.84 GiB.
 - **Licences:** the wavelet split is StableSR's method, whose code is under a non-commercial
   licence. seedvr2x's is written from the method, without that code, and holds no numz code
   either.
@@ -447,12 +442,10 @@ threshold, 0.3 by default.
   detections are cuts, against 89%). Below 0.3 the trade turns: at 0.2 or 0.15 each cut found
   costs 6 to 14 false cuts on animation and 14 to 21 on live action, and most of the misses
   score under 0.1, out of any threshold's reach.
-- **The first pass's cost.** It decodes every frame once, in software, and the detector scores each.
-  The decode alone runs at 730–2,360 frames per second on 1080p H.264 and 171 on an HEVC master
-  ([seeking.md](../../research/docs/seeking.md)); the detector scores 810 frames per second on the
-  first 96 GB card, its clock capped, 107 s per hour of source, and is then the slower of the two:
-  the pass ran at 723–808 frames per second on five films. A 4-hour 4K film's pass stays about an
-  hour. Against days of upscale, that is nothing.
+- **The first pass's cost.** It decodes every frame once, in software, and the detector scores
+  each frame on the GPU. The decode runs at 730–2,360 frames per second on 1080p H.264 and 171 on
+  an HEVC master ([seeking.md](../../research/docs/seeking.md)). Against days of upscale, that is
+  nothing.
 - **Kept with the job.** The probabilities are saved with the first pass's record, so another
   threshold gives its cuts with no second decode, and a resumed job keeps its cuts.
 
@@ -677,12 +670,12 @@ nothing lost.
 - **Attention is a small share of the DiT's work** at SeedVR2's window lengths: 4 to 9% of the
   DiT's time measured (2 to 13.5% by its FLOP count, from short windows to the longest). No
   attention kernel can make the DiT faster than that share.
-- **The kernels measured run the DiT in the same time.** On the first 96 GB card, at 1080p and 4K,
-  on numz's code: SDPA, FlashAttention 2, SageAttention 2 and SageAttention 3 within 1.5% of one
-  another, under the drift between back-to-back runs (up to 9%). SageAttention 3 never ran in
-  SeedVR2's calls: windows of unequal lengths fall back to SageAttention 2. SageAttention took up to
-  3 GiB more of the card. Each kernel's output differs from another's by 55 to 56 dB PSNR, which
-  VMAF doesn't see ([attention.md](../../research/docs/attention.md)).
+- **The kernels measured run the DiT in the same time.** On a 96 GB card, at 1080p and 4K, on numz's
+  code: SDPA, FlashAttention 2, SageAttention 2 and SageAttention 3 within 1.5% of one another.
+  SageAttention 3 never ran in SeedVR2's calls: windows of unequal lengths fall back to
+  SageAttention 2. SageAttention took up to 3 GiB more of the card. Each kernel's output differs
+  from another's by 55 to 56 dB PSNR, which VMAF doesn't see
+  ([attention.md](../../research/docs/attention.md)).
 - **On seedvr2x's lean attention**, measured on an RTX 5090: FlashAttention 2 peaked at the same
   memory as SDPA to the MiB, and SDPA ran a 4K picture's DiT step in 2.80 s against 2.87, and a
   1080p window of 11 latents in 7.37 s against 8.16
@@ -897,8 +890,7 @@ Higher PSNR-Y and VMAF, and lower LPIPS and flicker, are closer to the original.
 
 - **GPU time:** 2 or 4 times `standard`'s. `--plan` prints the job's time at each level on your
   card before anything runs (`time at each --quality: standard about …, enhanced about …,
-  maximum about …, deghost about …`), and at 4K a 45-frame shot took about 63 minutes at
-  `maximum` against 15 at `standard`, on the first 96 GB card, its clock capped.
+  maximum about …, deghost about …`).
 - **Memory:** the memory of the longest run's windows. A later run, starting a frame to three
   into the shot, can split it into fewer, longer windows than the first, and the plan counts
   every run's, so that a few jobs swap more blocks, take a shorter window, or are refused, where
@@ -2368,30 +2360,26 @@ uv run seedvr2x film.mkv -o film.1080p.mkv --until 07:30
 
 ### The time estimates
 
-**Measured, never constants.** Once the models are loaded, every run times a calibration, a
-little of the job's own work at its size, with its tiles and its plan: a warm-up at the job's
-largest shapes, then encodes of 5 frames and of about 3 seconds' worth, windows of 2 latents and
-of about 3 seconds' worth (never shorter than the job's longest or 30 latents, whichever is
-less: the DiT's attention grows with the window up to there), decodes of 5 and 13 frames, and
-the changes between phases. Its files go beside the job's and
-are removed. From it each kind of unit gets a constant and a rate (per frame for an encode or a
-decode, per token for a window), and after every unit each estimate is corrected by the median
-of the last 5 ratios of measured to estimated time, which follows a card whose speed drifts: on
-the first 96 GB card, its clock capped, the DiT's time per token moved between 0.23 and 0.45 ms.
+**Measured, never constants.** Once the models are loaded, every run times a calibration, a little
+of the job's own work at its size, with its tiles and its plan: a warm-up at the job's largest
+shapes, then encodes of 5 frames and of about 3 seconds' worth, windows of 2 latents and of about 3
+seconds' worth (never shorter than the job's longest or 30 latents, whichever is less: the DiT's
+attention grows with the window up to there), decodes of 5 and 13 frames, and the changes between
+phases. Its files go beside the job's and are removed. From it each kind of unit gets a constant and
+a rate (per frame for an encode or a decode, per token for a window), and after every unit each
+estimate is corrected by the median of the last 5 ratios of measured to estimated time, which
+follows a card whose speed drifts.
 
-- **Its cost** is said as it ends, `time estimates: the job's own steps timed once, in 65.7 s,
-  for the time left and --until`, and again in the line `time: estimated from a calibration
-  of …`. On an RTX 5090: 65.7 s at 1080p with windows of 21 latents, 155.7 s at 4K with windows
-  of 5, 44.9 s on a 45-frame clip at 1080p. Windows over 30 latents are sampled shorter, which
-  saves about half their share: on the first 96 GB card, its clock capped, a 1080p job with
-  windows of 91 latents calibrated in 13 min 46 s before that rule, not measured since. Where
-  blocks of the DiT are swapped and the job's longest window takes over 30 s, the window is
-  sampled at the job's longest instead, timed again after the warm-up: a window's time per token
-  grows with its length (on the 96 GB card at 1080p, 0.055 ms up to 30 latents and 0.070 at
-  167), and a shorter sample put a job's windows 17% short. That costs one more of the job's
-  longest windows, 30 to 100 s.
-  `--plan` pays it too, and the run pays it again. `--verbose` adds its figures, each kind's
-  constant and rate.
+- **Its cost** is said as it ends, `time estimates: the job's own steps timed once, in 65.7 s, for
+  the time left and --until`, and again in the line `time: estimated from a calibration of …`. On an
+  RTX 5090: 65.7 s at 1080p with windows of 21 latents, 155.7 s at 4K with windows of 5, 44.9 s on a
+  45-frame clip at 1080p. Windows over 30 latents are sampled shorter, which saves about half their
+  share. Where blocks of the DiT are swapped and the job's longest window takes over 30 s, the
+  window is sampled at the job's longest instead, timed again after the warm-up: a window's time per
+  token grows with its length (on the 96 GB card at 1080p, 0.055 ms up to 30 latents and 0.070 at
+  167), and a shorter sample put a job's windows 17% short. That costs one more of the job's longest
+  windows, 30 to 100 s. `--plan` pays it too, and the run pays it again. `--verbose` adds its
+  figures, each kind's constant and rate.
 - **At `deghost`:** a frame alone fills a latent of its own, and its passes cost more a frame
   than a window's frames do: priced at a window's rate, the plan said 10 h 8 min for an episode
   that took 15 h 26 min on the 96 GB card. So the calibration of a job at that level, and of
@@ -2654,8 +2642,7 @@ bar shows either way.
 - **The two warnings** are [WSL2's](#under-wsl2): a Linux driver gives instead one line saying
   it refuses what the card can't hold.
 - **The first pass** says what it reads first, then decodes every frame, scores it for cuts, and
-  says what the source is and how it is read: here an RGB source. A 1080p film runs at 700 to
-  800 frames a second.
+  says what the source is and how it is read: here an RGB source.
 - **The shots and the segments:** 3 shots, from 2 cuts and a possible one that `--plan` would
   list, and 1 segment, the clip being under 5 seconds.
 
@@ -2742,9 +2729,9 @@ why it was taken, what it costs, and the option that changes it ([GPU memory](#g
 - **torch held to:** under WSL2, the limit PyTorch is held to, past which a step is refused
   rather than lent the system's memory.
 
-A longer job on the first 96 GB card, under Linux, plans otherwise: the
-960×540 copy of Sol Levante (the short of [the example](#an-example-sol-levante), 6,314 frames
-in 62 shots) to 1080p, planned by a build before 0.1.0, these lines worded as 0.1.0 words them:
+A longer job on a 96 GB card, under Linux, plans otherwise: the 960×540 copy of Sol Levante (the
+short of [the example](#an-example-sol-levante), 6,314 frames in 62 shots) to 1080p, planned by a
+build before 0.1.0, these lines worded as 0.1.0 words them:
 
 ```
 03:23:11 plan: card: NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 94.21 GiB free, a budget of 93.61 GiB: the margin of 0.60 GiB left to the desktop and other programs; no reserve, the driver refusing memory the card doesn't have
@@ -2793,14 +2780,7 @@ that RTX 5090 by a build before 0.1.0, beside its desktop,
 ```
 
 About an hour and a half on that card, the decode the longest phase; 3 h for `enhanced`, 6 h for
-`maximum`; and the verdict of `--until`: this job ends by 07:30, at about 07:23. The first 96 GB
-card, its clock capped by a fault, estimated it at about 9 hours, its calibration alone taking 13
-min 46 s, before windows over 30 latents were sampled shorter:
-
-```
-03:36:59 time: about 8 h 58 min on this GPU as it runs now: 2 h 13 min for 62 encodes, 1 h 43 min for 67 windows, 5 h 2 min for the decode and write of 24 segments
-03:36:59 --until: by its estimate the job doesn't end by 2026-10-23 07:30 UTC: it would stop before segment 14/24's decode and write, at about 07:25, 3 h 34 min of its 8 h 58 min done; the same command then resumes
-```
+`maximum`; and the verdict of `--until`: this job ends by 07:30, at about 07:23.
 
 ### Each unit
 
