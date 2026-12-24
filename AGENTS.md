@@ -1797,6 +1797,21 @@ marker. The image server, Linux's alone by its lock, has no such line.
   current one, so it is asked with ComfyUI's card made current. `tests/test_unsupported.py`
   also holds the reading made once over several runs and a failed card refused in
   `words.card_failed`'s words with the machine never read.
+- A machine with no CUDA device, refused by the command line before the model files (decided by
+  design on 2026-12-24, as the nodes refuse before any download): `job.check_cuda_device`, called
+  by a video's run where it takes the GPU (not a job that only assembles) before `pull.resolve`,
+  and by a picture's, asks `memory.no_cuda_device`: the driver's library loaded and asked through
+  ctypes, no torch and no context (cuInit, cuDeviceGetCount; `libcuda.so.1`, `nvcuda.dll` on
+  Windows), so that `memory.startup` still comes before torch's import; no library, cuInit's
+  CUDA_ERROR_NO_DEVICE (`memory.NO_DEVICE`, what CUDA_VISIBLE_DEVICES empty gives) or a count of 0
+  refused ("no CUDA device (...): seedvr2x runs on an NVIDIA card with CUDA"), any other answer
+  left to torch's check after the model files, which stays. `library_fixtures.no_driver_asked`
+  and `test_cli_run.stand_in_model` stand the driver in (a device shown); `core/tests/
+  test_memory.py` holds the real function on a stand-in library (each answer, both platforms'
+  names, no library) and in a process of its own on the hidden card, torch never imported; the
+  CLI's `tests/test_cli_run.py` and `tests/test_still_cli.py` the refusal, run and `--plan`, with
+  nothing asked of the pull, no header read, no allocator set and no first pass, and a finished
+  job asking it nothing (`nothing_asked_of_the_gpu`).
 - The card read on Windows itself (`seedvr2x/memory.py`: `NVML_WINDOWS`, `CUDA_WINDOWS`,
   `_libraries`, `_unread`): NVML through `nvml.dll` (System32, or NVSMI's directory) and the
   driver through `nvcuda.dll`, the probe's too; a reading NVML can't make said at INFO the first

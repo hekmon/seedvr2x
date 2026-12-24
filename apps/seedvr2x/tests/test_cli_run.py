@@ -252,6 +252,8 @@ def stand_in_model(patch: Callable[[Any, str, Any], None]) -> None:
     # Nor an NVML to list the other programs on it: a process of its own would find the
     # machine's own card shared by whatever else runs there, and be held to its free memory.
     patch(memory, "share", lambda index=0: memory.Share())
+    # Nor a driver to show it as a CUDA device before the model files (job.check_cuda_device).
+    patch(memory, "no_cuda_device", lambda library=None: None)
     patch(detector, "Detector", StandInDetector)
     patch(pull, "PINNED", {**pull.PINNED, pull.DETECTOR: STAND_IN_DETECTOR})
     StandInDetector.built.clear()
@@ -1421,6 +1423,8 @@ def asked():
     sys.exit(7 if "torch" in sys.modules else 8)
 
 weights.check_models = lambda *a: None
+# The card's device count is the hidden card's here, none (job.check_cuda_device): a card's.
+memory.no_cuda_device = lambda library=None: None
 memory.startup = asked
 sys.exit(cli.main(sys.argv[1:]))
 """
@@ -6189,7 +6193,7 @@ def nothing_asked_of_the_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
         return lambda *arguments, **options: pytest.fail(f"asked of the GPU: {what}")
 
     monkeypatch.setattr(memory, "paravirtual", lambda: True)
-    for name in ("startup", "probe", "card_free", "reading", "hold", "check"):
+    for name in ("no_cuda_device", "startup", "probe", "card_free", "reading", "hold", "check"):
         monkeypatch.setattr(memory, name, asked(f"memory.{name}"))
     monkeypatch.setattr(model, "nvidia_driver", asked("the driver's version, through NVML"))
     monkeypatch.setattr(cli, "_free_memory", asked("the GPU's free memory"))
@@ -6242,8 +6246,10 @@ def test_a_finished_job_asks_the_gpu_nothing(
     # Another job in that directory is refused as before, and asks no more.
     text = refused(tmp_path, source_path, caplog, *options, "--seed", "7")
     assert "another job than the one asked" in text and "settings.seed: 42 -> 7" in text
-    # A job that isn't finished takes the GPU, and is refused where there is none.
+    # A job that isn't finished takes the GPU, and is refused where there is none: by torch's
+    # check where the driver didn't tell before the model files (job.check_cuda_device).
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(memory_of_the_run(), "no_cuda_device", lambda library=None: None)
     monkeypatch.setattr(memory_of_the_run(), "startup", lambda: "backend:cudaMallocAsync")
     assert "no CUDA device" in refused(tmp_path, source_path, caplog, *JOB, output="new")
 
@@ -6432,6 +6438,38 @@ def test_a_job_with_every_segment_made_asks_the_gpu_nothing_in_a_fresh_process(
     others = {(name, Path(file).parent.name, Path(file).name) for name, file, _ in made}
     assert ("is_available", "utils", "torch_utils.py") in others
     assert seen["loads"] != []
+
+
+@pytest.mark.parametrize("plan", [False, True], ids=["run", "plan"])
+def test_no_cuda_device_is_refused_before_the_model_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,
+    caplog: pytest.LogCaptureFixture,
+    plan: bool,
+) -> None:
+    # A machine whose driver shows no CUDA device (memory.no_cuda_device, asked without torch) is
+    # refused before the pull and any model file's hashing (job.check_cuda_device), as the nodes
+    # refuse before any download: nothing asked of the pull, no header read, no allocator set,
+    # no first pass. Where the driver can't tell, torch's check after them stays
+    # (test_a_finished_job_asks_the_gpu_nothing's last case).
+    from seedvr2x import memory, weights
+
+    source_path = job(tmp_path, monkeypatch)
+    asked = asked_of_the_pull(monkeypatch)
+    later: list[str] = []
+    monkeypatch.setattr(
+        memory, "no_cuda_device", lambda library=None: "the GPU's driver shows none"
+    )
+    monkeypatch.setattr(weights, "check_models", lambda *a: later.append("check_models"))
+    monkeypatch.setattr(memory, "startup", lambda: later.append("startup") or "")
+    planning = ("--plan", "plan.txt") if plan else ()
+    text = refused(tmp_path, source_path, caplog, *JOB, *planning)
+    said = "no CUDA device (the GPU's driver shows none): seedvr2x runs on an NVIDIA card with CUDA"
+    assert said in text
+    assert asked == [] and later == [] and steps.calls == []
+    assert "first pass" not in text and "SHA-256" not in text
+    assert not (tmp_path / "out").exists()
 
 
 def memory_of_the_run() -> ModuleType:

@@ -262,6 +262,20 @@ def check_cuts(cuts: Sequence[int], frames: int) -> None:
         )
 
 
+def check_cuda_device() -> None:
+    """Refuse a machine whose GPU's driver shows no CUDA device (memory.no_cuda_device: without
+    torch, so that memory.startup still comes before torch's import) before the model files are
+    pulled or hashed, a video's run and a picture's alike, as the nodes refuse before any download
+    (DESIGN.md, Repository and apps, the nodes' registry conditions; decided by design for the
+    command line on 2026-12-24). Where the driver can't tell, torch's check after the model files
+    decides, as before."""
+    from seedvr2x import memory
+
+    why = memory.no_cuda_device()
+    if why is not None:
+        raise JobError(f"no CUDA device ({why}): seedvr2x runs on an NVIDIA card with CUDA")
+
+
 def check_order(cuts: Sequence[int]) -> None:
     """Refuse what check_cuts refuses without the source's frame count: a cut at frame 0, and
     cuts that don't increase. The command line asks it where the list is read (main._listed), so

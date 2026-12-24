@@ -152,7 +152,7 @@ def _run(args: "argparse.Namespace", kind: str, reads: Reads) -> int:
     from fractions import Fraction
 
     import planner
-    from job import DEFAULT_RESOLUTION, default_smaller
+    from job import DEFAULT_RESOLUTION, check_cuda_device, default_smaller
     from seedvr2x import memory, picture, png, pull, still_plan, webp
     from seedvr2x.errors import JobError, Refusal
     from seedvr2x.frames import check_picture_target, factor_said, output_size, target_size
@@ -203,6 +203,7 @@ def _run(args: "argparse.Namespace", kind: str, reads: Reads) -> int:
     # runs: not fetched, its file not checked. The header check first, then seedvr2x's own files
     # by their pinned sizes, their SHA-256 read by their load alone, which proves it at its end,
     # before the picture (DESIGN.md, Still images, Model files; Weights, decided on 2026-11-03).
+    check_cuda_device()  # before anything is pulled or hashed
     model_files = pull.resolve(args.model_dir, args.dit_model, args.vae_model, detector=False)
     dit, vae = (None if file.absent else file.path for file in (model_files.dit, model_files.vae))
     check_models(dit, vae, pull.advice(model_files), None)

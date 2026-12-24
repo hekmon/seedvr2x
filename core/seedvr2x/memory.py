@@ -146,6 +146,9 @@ NVML_WINDOWS = ("nvml.dll", r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll
 # CUDA's result codes (cuda.h): CUDA_SUCCESS, CUDA_ERROR_OUT_OF_MEMORY. NVML's success is 0 too
 # (nvml.h: NVML_SUCCESS).
 SUCCESS, OUT_OF_MEMORY = 0, 2
+# cuda.h's CUDA_ERROR_NO_DEVICE: cuInit's answer where the driver shows the process no device,
+# CUDA_VISIBLE_DEVICES empty included (libcuda.so.1 under WSL2, 2026-12-24).
+NO_DEVICE = 100
 # What seedvr2x leaves of the free memory on a driver that spills, where the whole card's is
 # read (card_free): to what the run itself holds on the card outside torch's count, from the
 # reading its limit is set on, and to the rest of the card, a desktop's own memory moving under
@@ -1972,6 +1975,34 @@ def paravirtual() -> bool:
 def windows() -> bool:
     """Whether the process runs on Windows itself, its driver Windows' own (startup)."""
     return sys.platform == "win32"
+
+
+def no_cuda_device(library: str | None = None) -> str | None:
+    """Why the GPU's driver shows this process no CUDA device, asked without torch and without a
+    context (cuInit, cuDeviceGetCount through ctypes), so that an app refuses a machine with none
+    before it downloads or hashes a model file, as the nodes do (DESIGN.md, Repository and apps,
+    the nodes' registry conditions): the driver's library missing (no NVIDIA driver), cuInit's
+    CUDA_ERROR_NO_DEVICE, or a count of 0. CUDA_VISIBLE_DEVICES applies, as it does to torch.
+    None where the driver shows a device, and where it answers anything else, said at debug: the
+    apps' later check through torch (torch.cuda.is_available) stays, and decides there."""
+    if library is None:
+        library = CUDA_WINDOWS if sys.platform == "win32" else CUDA
+    try:
+        cuda = ctypes.CDLL(library)
+    except OSError as error:
+        return f"no NVIDIA driver to ask: {error}"
+    status: int = cuda.cuInit(0)
+    if status == NO_DEVICE:
+        return "the GPU's driver shows none"
+    count = ctypes.c_int()
+    if status == SUCCESS:
+        status = cuda.cuDeviceGetCount(ctypes.byref(count))
+    if status != SUCCESS:
+        logger.debug(
+            "the GPU's driver didn't count its devices (%d): torch's check decides", status
+        )
+        return None
+    return "the GPU's driver shows none" if count.value == 0 else None
 
 
 def probe(index: int = 0, library: str | None = None) -> Driver | None:

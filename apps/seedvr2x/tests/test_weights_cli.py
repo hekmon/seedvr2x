@@ -40,7 +40,9 @@ def test_cli_refuses_before_the_first_pass(tmp_path: Path) -> None:
     args += ["--dit-model", "seedvr2_ema_3b_fp16.safetensors"]
     # Exit 3 if torch was imported: a failed assert would exit 1, as the refusal does.
     code = (
-        "import sys; import main as cli; status = cli.main(sys.argv[1:]);"
+        "import sys; import main as cli; from seedvr2x import memory;"
+        " memory.no_cuda_device = lambda library=None: None;"  # a device shown, the card hidden
+        " status = cli.main(sys.argv[1:]);"
         " sys.exit(3 if 'torch' in sys.modules else status)"
     )
     result = subprocess.run(

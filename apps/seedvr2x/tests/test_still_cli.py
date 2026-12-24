@@ -1861,6 +1861,34 @@ def test_the_default_models_are_asked_for_without_the_shot_detector(
     assert asked == [{"detector": False}]
 
 
+@pytest.mark.parametrize("plan", [False, True], ids=["run", "plan"])
+def test_no_cuda_device_is_refused_for_a_picture_before_the_model_files(
+    machine: Machine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    plan: bool,
+) -> None:
+    # As a video's run (test_cli_run.py): the driver showing no CUDA device, the picture is
+    # refused before the pull and any model file's header or hash (job.check_cuda_device), the
+    # allocator never set, nothing loaded or written.
+    from seedvr2x import memory, pull
+
+    later: list[str] = []
+    monkeypatch.setattr(
+        memory, "no_cuda_device", lambda library=None: "the GPU's driver shows none"
+    )
+    monkeypatch.setattr(pull, "resolve", lambda *a, **k: later.append("pull.resolve"))
+    monkeypatch.setattr(weights, "check_models", lambda *a: later.append("check_models"))
+    monkeypatch.setattr(memory, "startup", lambda: later.append("startup") or "")
+    options = ("--plan",) if plan else ()
+    caplog.clear()
+    assert run(machine, make_picture(tmp_path / "in.png"), tmp_path / "out.png", *options) == 1
+    said = "no CUDA device (the GPU's driver shows none): seedvr2x runs on an NVIDIA card with CUDA"
+    assert said in caplog.text
+    assert later == [] and not machine.loads and not (tmp_path / "out.png").exists()
+
+
 # Lossless WebP ----------------------------------------------------------------------------------
 
 

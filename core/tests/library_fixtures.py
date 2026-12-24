@@ -60,6 +60,9 @@ def no_driver_asked(
         # A card no other program uses, whatever the machine's: NVML's library is none here, which
         # memory.share would take for a shared card (unread).
         monkeypatch.setattr(memory, "share", lambda index=0: memory.Share())
+        # The stand-in's card is a CUDA device to the apps' first check, the card hidden or not
+        # (memory.no_cuda_device; test_memory.py holds the real one).
+        monkeypatch.setattr(memory, "no_cuda_device", lambda library=None: None)
         for name in memory.VARIABLES:
             monkeypatch.delenv(name, raising=False)
     state = (("_spills", False), ("_native", False), ("_limit", None), ("_footing", None))

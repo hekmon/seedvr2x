@@ -843,6 +843,10 @@ from types import SimpleNamespace
 from huggingface_hub import constants, file_download
 
 import main as cli
+from seedvr2x import memory
+
+# A CUDA device shown, the card hidden (job.check_cuda_device): as conftest's stand-in.
+memory.no_cuda_device = lambda library=None: None
 
 cleaned = Path(sys.argv[2])
 
@@ -910,7 +914,10 @@ from types import SimpleNamespace
 from huggingface_hub import constants, file_download
 
 import main as cli
-from seedvr2x import pull
+from seedvr2x import memory, pull
+
+# A CUDA device shown, the card hidden (job.check_cuda_device): as conftest's stand-in.
+memory.no_cuda_device = lambda library=None: None
 
 
 def download(repo_id, filename, **options):
@@ -984,6 +991,10 @@ sys.meta_path.insert(0, Watch())
 sys.argv = ["seedvr2x", *sys.argv[1:]]
 # What the installed command's script does: sys.exit(main()).
 import main
+from seedvr2x import memory
+
+# A CUDA device shown, the card hidden (job.check_cuda_device): as conftest's stand-in.
+memory.no_cuda_device = lambda library=None: None
 
 try:
     status = main.main()
@@ -1286,6 +1297,10 @@ from types import SimpleNamespace
 
 import main as cli
 from media import source
+from seedvr2x import memory
+
+# A CUDA device shown, the card hidden (job.check_cuda_device): as conftest's stand-in.
+memory.no_cuda_device = lambda library=None: None
 
 cache, made, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 

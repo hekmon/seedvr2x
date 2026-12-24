@@ -1192,7 +1192,7 @@ def _recorded_frame_tiles(reshaped: "Plan | None") -> "FrameTiles | None":
 
 def _run(args: argparse.Namespace) -> int:
     import planner
-    from job import check_seed, shots_from_cuts
+    from job import check_cuda_device, check_seed, shots_from_cuts
     from manifest import (
         ASSEMBLED,
         NAME,
@@ -1415,6 +1415,10 @@ def _run(args: argparse.Namespace) -> int:
         # process at once until the run installs its handlers (stop.py), unwinds a download as
         # Ctrl-C does, so that the library removes its partial file, up to 16.5 GB that no later
         # download takes up (seedvr2x/pull.py, at its end).
+        # A machine with no CUDA device, refused before anything is pulled or hashed
+        # (job.check_cuda_device); a job that takes no GPU asks nothing.
+        if not idle:
+            check_cuda_device()
         with terminable():
             model_files = pull.resolve(
                 *(args.model_dir, args.dit_model, args.vae_model),

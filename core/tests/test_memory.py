@@ -20,6 +20,10 @@ import torch
 from seedvr2x import memory
 from seedvr2x.memory import GIB, OUT_OF_MEMORY, OVER, SUCCESS, Driver
 
+# The driver's count of CUDA devices as memory has it, before conftest's stand-in replaces it in
+# each test (library_fixtures.no_driver_asked).
+NO_CUDA_DEVICE = memory.no_cuda_device
+
 TOTAL = 32 * GIB
 # The allocator's setting a held run takes by default (memory.EXPANDABLE), spelt out: what torch
 # reads, held here to the letter.
@@ -449,6 +453,84 @@ def test_no_cuda_library(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCapt
     caplog.set_level(logging.WARNING)
     assert memory.probe() is None
     assert "can't be asked whether it refuses: libcuda.so.1: cannot open" in caplog.text
+
+
+class Counted:
+    """CUDA's library as no_cuda_device asks it: cuInit's answer, then cuDeviceGetCount's and
+    its count, each call recorded."""
+
+    def __init__(self, init: int, count: int = 0, counted: int = SUCCESS) -> None:
+        self.init, self.count, self.counted = init, count, counted
+        self.calls: list[str] = []
+
+    def cuInit(self, flags: int) -> int:
+        self.calls.append("cuInit")
+        return self.init
+
+    def cuDeviceGetCount(self, found: Any) -> int:
+        self.calls.append("cuDeviceGetCount")
+        found._obj.value = self.count
+        return self.counted
+
+
+@pytest.mark.parametrize(
+    ("library", "why", "calls"),
+    [
+        (Counted(SUCCESS, 1), None, ["cuInit", "cuDeviceGetCount"]),
+        (Counted(SUCCESS, 3), None, ["cuInit", "cuDeviceGetCount"]),
+        (Counted(SUCCESS, 0), "the GPU's driver shows none", ["cuInit", "cuDeviceGetCount"]),
+        # CUDA_ERROR_NO_DEVICE: no device, or CUDA_VISIBLE_DEVICES hiding them all.
+        (Counted(memory.NO_DEVICE), "the GPU's driver shows none", ["cuInit"]),
+        # Any other answer is torch's check's to decide: no refusal here.
+        (Counted(999), None, ["cuInit"]),
+        (Counted(SUCCESS, 0, counted=3), None, ["cuInit", "cuDeviceGetCount"]),
+    ],
+    ids=["one", "three", "counted-none", "no-device", "init-failed", "count-failed"],
+)
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_no_cuda_device_is_the_driver_s_count_asked_without_torch(
+    monkeypatch: pytest.MonkeyPatch,
+    library: Counted,
+    why: str | None,
+    calls: list[str],
+    platform: str,
+) -> None:
+    asked: list[str] = []
+
+    def load(name: str) -> Any:
+        asked.append(name)
+        return library
+
+    monkeypatch.setattr(memory.ctypes, "CDLL", load)
+    monkeypatch.setattr(memory, "sys", _Platform(platform))
+    library.calls.clear()
+    assert NO_CUDA_DEVICE() == why
+    assert asked == [memory.CUDA_WINDOWS if platform == "win32" else memory.CUDA]
+    assert library.calls == calls
+
+
+def test_no_cuda_device_without_the_driver_s_library(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(name: str) -> Any:
+        raise OSError(f"{name}: cannot open shared object file")
+
+    monkeypatch.setattr(memory.ctypes, "CDLL", missing)
+    assert (
+        NO_CUDA_DEVICE() == "no NVIDIA driver to ask: libcuda.so.1: cannot open shared object file"
+    )
+
+
+def test_no_cuda_device_on_a_hidden_card_in_a_process_of_its_own() -> None:
+    # The real driver where there is one, every card hidden: none, and torch never imported.
+    code = (
+        "import sys; from seedvr2x import memory; why = memory.no_cuda_device();"
+        " assert 'torch' not in sys.modules; print(why)"
+    )
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+    )
+    said = done.stdout.strip()
+    assert said == "the GPU's driver shows none" or said.startswith("no NVIDIA driver to ask: ")
 
 
 def test_wsl_s_gpu_device(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
