@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePath
 
 # What seedvr2x's own ffmpeg commands use, every one checked, so that a build lacking one is
 # refused at startup, saying which, rather than failing a pass hours in. zscale for every colour
@@ -287,19 +287,30 @@ def ends_with_us() -> Callable[[], None] | None:
 NO_METADATA = ("-map_metadata", "-1", "-map_chapters", "-1")
 
 
-def argument(path: Path) -> str:
+def argument(path: PurePath) -> str:
     """path as one word of an ffmpeg or ffprobe command line, a name they take as a file's
     whatever it holds, but for a pattern of image2's, where `%` is a code (png_sequence): a
-    relative name gets `./`. They take what comes before a name's first colon
-    for a protocol when it is made of letters, digits, `+`, `-` and `.`: a relative `x: y/a.mkv` is
-    refused, "Protocol not found" (ffmpeg and ffprobe n9.0.2, 2026-10-28; media/assembly.py,
-    _absolute, found the same of `Film: 2.mkv` on 2026-10-12), where the same name after `./` is a
-    file's. A name beginning with `-` is an option to ffmpeg as its last word, "Unrecognized
-    option". An absolute name begins with a slash: neither. Only the name on the command line
-    changes, so the bytes written are the same, and the messages say the path as the user gave it
-    (DESIGN.md, Output, Assembly, decided on 2026-10-12: "a relative `-o` whose name holds ": " is
-    taken by ffmpeg for a protocol" goes)."""
-    return str(path) if path.is_absolute() else f"./{path}"
+    relative name gets `./`. They take what comes before a name's first colon for a protocol
+    when it is made of letters, digits, `+`, `-` and `.`: a relative `x: y/a.mkv` is refused,
+    "Protocol not found" (ffmpeg and ffprobe n9.0.2, 2026-10-28; media/assembly.py, _absolute,
+    found the same of `Film: 2.mkv` on 2026-10-12), where the same name after `./` is a file's.
+    A name beginning with `-` is an option to ffmpeg as its last word, "Unrecognized option". An
+    absolute name begins with a slash: neither. Only the name on the command line changes, so the
+    bytes written are the same, and the messages say the path as the user gave it (DESIGN.md,
+    Output, Assembly, decided on 2026-10-12: "a relative `-o` whose name holds ": " is taken by
+    ffmpeg for a protocol" goes).
+
+    On Windows a name with a root and no drive (`\\videos\\x.mkv`) or a drive and no root
+    (`D:x.mkv`) is not absolute either, and after `./` is another file's as Windows reads it:
+    `./\\videos\\x.mkv` under the current directory, where Python opens the current drive's
+    `\\videos`, and `./D:x.mkv` a stream of a file `D` (review1224's security report, reasoned,
+    not run there, 2026-12-24). Such a name is made absolute as Windows makes it
+    (os.path.abspath); a POSIX name never has either."""
+    if path.is_absolute():
+        return str(path)
+    if path.drive or path.root:
+        return os.path.abspath(path)
+    return f"./{path}"
 
 
 def png_sequence(directory: Path) -> str:

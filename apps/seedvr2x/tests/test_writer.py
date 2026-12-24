@@ -3,12 +3,14 @@
 
 import errno
 import json
+import ntpath
 import os
 import struct
 import subprocess
+import sys
 import zlib
 from fractions import Fraction
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 import numpy.typing as npt
@@ -454,6 +456,43 @@ def test_argument_is_never_a_protocol_nor_an_option() -> None:
     assert argument(Path("-s.mkv")) == "./-s.mkv"
     assert argument(Path("../a: b.mkv")) == "./../a: b.mkv"
     assert argument(Path("/a: b/seg.mkv")) == "/a: b/seg.mkv"
+
+
+# A Windows name with a root and no drive, or a drive and no root, is not absolute: after `./`
+# ffmpeg took `./\videos\x.mkv` under the current directory where Python opens the current
+# drive's \videos, and `./D:x.mkv` for a stream of a file `D` (review1224's security report,
+# reasoned, 2026-12-24). Made absolute as Windows makes it, a plain relative name keeping `./`.
+WINDOWS_NAMES = [r"\videos\x.mkv", "D:x.mkv", r"D:sub\x.mkv"]
+
+
+def test_argument_makes_a_windows_name_with_a_root_or_a_drive_absolute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Linux half, Windows faked: the name's flavour Windows', and GetFullPathName's
+    reading of it with C:\\work the current directory and D:'s current directory its root."""
+    real = os.path.abspath
+
+    def full_path(name: object) -> object:
+        if not isinstance(name, PureWindowsPath):
+            return real(name)  # pyright: ignore[reportArgumentType, reportCallIssue]
+        base = f"{name.drive}\\" if name.drive not in ("", "C:") else "C:\\work"
+        return ntpath.normpath(ntpath.join(base, name))
+
+    monkeypatch.setattr(ffmpeg.os.path, "abspath", full_path)
+    assert argument(PureWindowsPath(r"\videos\x.mkv")) == r"C:\videos\x.mkv"
+    assert argument(PureWindowsPath("D:x.mkv")) == r"D:\x.mkv"
+    assert argument(PureWindowsPath(r"D:sub\x.mkv")) == r"D:\sub\x.mkv"
+    assert argument(PureWindowsPath(r"sub\x.mkv")) == r"./sub\x.mkv"
+    assert argument(PureWindowsPath("-s.mkv")) == "./-s.mkv"
+    assert argument(PureWindowsPath(r"C:\v\x.mkv")) == r"C:\v\x.mkv"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' drive- and root-relative names")
+@pytest.mark.parametrize("name", WINDOWS_NAMES)
+def test_on_windows_argument_makes_a_name_with_a_root_or_a_drive_absolute(name: str) -> None:
+    assert argument(Path(name)) == os.path.abspath(name)
+    assert Path(argument(Path(name))).is_absolute()
+    assert argument(Path(r"sub\x.mkv")) == r"./sub\x.mkv"
 
 
 @pytest.mark.parametrize("directory", AWKWARD)

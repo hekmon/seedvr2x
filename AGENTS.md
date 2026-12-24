@@ -688,7 +688,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   beside a Linux half that holds its words with Windows faked (kernel32 and the platform):
   `tests/test_channel.py`, `tests/test_decode.py`, `tests/test_files.py`,
   `tests/test_ends_with_us.py`, `tests/test_segment_cmd_windows.py`, `tests/test_groups.py`,
-  `tests/test_closing.py` and
+  `tests/test_closing.py`, `tests/test_writer.py` (a name with a root or a drive and not
+  absolute made absolute for ffmpeg, `ffmpeg.argument`, the name's flavour and
+  `os.path.abspath` faked) and
   `tests/test_stop.py`'s (the console's Ctrl-C, Ctrl-Break and close sent to a hidden console of
   the test's own). Each project's suite runs natively too, on the CPU, each test running or
   skipping by its reason (impl-win-4, 2026-11-10, the CLI's and the library's again by impl-win-5
