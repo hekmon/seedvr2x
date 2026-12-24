@@ -92,7 +92,7 @@ blended with another:
   longer than on the whole card (1080p, cards of 12 to 24 GiB emulated on a 96 GB card).
 - **Its tiles:** a frame's encode and decode take tiles of at most 1280 and 832 pixels, within
   about 6% of the fastest sizes measured, where the largest tiles and the whole frame ran
-  slower ([seedvr2x Tile](#setting-a-value-yourself) says so too).
+  slower ([seedvr2x Tile](#setting-a-value-yourself)'s tooltip says so too).
 - **What it may change:** fine details that stay still, such as small text, may change from frame
   to frame, each frame being redrawn alone. No eyes judged it on live action, where its measures
   are mixed.
@@ -177,11 +177,10 @@ fetches it into Hugging Face's cache with the other files or, with a `model fold
 the folder alone, under the name `transnetv2.safetensors`: a folder without it is refused by Cuts
 when it runs, which says where to get the file (nothing is downloaded and the cache is not read
 when a folder is given). Cuts takes Models' output, so a clip that needs cuts wires Models into
-both. The detector runs on the card ComfyUI
-uses while the node runs, and frees its memory after. Its cuts are the command line's, which reads
-the frames through ffmpeg: on two short clips and two passages of a live-action source (4,317
-and 4,321 frames), the same cuts at 0.3 and the same possible cuts, the probabilities 0.031 apart
-at most.
+both. The detector runs on the card ComfyUI uses while the node runs, and frees its memory after.
+Its cuts matched the command line's, which reads the frames through ffmpeg: on two short clips and
+two passages of a live-action source (4,317 and 4,321 frames), the same cuts at 0.3 and the same
+possible cuts, the probabilities 0.031 apart at most.
 `threshold` is how sure the detector must be that a frame starts a new shot: 0.3 by default, the
 command line's. A cut found for nothing only gives a shot its own windows, so the default errs
 toward cutting.
