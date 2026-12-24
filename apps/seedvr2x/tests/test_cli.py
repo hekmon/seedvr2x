@@ -116,6 +116,14 @@ def test_cuts_help_says_how_its_frames_are_counted(capsys: pytest.CaptureFixture
         "as --plan writes it; frame numbers count the source's frames as seedvr2x counts them, a"
         " missing frame's filled place among them; in place of the shot detector" in shown
     )
+    # A level's name after the number marks that shot (job.read_cuts), the rest after it ignored:
+    # the help had said every field after the number ignored.
+    assert (
+        "counted from 0, # comments; a --quality level after the number marks that shot's level"
+        " (a line '0 LEVEL' the first shot's), the other numbers and times after it ignored, as"
+        " --plan writes it;" in shown
+    )
+    assert "the fields after the number ignored" not in shown
 
 
 def test_seed_and_resolution_help_show_their_defaults(

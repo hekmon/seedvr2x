@@ -548,7 +548,9 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="FILE",
         help="cut list: the first frame of each shot but the first, one frame number per line,"
-        " counted from 0, # comments, the fields after the number ignored, as --plan writes it;"
+        " counted from 0, # comments; a --quality level after the number marks that shot's level"
+        " (a line '0 LEVEL' the first shot's), the other numbers and times after it ignored, as"
+        " --plan writes it;"
         " frame numbers count the source's frames as seedvr2x counts them, a missing frame's"
         " filled place among them;"
         " in place of the shot detector (default: the cuts TransNetV2 detects, see"

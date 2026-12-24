@@ -2035,8 +2035,9 @@ marker. The image server, Linux's alone by its lock, has no such line.
   The help texts are `tests/test_cli.py`'s: `--compile`'s with no figure in it (no digit, dB, min
   or px; its four points asserted in words), `--accept-env-change`'s naming both its uses,
   `--segment-cmd`'s the shell of each platform (/bin/sh; cmd.exe on Windows), `--dump-frames`' the
-  array it saves and no research script, and the main help naming `seedvr2x verify`. The system
-  memory the plan counts on is said at debug alone
+  array it saves and no research script, `--cuts`' level after a frame number marking that shot,
+  the other numbers and times after it ignored, and the main help naming `seedvr2x verify`. The
+  system memory the plan counts on is said at debug alone
   by `--plan` and by a run, or that none was read, and is not recorded in the manifest
   (`tests/test_cli_run.py`'s `test_the_system_memory_the_plan_counts_on_is_logged_at_debug`).
   The card line leaves the driver's figure where NVML's is the smaller to a debug record beside
