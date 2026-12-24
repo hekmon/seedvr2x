@@ -1850,11 +1850,13 @@ marker. The image server, Linux's alone by its lock, has no such line.
   version naming no release taken and said once), ComfyUI's device not CUDA's (the CPU in the
   words of before, an Intel card, any other by its type), no CUDA device, a card whose memory
   is the system's, a card without bfloat16, a torch whose build carries no code that runs on
-  the card (`models.runs_on`, by NVIDIA's rules as torch's own warning words them: a cubin on its
-  major's capabilities from its own on, PTX on any from its own on, an arch-specific entry on its
-  own alone, a family-specific one (`f`), cubin or PTX, on its major's from its own on;
-  `words.no_kernels`, naming the build's CUDA and capabilities, the card's, and the
-  way out, torch built for a later, an earlier or another CUDA; a list that names no capability
+  the card (the library's `memory.runs_on`, by NVIDIA's rules as torch's own warning words them:
+  a cubin on its major's capabilities from its own on, PTX on any from its own on, an
+  arch-specific entry on its own alone, a family-specific one (`f`), cubin or PTX, on its major's
+  from its own on;
+  `words.no_kernels`, naming the build's CUDA and capabilities (`memory.built_for`,
+  `memory.capabilities_said`), the card's, and the way out, torch built for a later, an earlier
+  or another CUDA (`memory.cuda_wanted`); a list that names no capability
   taken and said once, as torch takes an empty one): on the RTX 5090, torch 2.12.1+cu126, built
   for 5.0 to 9.0, passed every other check and its first kernel failed with "no kernel image is
   available" (registry-study, 2026-12-15); the words say
@@ -1868,9 +1870,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   the CPU build and on a faked card, and `CudaMachine` through the seam; conftest's autouse
   `a_supported_machine` (`standins.SUPPORTED`) gives every other test a supported machine;
   `tests/test_lines.py` holds the nine lines and `tests/test_words.py` the refusals, and
-  `tests/test_unsupported.py` the torch floor the library's own (`core/pyproject.toml`), the
-  rule of `runs_on` case by case (cu126's list on an RTX 50 card, cu130's on an older one, PTX,
-  the suffixes) and the build's refusal's words for each way out. The
+  `tests/test_unsupported.py` the torch floor the library's own (`core/pyproject.toml`) and the
+  build's refusal's words for each way out; `core/tests/test_memory.py` the rule of `runs_on`
+  case by case (cu126's list on an RTX 50 card, cu130's on an older one, PTX, the suffixes), the
+  build list's capabilities and the way out by them, torch never imported. The
   Cuts node's branch that runs the detector on the CPU where torch finds no CUDA is the
   tests' alone. The reading is made once a process and kept (`models.hardware`; the reading
   itself `read_hardware`): the machine doesn't change while ComfyUI runs. A card

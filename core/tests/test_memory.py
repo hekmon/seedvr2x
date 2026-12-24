@@ -20,9 +20,10 @@ import torch
 from seedvr2x import memory
 from seedvr2x.memory import GIB, OUT_OF_MEMORY, OVER, SUCCESS, Driver
 
-# The driver's count of CUDA devices as memory has it, before conftest's stand-in replaces it in
-# each test (library_fixtures.no_driver_asked).
+# The driver's count of CUDA devices and its card as memory has them, before conftest's stand-ins
+# replace them in each test (library_fixtures.no_driver_asked).
 NO_CUDA_DEVICE = memory.no_cuda_device
+CUDA_CARD = memory.cuda_card
 
 TOTAL = 32 * GIB
 # The allocator's setting a held run takes by default (memory.EXPANDABLE), spelt out: what torch
@@ -531,6 +532,215 @@ def test_no_cuda_device_on_a_hidden_card_in_a_process_of_its_own() -> None:
     )
     said = done.stdout.strip()
     assert said == "the GPU's driver shows none" or said.startswith("no NVIDIA driver to ask: ")
+
+
+class Named:
+    """CUDA's library as cuda_card asks it: the card's name and compute capability, each call
+    recorded, `failing` the call that answers 999."""
+
+    def __init__(self, name: bytes, capability: tuple[int, int], failing: str = "") -> None:
+        self.name, self.capability, self.failing = name, capability, failing
+        self.calls: list[str] = []
+
+    def _answer(self, call: str) -> int:
+        self.calls.append(call)
+        return 999 if call == self.failing else SUCCESS
+
+    def cuInit(self, flags: int) -> int:
+        return self._answer("cuInit")
+
+    def cuDeviceGet(self, device: Any, ordinal: int) -> int:
+        assert ordinal == 0, "the first device in CUDA's numbering, torch's cuda:0"
+        device._obj.value = 5
+        return self._answer("cuDeviceGet")
+
+    def cuDeviceGetAttribute(self, value: Any, attribute: int, device: int) -> int:
+        assert device == 5
+        which = {memory.CAPABILITY_MAJOR: 0, memory.CAPABILITY_MINOR: 1}[attribute]
+        value._obj.value = self.capability[which]
+        return self._answer(f"cuDeviceGetAttribute {attribute}")
+
+    def cuDeviceGetName(self, name: Any, length: int, device: int) -> int:
+        assert device == 5 and length == memory.NAME_BYTES
+        name.value = self.name
+        return self._answer("cuDeviceGetName")
+
+
+ASKED_IN_ORDER = [
+    "cuInit",
+    "cuDeviceGet",
+    f"cuDeviceGetAttribute {memory.CAPABILITY_MAJOR}",
+    f"cuDeviceGetAttribute {memory.CAPABILITY_MINOR}",
+    "cuDeviceGetName",
+]
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_the_card_s_capability_is_the_driver_s_asked_without_torch(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    library = Named(b"NVIDIA TITAN Xp", (6, 1))
+    asked: list[str] = []
+
+    def load(name: str) -> Any:
+        asked.append(name)
+        return library
+
+    monkeypatch.setattr(memory.ctypes, "CDLL", load)
+    monkeypatch.setattr(memory, "sys", _Platform(platform))
+    assert CUDA_CARD() == memory.CudaCard("NVIDIA TITAN Xp", (6, 1))
+    assert asked == [memory.CUDA_WINDOWS if platform == "win32" else memory.CUDA]
+    assert library.calls == ASKED_IN_ORDER
+
+
+@pytest.mark.parametrize("failing", ASKED_IN_ORDER)
+def test_a_card_the_driver_doesn_t_name_is_none_said_at_debug(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, failing: str
+) -> None:
+    # Nothing is refused for it: the apps' later checks decide, as before.
+    library = Named(b"NVIDIA GeForce RTX 5090", (12, 0), failing=failing)
+    monkeypatch.setattr(memory.ctypes, "CDLL", lambda name: library)
+    with caplog.at_level(logging.DEBUG, logger=memory.logger.name):
+        assert CUDA_CARD() is None
+    assert library.calls == ASKED_IN_ORDER[: ASKED_IN_ORDER.index(failing) + 1]
+    said = [record for record in caplog.records if record.name == memory.logger.name]
+    assert [record.levelno for record in said] == [logging.DEBUG]
+    assert said[0].getMessage() == f"no card's capability read: {failing.split()[0]} answered 999"
+
+
+def test_a_card_without_the_driver_s_library_is_none(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def missing(name: str) -> Any:
+        raise OSError(f"{name}: cannot open shared object file")
+
+    monkeypatch.setattr(memory.ctypes, "CDLL", missing)
+    with caplog.at_level(logging.DEBUG, logger=memory.logger.name):
+        assert CUDA_CARD() is None
+    assert "no card's capability read: no NVIDIA driver to ask: libcuda.so.1" in caplog.text
+
+
+def test_the_card_s_capability_on_a_hidden_card_in_a_process_of_its_own() -> None:
+    # The real driver where there is one, every card hidden: none, and torch never imported.
+    code = (
+        "import sys; from seedvr2x import memory; card = memory.cuda_card();"
+        " assert 'torch' not in sys.modules; print(card)"
+    )
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "None"
+
+
+@pytest.mark.gpu
+def test_the_card_s_capability_is_torch_s() -> None:
+    # The driver's reading against torch's, on the card the apps run on (cuda:0).
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA: torch finds no CUDA device")
+    card = CUDA_CARD()
+    assert card is not None
+    assert card.capability == torch.cuda.get_device_capability(0)
+    assert card.name == torch.cuda.get_device_name(0)
+
+
+# torch 2.12.1+cu126's build list, as its warning on the RTX 5090 gave it (registry-study,
+# 2026-12-15): no 12.0, no PTX. torch 2.14.1+cu130's, the CLI's and the image server's lock's:
+# none for a card before 7.5.
+CU126 = ("sm_50", "sm_60", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90")
+CU130 = ("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120")
+
+
+@pytest.mark.parametrize(
+    ("arches", "capability", "runs"),
+    [
+        # A cubin runs on its major's capabilities from its own on.
+        (("sm_120",), (12, 0), True),
+        (("sm_120",), (12, 1), True),
+        (("sm_86",), (8, 9), True),
+        (("sm_86",), (8, 0), False),
+        (("sm_90",), (12, 0), False),
+        (("sm_120",), (10, 0), False),
+        (CU126, (12, 0), False),
+        (CU126, (8, 9), True),
+        (CU126, (5, 2), True),
+        (CU130, (12, 0), True),
+        (CU130, (8, 9), True),
+        (CU130, (7, 5), True),
+        (CU130, (7, 0), False),
+        (CU130, (6, 1), False),
+        # PTX is compiled by the driver for any capability from its own on.
+        (("compute_90",), (12, 0), True),
+        (("compute_90",), (9, 0), True),
+        (("compute_90",), (8, 6), False),
+        # An arch-specific entry runs on its own capability alone, a family one as a cubin.
+        (("sm_90a",), (9, 0), True),
+        (("sm_100a",), (10, 3), False),
+        (("compute_90a",), (12, 0), False),
+        (("sm_100f",), (10, 3), True),
+        (("sm_100f",), (10, 0), True),
+        (("sm_103f",), (10, 0), False),
+        (("sm_100f",), (12, 0), False),
+        # Family PTX ("compute_100f") is compiled for its family alone, not for a later major:
+        # its major's capabilities from its own on.
+        (("compute_100f",), (10, 0), True),
+        (("compute_100f",), (10, 3), True),
+        (("compute_103f",), (10, 0), False),
+        (("compute_100f",), (12, 0), False),
+        (("compute_120f",), (12, 1), True),
+        (("compute_100f",), (9, 0), False),
+        # An entry that reads as none counts as none.
+        (("sm_x", "gfx90a"), (12, 0), False),
+        ((), (12, 0), False),
+    ],
+)
+def test_a_build_runs_on_a_card_by_nvidia_s_rules(
+    arches: tuple[str, ...], capability: tuple[int, int], runs: bool
+) -> None:
+    assert memory.runs_on(arches, capability) is runs
+    assert memory.runs_on(list(arches), capability) is runs
+
+
+def test_a_build_list_s_capabilities() -> None:
+    assert memory.arch_capability("sm_86") == (8, 6)
+    assert memory.arch_capability("sm_120") == (12, 0)
+    assert memory.arch_capability("compute_100f") == (10, 0)
+    assert memory.arch_capability("sm_90a") == (9, 0)
+    assert memory.arch_capability("gfx90a") is None
+    assert memory.arch_capability("sm_x") is None
+    assert memory.built_for(CU126) == ((5, 0), (6, 0), (7, 0), (7, 5), (8, 0), (8, 6), (9, 0))
+    # Each capability once, in order, whatever the list's order and suffixes.
+    assert memory.built_for(("sm_90a", "compute_90", "sm_75", "sm_90")) == ((7, 5), (9, 0))
+    # A list that names none: a CPU build's, or entries that read as none.
+    assert memory.built_for(()) == ()
+    assert memory.built_for(("gfx90a", "sm_x")) == ()
+
+
+@pytest.mark.parametrize(
+    ("built", "capability", "listed", "way"),
+    [
+        (CU126, (12, 0), "capabilities 5.0, 6.0, 7.0, 7.5, 8.0, 8.6 and 9.0", "a later CUDA"),
+        (CU130, (6, 1), "capabilities 7.5, 8.0, 8.6, 9.0, 10.0 and 12.0", "an earlier CUDA"),
+        (CU130, (7, 0), "capabilities 7.5, 8.0, 8.6, 9.0, 10.0 and 12.0", "an earlier CUDA"),
+        (("sm_75", "sm_90"), (8, 0), "capabilities 7.5 and 9.0", "another CUDA"),
+        (("sm_90", "sm_90a"), (12, 0), "capability 9.0", "a later CUDA"),
+    ],
+)
+def test_a_build_s_capabilities_said_and_the_cuda_that_would_run_the_card(
+    built: tuple[str, ...], capability: tuple[int, int], listed: str, way: str
+) -> None:
+    codes = memory.built_for(built)
+    assert memory.capabilities_said(codes) == f"compute {listed}"
+    assert memory.cuda_wanted(codes, capability) == way
+
+
+def test_the_build_s_rule_imports_no_torch() -> None:
+    code = (
+        "import sys; from seedvr2x import memory;"
+        " assert memory.runs_on(('sm_75',), (7, 5)); assert memory.built_for(('sm_75',));"
+        " assert 'torch' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_wsl_s_gpu_device(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:

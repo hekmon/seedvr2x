@@ -112,9 +112,10 @@ library fixes it when it loads.
 import ctypes
 import logging
 import os
+import re
 import sys
 import uuid
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -2003,6 +2004,137 @@ def no_cuda_device(library: str | None = None) -> str | None:
         )
         return None
     return "the GPU's driver shows none" if count.value == 0 else None
+
+
+# cuda.h's CUdevice_attribute: CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR and _MINOR.
+CAPABILITY_MAJOR, CAPABILITY_MINOR = 75, 76
+# The room given cuDeviceGetName: NVIDIA's own samples give 256 bytes.
+NAME_BYTES = 256
+
+
+@dataclass(frozen=True)
+class CudaCard:
+    """The card an app runs on as the GPU's driver names it (cuda_card): its name ("NVIDIA
+    GeForce RTX 5090") and its compute capability ((12, 0))."""
+
+    name: str
+    capability: tuple[int, int]
+
+
+def cuda_card(library: str | None = None) -> CudaCard | None:
+    """The first CUDA device's name and compute capability, asked of the GPU's driver without
+    torch and without a context (cuInit, cuDeviceGet, cuDeviceGetAttribute, cuDeviceGetName
+    through ctypes), so that an app compares it with torch's build list (runs_on) before it
+    downloads or hashes a model file. Device 0 in CUDA's numbering, which CUDA_VISIBLE_DEVICES
+    applies to and which torch's cuda:0 is, the device the command line and the image server run
+    on. None where the driver doesn't tell (no library, no device, an error), said at debug:
+    nothing is refused for it, the apps' later checks deciding as before."""
+    if library is None:
+        library = CUDA_WINDOWS if sys.platform == "win32" else CUDA
+    try:
+        cuda = ctypes.CDLL(library)
+    except OSError as error:
+        logger.debug("no card's capability read: no NVIDIA driver to ask: %s", error)
+        return None
+    device, major, minor = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+    name = ctypes.create_string_buffer(NAME_BYTES)
+    calls: tuple[tuple[str, Callable[[], int]], ...] = (
+        ("cuInit", lambda: cuda.cuInit(0)),
+        ("cuDeviceGet", lambda: cuda.cuDeviceGet(ctypes.byref(device), 0)),
+        (
+            "cuDeviceGetAttribute",
+            lambda: cuda.cuDeviceGetAttribute(ctypes.byref(major), CAPABILITY_MAJOR, device.value),
+        ),
+        (
+            "cuDeviceGetAttribute",
+            lambda: cuda.cuDeviceGetAttribute(ctypes.byref(minor), CAPABILITY_MINOR, device.value),
+        ),
+        ("cuDeviceGetName", lambda: cuda.cuDeviceGetName(name, NAME_BYTES, device.value)),
+    )
+    for call, made in calls:
+        status = made()
+        if status != SUCCESS:
+            logger.debug("no card's capability read: %s answered %d", call, status)
+            return None
+    return CudaCard(
+        name.value.decode("utf-8", errors="replace"), (int(major.value), int(minor.value))
+    )
+
+
+# An entry of torch's build list (torch.cuda.get_arch_list()): "sm_" a cubin, "compute_" PTX, the
+# capability's digits (its last the minor), a suffix "a" (that capability alone) or "f" (its
+# family).
+_ARCH = re.compile(r"(sm|compute)_(\d+)([af]?)$")
+
+
+def arch_capability(arch: str) -> tuple[int, int] | None:
+    """An entry of torch's build list as a compute capability ("sm_86": (8, 6), "sm_120": (12,
+    0)), None where it reads as none."""
+    found = _ARCH.match(arch)
+    if found is None:
+        return None
+    digits = int(found.group(2))
+    return digits // 10, digits % 10
+
+
+def built_for(arches: Sequence[str]) -> tuple[tuple[int, int], ...]:
+    """The compute capabilities torch's build list names (arch_capability of each entry), each
+    once, in order; empty where it names none (an empty list, a CPU build's, or entries that read
+    as none), which the apps take as a build that runs, said once at WARNING, as torch's own
+    check takes an empty one."""
+    return tuple(sorted({code for arch in arches if (code := arch_capability(arch)) is not None}))
+
+
+def runs_on(arches: Sequence[str], capability: tuple[int, int]) -> bool:
+    """Whether some code of torch's build runs on a card of `capability`, by NVIDIA's rules of
+    compatibility as torch's own warning words them (torch/cuda/__init__.py's `_check_capability`
+    in 2.14.1, its words met under 2.12.1: "8.6 which supports hardware CC >=8.6,<9.0"): a cubin
+    runs on its major's capabilities from its own on, PTX ("compute_") is compiled by the driver
+    for any capability from its own on, an arch-specific entry ("a") runs on its own alone, and
+    a family-specific one ("f", CUDA 12.9's), cubin or PTX, on its family alone: its major's
+    capabilities from its own on (torch's own check strips the suffix and keeps every entry within
+    its major, _CompatInterval). An entry that reads as none counts as none. On an RTX 5090
+    (12.0), torch 2.12.1+cu126 (built for 5.0 to 9.0, no PTX) passed every other check of the
+    nodes and its first kernel failed with "no kernel image is available for execution on the
+    device"; 2.10.0 to 2.13.0 on cu130 and 2.10.0 and 2.11.0 on cu128 ran the nodes' GPU tests
+    (registry-study, 2026-12-15). The command line's and the image server's torch, 2.14.1+cu130,
+    lists sm_75 to sm_120 and no PTX: a Pascal or Volta card (6.x, 7.0) finds no code in it."""
+    for arch in arches:
+        found = _ARCH.match(arch)
+        code = arch_capability(arch)
+        if found is None or code is None:
+            continue
+        if found.group(3) == "a":
+            runs = capability == code
+        elif found.group(1) == "compute" and found.group(3) != "f":
+            runs = capability >= code
+        else:
+            runs = capability[0] == code[0] and capability[1] >= code[1]
+        if runs:
+            return True
+    return False
+
+
+def capabilities_said(built: Sequence[tuple[int, int]]) -> str:
+    """The capabilities a build is for (built_for's, at least one), as the apps' refusals say
+    them: "compute capability 9.0", "compute capabilities 7.5, 8.0 and 9.0"."""
+    said = [f"{major}.{minor}" for major, minor in sorted(set(built))]
+    if len(said) == 1:
+        return f"compute capability {said[0]}"
+    return f"compute capabilities {', '.join(said[:-1])} and {said[-1]}"
+
+
+def cuda_wanted(built: Sequence[tuple[int, int]], capability: tuple[int, int]) -> str:
+    """The CUDA whose torch build would carry code for a card of `capability` that `built` (at
+    least one) has none for, as the apps' way out says it: "a later CUDA" for a card newer than
+    every capability built for, "an earlier CUDA" for an older one (each CUDA release drops the
+    oldest cards: CUDA 13.0's torch starts at 7.5, 12.6's at 5.0), "another CUDA" between."""
+    codes = sorted(set(built))
+    if capability > codes[-1]:
+        return "a later CUDA"
+    if capability < codes[0]:
+        return "an earlier CUDA"
+    return "another CUDA"
 
 
 def probe(index: int = 0, library: str | None = None) -> Driver | None:

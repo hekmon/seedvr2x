@@ -253,51 +253,6 @@ def read_hardware() -> Hardware:
     )
 
 
-# An entry of torch's build list (torch.cuda.get_arch_list()): "sm_" a cubin, "compute_" PTX, the
-# capability's digits (its last the minor), a suffix "a" (that capability alone) or "f" (its
-# family).
-_ARCH = re.compile(r"(sm|compute)_(\d+)([af]?)$")
-
-
-def arch_capability(arch: str) -> tuple[int, int] | None:
-    """An entry of torch's build list as a compute capability ("sm_86": (8, 6), "sm_120": (12,
-    0)), None where it reads as none."""
-    found = _ARCH.match(arch)
-    if found is None:
-        return None
-    digits = int(found.group(2))
-    return digits // 10, digits % 10
-
-
-def runs_on(arches: tuple[str, ...], capability: tuple[int, int]) -> bool:
-    """Whether some code of torch's build runs on a card of `capability`, by NVIDIA's rules of
-    compatibility as torch's own warning words them (torch/cuda/__init__.py's `_check_capability`
-    in 2.14.1, its words met under 2.12.1: "8.6 which supports hardware CC >=8.6,<9.0"): a cubin
-    runs on its major's capabilities from its own on, PTX ("compute_") is compiled by the driver
-    for any capability from its own on, an arch-specific entry ("a") runs on its own alone, and
-    a family-specific one ("f", CUDA 12.9's), cubin or PTX, on its family alone: its major's
-    capabilities from its own on (torch's own check strips the suffix and keeps every entry within
-    its major, _CompatInterval). An entry that reads as none counts as none. On an RTX 5090
-    (12.0), torch 2.12.1+cu126 (built for 5.0 to 9.0, no PTX) passed every other check and its
-    first kernel failed with "no kernel image is available for execution on the device"; 2.10.0
-    to 2.13.0 on cu130 and 2.10.0 and 2.11.0 on cu128 ran the nodes' GPU tests
-    (registry-study, 2026-12-15)."""
-    for arch in arches:
-        found = _ARCH.match(arch)
-        code = arch_capability(arch)
-        if found is None or code is None:
-            continue
-        if found.group(3) == "a":
-            runs = capability == code
-        elif found.group(1) == "compute" and found.group(3) != "f":
-            runs = capability >= code
-        else:
-            runs = capability[0] == code[0] and capability[1] >= code[1]
-        if runs:
-            return True
-    return False
-
-
 # The oldest torch the nodes run on, the library's floor (core/pyproject.toml): torch.randn_like
 # takes a generator from 2.10 on, and the noise's draw (seedvr2x/sampling.py) gives it one. Under
 # 2.9.1, the oldest Comfy Desktop offers, every upscale failed with a TypeError; the nodes' and the
@@ -320,11 +275,12 @@ def refuse_unsupported() -> None:
     device of ComfyUI's that is not CUDA's (the CPU in the words of before, an Intel card, any
     other by its type), no CUDA device found by torch, a card whose memory is the system's, a card
     without bfloat16 (the number format the model runs in), a torch whose build carries no code
-    that runs on the card (runs_on; a build list naming no capability is taken, said at WARNING,
-    as torch's own check takes an empty one). A card a CUDA error failed
-    (waiting.failed) is never asked: a run made on it already, so the machine is one the nodes run
-    on, and each node's own refusal of a failed card follows as before this check (the upscale
-    nodes' session, Cuts; the Models node never touches the card)."""
+    that runs on the card (the library's memory.runs_on; a build list naming no capability,
+    memory.built_for's none, is taken, said at WARNING, as torch's own check takes an empty one).
+    A card a CUDA error failed (waiting.failed) is never asked: a run made on it already, so the
+    machine is one the nodes run on, and each node's own refusal of a failed card follows as
+    before this check (the upscale nodes' session, Cuts; the Models node never touches the
+    card)."""
     device = management.get_torch_device()
     if getattr(device, "type", "") == "cuda" and waiting.failed(int(device.index or 0)) is not None:
         return
@@ -352,7 +308,7 @@ def refuse_unsupported() -> None:
         raise words.shared_memory(found.name)
     if not found.bf16:
         raise words.no_bf16()
-    built = [code for arch in found.arches if (code := arch_capability(arch)) is not None]
+    built = memory.built_for(found.arches)
     if not built:
         _once(
             "torch-arches",
@@ -361,7 +317,7 @@ def refuse_unsupported() -> None:
             found.torch,
             found.arches,
         )
-    elif not runs_on(found.arches, found.capability):
+    elif not memory.runs_on(found.arches, found.capability):
         raise words.no_kernels(
             torch=found.torch,
             cuda=found.cuda_build,

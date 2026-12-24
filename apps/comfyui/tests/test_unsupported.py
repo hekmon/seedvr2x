@@ -339,54 +339,6 @@ def test_a_torch_version_that_names_no_release_is_taken_and_said_once(
 
 
 @pytest.mark.parametrize(
-    ("arches", "capability", "runs"),
-    [
-        # A cubin runs on its major's capabilities from its own on.
-        (("sm_120",), (12, 0), True),
-        (("sm_120",), (12, 1), True),
-        (("sm_86",), (8, 9), True),
-        (("sm_86",), (8, 0), False),
-        (("sm_90",), (12, 0), False),
-        (("sm_120",), (10, 0), False),
-        (CU126, (12, 0), False),
-        (CU126, (8, 9), True),
-        (CU126, (5, 2), True),
-        # torch 2.14.1+cu130's list: none for a card before 7.5.
-        (SUPPORTED.arches, (12, 0), True),
-        (SUPPORTED.arches, (8, 9), True),
-        (SUPPORTED.arches, (6, 1), False),
-        # PTX is compiled by the driver for any capability from its own on.
-        (("compute_90",), (12, 0), True),
-        (("compute_90",), (9, 0), True),
-        (("compute_90",), (8, 6), False),
-        # An arch-specific entry runs on its own capability alone, a family one as a cubin.
-        (("sm_90a",), (9, 0), True),
-        (("sm_100a",), (10, 3), False),
-        (("compute_90a",), (12, 0), False),
-        (("sm_100f",), (10, 3), True),
-        (("sm_100f",), (10, 0), True),
-        (("sm_103f",), (10, 0), False),
-        (("sm_100f",), (12, 0), False),
-        # Family PTX ("compute_100f") is compiled for its family alone, not for a later major:
-        # its major's capabilities from its own on.
-        (("compute_100f",), (10, 0), True),
-        (("compute_100f",), (10, 3), True),
-        (("compute_103f",), (10, 0), False),
-        (("compute_100f",), (12, 0), False),
-        (("compute_120f",), (12, 1), True),
-        (("compute_100f",), (9, 0), False),
-        # An entry that reads as none counts as none.
-        (("sm_x", "gfx90a"), (12, 0), False),
-        ((), (12, 0), False),
-    ],
-)
-def test_a_build_runs_on_a_card_by_nvidia_s_rules(
-    arches: tuple[str, ...], capability: tuple[int, int], runs: bool
-) -> None:
-    assert models.runs_on(arches, capability) is runs
-
-
-@pytest.mark.parametrize(
     ("arches", "capability", "built", "way"),
     [
         (CU126, (12, 0), "capabilities 5.0, 6.0, 7.0, 7.5, 8.0, 8.6 and 9.0", "a later CUDA"),

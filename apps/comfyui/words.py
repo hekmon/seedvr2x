@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from seedvr2x import peaks, pull
+from seedvr2x import memory, peaks, pull
 from seedvr2x.errors import (
     CompileRefused,
     HostMemoryError,
@@ -788,25 +788,15 @@ def no_kernels(
     card: str,
     capability: tuple[int, int],
 ) -> Refused:
-    """A torch whose build carries no code that runs on the card (models.runs_on): `built` the
-    compute capabilities its build list names (models.arch_capability of each entry), `cuda` the
-    CUDA it was built with, `capability` the card's, at least one built for. Comfy Desktop offers
-    its torches on cu126 and cu130, 2.9.1 to 2.11.0 on cu128 too (2026-12-14), cu126 without the
-    RTX 50 cards' 12.0, so the way out is the choice of another build: a later CUDA for a card newer
-    than every capability built for, an earlier one for an older card, another one between."""
-    codes = sorted(set(built))
-    said = [f"{major}.{minor}" for major, minor in codes]
-    listed = (
-        f"compute capability {said[0]}"
-        if len(said) == 1
-        else f"compute capabilities {', '.join(said[:-1])} and {said[-1]}"
-    )
-    if capability > codes[-1]:
-        way = "a later CUDA"
-    elif capability < codes[0]:
-        way = "an earlier CUDA"
-    else:
-        way = "another CUDA"
+    """A torch whose build carries no code that runs on the card (the library's memory.runs_on):
+    `built` the compute capabilities its build list names (memory.built_for), `cuda` the CUDA it
+    was built with, `capability` the card's, at least one built for. Comfy Desktop offers its
+    torches on cu126 and cu130, 2.9.1 to 2.11.0 on cu128 too (2026-12-14), cu126 without the RTX 50
+    cards' 12.0, so the way out is the choice of another build (memory.cuda_wanted): a later CUDA
+    for a card newer than every capability built for, an earlier one for an older card, another
+    one between."""
+    listed = memory.capabilities_said(built)
+    way = memory.cuda_wanted(built, capability)
     with_cuda = f", built for CUDA {cuda}" if cuda else ""
     return Refused(
         f"this ComfyUI runs torch {torch}{with_cuda} with code for {listed}, none of which runs"

@@ -17,6 +17,8 @@ import torch
 from comfyui import models
 from standins import KEPT_HARDWARE, REAL_HARDWARE
 
+from seedvr2x import memory
+
 
 @pytest.mark.gpu
 def test_the_card_is_read_as_one_the_nodes_run_on(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -29,12 +31,12 @@ def test_the_card_is_read_as_one_the_nodes_run_on(monkeypatch: pytest.MonkeyPatc
     assert found.bf16 is True, "the card computes in bfloat16"
     assert found.integrated is False, "the card has its own memory"
     assert found.name == torch.cuda.get_device_name(found.index)
-    # torch's build carries code that runs on the card (models.runs_on): a cu126 build on an RTX 50
-    # card is refused there, its arch list and capability printed above.
+    # torch's build carries code that runs on the card (the library's memory.runs_on): a cu126
+    # build on an RTX 50 card is refused there, its arch list and capability printed above.
     assert found.capability == torch.cuda.get_device_capability(found.index)
     assert found.arches == tuple(torch.cuda.get_arch_list())
     assert found.cuda_build == torch.version.cuda
-    assert models.runs_on(found.arches, found.capability), "torch's build runs on the card"
+    assert memory.runs_on(found.arches, found.capability), "torch's build runs on the card"
     # The check on the reading kept for the process, as the nodes call it: it passes.
     monkeypatch.setattr(models, "hardware", KEPT_HARDWARE)
     models.refuse_unsupported()
