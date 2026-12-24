@@ -161,7 +161,10 @@ class PlanRefused(JobError):
     - fits: a picture's refusal of a bound, the largest bound (long, short) that fits, in pixels;
       None elsewhere, and where none does.
     - fits_input: a picture's refusal of its input, the largest input in pixels that fits; None
-      elsewhere, and where none does."""
+      elsewhere, and where none does.
+    - one_run: a video's new plan refused with several runs of a shot (shot_plan.plan's `runs`),
+      whether the same job with one run a shot fits: the level the app words as a way out
+      (design, 2026-12-24); False elsewhere."""
 
     def __init__(
         self,
@@ -173,6 +176,7 @@ class PlanRefused(JobError):
         shortfall: Shortfall | None = None,
         fits: tuple[int, int] | None = None,
         fits_input: int | None = None,
+        one_run: bool = False,
     ) -> None:
         super().__init__(message, kind=kind)
         self.phase = phase
@@ -180,6 +184,7 @@ class PlanRefused(JobError):
         self.shortfall = shortfall
         self.fits = fits
         self.fits_input = fits_input
+        self.one_run = one_run
 
     def reworded(self, message: Message, **facts: object) -> "PlanRefused":
         """This refusal with another message, of the same kind and facts but for those given: what

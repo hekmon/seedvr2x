@@ -18,10 +18,15 @@ import numpy as np
 import pytest
 from levels import levels
 from test_cli_run import (
+    PADDED,
     Steps,
     decoded,
+    early_card,
+    errors,
+    free_memory,
     job,
     plan_lines,
+    source,
     stand_in,  # noqa: F401
     steps,  # noqa: F401
     stopped,
@@ -32,9 +37,12 @@ from test_deband import needs_ffmpeg
 from test_deghost_cli import DRIFT, reshaped_said
 
 import main
+import planner
 from job import QUALITY, OutputSegment, read_cuts, shot_runs
-from seedvr2x import record
+from seedvr2x import memory, peaks, record, shot_plan
 from seedvr2x.passes import FrameTiles, Plan, Tiles
+from seedvr2x.peaks import GIB
+from seedvr2x.shot_plan import Pins, PlanError
 from seedvr2x.shotruns import each_frame
 from seedvr2x.shots import Shot
 from timing import tokens, units_of
@@ -416,6 +424,144 @@ def test_window_caps_the_shots_with_windows_and_is_refused_where_none_has(
     assert "first pass" not in caplog.text and "plan: " not in caplog.text
     assert not (tmp_path / "refused").exists()
     assert sorted(path.name for path in tmp_path.iterdir()) == before
+
+
+@pytest.mark.usefixtures("stand_in")
+def test_a_marked_shots_later_runs_are_counted_in_the_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A shot of 18 frames, 6 latents, runs two windows of 4 under --window 5; its runs from frames
+    # 1 to 3, of 15 to 17 frames and 5 latents, one window of 5 (shot_plan.plan's `runs`). Marked
+    # maximum, the plan counts them, its longest window 5 where at standard it is 4: the windows
+    # line and the plan's record say it, the shot's own windows as before.
+    levels(caplog, logging.INFO)
+    source = job(tmp_path, monkeypatch)
+    (tmp_path / "plain.txt").write_text("7\n")
+    (tmp_path / "marked.txt").write_text("7 maximum\n")
+    said: dict[str, list[str]] = {}
+    for name in ("plain", "marked"):
+        caplog.clear()
+        options = ("--cuts", f"{name}.txt", *WINDOW, *PINNED, "--plan", f"{name}_plan.txt")
+        assert upscale(tmp_path, source, name, *options) == 0
+        said[name] = [line for line in plan_lines(caplog) if line.startswith("plan: windows: ")]
+        content = json.loads((tmp_path / name / "manifest.json").read_text())
+        assert content["shots"][1]["windows"] == [[0, 4], [2, 6]]
+        longest = content["plan"]["memory"]["longest_window"]
+        assert longest == (4 if name == "plain" else 5)
+    assert said["plain"] == [
+        "plan: windows: 5 latents at most (17 frames), the longest run 4 latents, pinned by"
+        " --window: 1 of 2 shots in one window, 1 join; a longer window, fewer joins; --window N"
+        " caps them"
+    ]
+    assert said["marked"] == [
+        "plan: windows: 5 latents at most (17 frames), pinned by --window: 1 of 2 shots in one"
+        " window, 1 join; a longer window, fewer joins; --window N caps them"
+    ]
+
+
+def test_a_refusal_one_run_a_shot_plans_names_the_level_first(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The review's 4K refusal (one shot of 18 frames at maximum, 9.83 GiB free), which one run a
+    # shot plans (PlanError.one_run), given as the job's plan's refusal: the run's error names
+    # the level first, the mark of the shot the cut list marks maximum, or --quality standard
+    # where the shots take --quality's (main._level_first, judged on the stand-in's own plan).
+    with pytest.raises(PlanError) as refused:
+        shot_plan.plan(
+            round(9.83 * GIB), (2160, 3840), [Shot(0, 18)], Pins(), None, split=True, runs=[4]
+        )
+
+    def naming(*arguments: object, **options: object) -> None:
+        raise refused.value
+
+    monkeypatch.setattr(planner, "plan_naming", naming)
+    source_path = job(tmp_path, monkeypatch)
+    (tmp_path / "marked.txt").write_text("7 maximum\n")
+    (tmp_path / "plain.txt").write_text("7\n")
+    for name, options, way in (
+        (
+            "marked",
+            (),
+            "the shot at frame 7 marked standard in the cut list plans it, that shot run once",
+        ),
+        ("plain", ("--quality", "maximum"), "--quality standard plans it, each shot run once"),
+    ):
+        caplog.clear()
+        assert upscale(tmp_path, source_path, name, "--cuts", f"{name}.txt", *options) == 1
+        (error,) = errors(caplog)
+        assert (
+            f"the driver reports 9.83 GiB free: {way}; or the largest output that fits there is"
+            " --resolution 1936, about 3440x1936"
+        ) in error
+
+
+def run_shot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Any]:
+    """One shot of 150 frames, 39 latents, at --quality maximum: its later runs, 38 latents,
+    run windows of 20 under a cap of 20 where the shot runs 15, 14 and 14 (shot_plan.plan's
+    `runs`). The planner's per-token figure patched, the stand-in's frames being tiny, so that
+    each latent of a window takes about 1.6 GiB; `holds(n)` the memory free where the DiT's
+    phase holds windows of n latents with every block swapped."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "cuts.txt").write_text("")
+    monkeypatch.setattr(peaks, "PER_TOKEN", peaks.PER_TOKEN * 200)
+
+    def holds(latents: int) -> int:
+        return peaks.dit_peak(PADDED, latents, peaks.BLOCKS, False) + planner.MARGIN
+
+    return source(tmp_path / "in.mkv", 150), holds
+
+
+def test_a_resumes_early_check_counts_every_runs_windows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A job at maximum recorded with a cap of 20 (its later runs' windows of 20), stopped, then
+    # resumed where the card holds windows of 17: the early reading (main._early_memory) judges
+    # the record with every run's windows, and warns; by the shot's own windows, 15, it would
+    # have said nothing.
+    source_path, holds = run_shot(tmp_path, monkeypatch)
+    options = ("--cuts", "cuts.txt", "--quality", "maximum")
+    free_memory(monkeypatch, holds(20))
+    steps.stop = "window 0:1"
+    stopped(tmp_path, source_path, "out", *options)
+    started = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert started["plan"]["window"] == 20
+    assert started["plan"]["memory"]["longest_window"] == 20
+    steps.stop = None
+    free_memory(monkeypatch, holds(17))
+    early_card(monkeypatch, holds(17) + memory.CONTEXT)
+    caplog.clear()
+    assert upscale(tmp_path, source_path, "out", *options) == 1
+    assert any("does not hold the recorded plan" in message for message in caplog.messages)
+
+
+def test_a_resume_planned_again_counts_every_runs_windows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: Steps,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The same job resumed with --accept-env-change where the card holds windows of 14: planned
+    # again (planner.plan_again) with every run's windows, a cap of 14, the later runs' windows
+    # of 14 and the shot's 13; by the shot's own windows the cap would have been 12.
+    source_path, holds = run_shot(tmp_path, monkeypatch)
+    options = ("--cuts", "cuts.txt", "--quality", "maximum")
+    free_memory(monkeypatch, holds(20))
+    steps.stop = "window 0:1"
+    stopped(tmp_path, source_path, "out", *options)
+    free_memory(monkeypatch, holds(14))
+    steps.stop = "window 0:1#2"
+    caplog.clear()
+    stopped(tmp_path, source_path, "out", *options, "--accept-env-change")
+    assert any("planned again for what is left" in message for message in caplog.messages)
+    changed = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert changed["plan"]["window"] == 14
+    assert changed["plan"]["memory"]["longest_window"] == 14
 
 
 def test_a_stop_inside_a_marked_shot_resumes_as_the_uninterrupted_job(

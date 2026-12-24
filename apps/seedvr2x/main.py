@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from seedvr2x.passes import Compilation, FrameTiles, ModelPlan, Plan
     from seedvr2x.pull import ModelFile, ModelFiles
     from seedvr2x.record import Record
-    from seedvr2x.shot_plan import Pins, PlanError
+    from seedvr2x.shot_plan import Peaks, Pins, PlanError
     from seedvr2x.shotcuts import Cut
     from seedvr2x.shots import Shot
     from seedvr2x.weights import Architecture
@@ -623,7 +623,8 @@ def _parser() -> argparse.ArgumentParser:
         " original, so at standard one frame in four comes out closer to the original than the"
         " three before it, and looks sharper: edges that pulse, most on line art, dark scenes and"
         " motion; maximum takes every frame from a run where it is rebuilt closest. 2 or 4 times"
-        " the GPU time, the same memory, and disk for the frames between the runs. deghost:"
+        " the GPU time, the memory of the longest run's windows, and disk for the frames between"
+        " the runs. deghost:"
         " each frame of a shot upscaled on its own, from the shot's noise, about twice standard's"
         " time over an episode on a 96 GB card and on an RTX 5090: for animation whose fast scenes"
         " still ghost, where the model blends the drawings a group packs; fine details that hold"
@@ -1162,18 +1163,20 @@ def _window_refused(args: argparse.Namespace, cuts: "Sequence[int]") -> None:
     )
 
 
-def _planned_for(
-    shots: "Sequence[Shot]", levels: list[str]
-) -> "tuple[list[Shot], dict[str, bool]]":
+def _planned_for(shots: "Sequence[Shot]", levels: list[str]) -> "tuple[list[Shot], dict[str, Any]]":
     """The shots the plan is made for at each shot's level (shotruns.planned_shots), and the
-    planner's keyword where a shot takes each frame alone (shotruns.each_frame): the plan's shot
-    of one frame is then those frames, beside any packed shots, with tiles of their own
-    (shot_plan.plan's `alone`); a packed shot of one frame is none, and a job without frames
-    alone tells the planner nothing more than before."""
+    planner's keywords: each of those shots' runs (shotruns.planned_runs, shot_plan.plan's
+    `runs`), so that the windows of a later run, which may be longer than its shot's, are
+    counted; and, where a shot takes each frame alone (shotruns.each_frame), `alone`: the plan's
+    shot of one frame is then those frames, beside any packed shots, with tiles of their own; a
+    packed shot of one frame is none, and a job without frames alone says nothing of them."""
     from seedvr2x.shotruns import planned_shots
 
     alone = any(each_frame(level) for level in levels)
-    return planned_shots(shots, levels), {"alone": True} if alone else {}
+    keywords: dict[str, Any] = {"runs": planned_runs(levels, len(shots))}
+    if alone:
+        keywords["alone"] = True
+    return planned_shots(shots, levels), keywords
 
 
 def _say_default_smaller(args: argparse.Namespace, given: bool, declared: "Declared") -> None:
@@ -1549,9 +1552,10 @@ def _run(args: argparse.Namespace) -> int:
 
         # The shots the plan is made for: the job's, or a shot of one frame where the level
         # takes each frame alone (DESIGN.md, Each frame on its own), its plan a frame's, and
-        # whether that shot is the frames alone beside packed shots (_planned_for).
+        # whether that shot is the frames alone beside packed shots, with each shot's runs
+        # (_planned_for).
         levels = _levels(args, shots)
-        planned_for, alone = _planned_for(shots, levels)
+        planned_for, keywords = _planned_for(shots, levels)
 
         def recorded_as(plan_record: dict[str, Any] | None, window: int | None) -> "Manifest":
             """The job's record with the plan's record, its runs laid out under `window`, the
@@ -1678,13 +1682,14 @@ def _run(args: argparse.Namespace) -> int:
             assert dit is not None, "a plan made loads its models"
             dit_model = _dit_model(dit)
             try:
-                plan, peaks = planner.plan_naming(
+                plan, peaks = _plan_naming(
+                    (args, shots, levels),
                     *(free, target, planned_for, pins, host),
                     split=split,
                     recorded=kept_plan,
                     compile_vae=args.compile,
                     dit_model=dit_model,
-                    **alone,
+                    **keywords,
                     dit_file=dit.name,
                     model_dir=args.model_dir is not None,
                 )
@@ -1705,6 +1710,7 @@ def _run(args: argparse.Namespace) -> int:
                         refused=error,
                         split=split,
                         dit_model=dit_model,
+                        runs=keywords["runs"],
                     )
                 except planner.PlanError as again:
                     logger.debug("%s", planner.worded(again))
@@ -1756,7 +1762,7 @@ def _run(args: argparse.Namespace) -> int:
                         recorded=kept_plan,
                         compile_vae=args.compile,
                         dit_model=dit_model,
-                        **alone,
+                        **keywords,
                     ),
                     dit.name,
                 ),
@@ -3809,6 +3815,92 @@ NOT_FREEABLE = (
 )
 
 
+def _plan_naming(
+    job: tuple[argparse.Namespace, "Sequence[Shot]", list[str]], *positional: Any, **options: Any
+) -> "tuple[Plan, Peaks]":
+    """planner.plan_naming for a new job or a resume (`job`: the arguments, the shots and their
+    levels), a new plan refused where one run a shot fits it worded with the level first
+    (_level_first)."""
+    import planner
+
+    try:
+        return planner.plan_naming(*positional, **options)
+    except planner.PlanError as error:
+        if options.get("recorded") is not None or not error.one_run:
+            raise
+        naming = {key: value for key, value in options.items() if key not in NAMING_ONLY}
+        raise _level_first(error, *job, positional, naming) from None
+
+
+# planner.plan_naming's own keywords, which planner.plan doesn't take.
+NAMING_ONLY = ("dit_file", "model_dir")
+
+
+def _level_first(
+    error: "PlanError",
+    args: argparse.Namespace,
+    shots: "Sequence[Shot]",
+    levels: list[str],
+    positional: tuple[Any, ...],
+    options: dict[str, Any],
+) -> "PlanError":
+    """A new plan refused where the same job with one run a shot fits (PlanError.one_run): its way
+    out names the level first, before the refusal's own (design, 2026-12-24): --quality standard
+    where the shots it sets plan the job run once, else the marks of the shots the cut list marks
+    at a level of several runs, else both; the refusal's facts as they are. A later run of a
+    shot, laid out as a whole shot, can run longer windows than the shot (shot_plan.plan's
+    `runs`): at 4K, a shot of 18 frames at maximum is refused on 9.83 GiB free where standard
+    plans it at full resolution."""
+    import planner
+
+    several = [index for index, level in enumerate(levels) if QUALITY[level] > 1]
+    marked = [index for index in several if shots[index].start in args.marks]
+    unmarked = [index for index in several if index not in marked]
+    # The runs are the packed shots', in order, a frame alone's shot last (shotruns.planned_runs).
+    packed = [index for index, level in enumerate(levels) if not each_frame(level)]
+
+    def fits(once: list[int]) -> bool:
+        counts = list(options["runs"])
+        for position, index in enumerate(packed):
+            if index in once:
+                counts[position] = 1
+        try:
+            planner.plan(*positional, **{**options, "runs": counts})
+        except planner.PlanError:
+            return False
+        return True
+
+    frames = [str(shots[index].start) for index in marked]
+    one = len(frames) == 1
+    at = frames[0] if one else f"{', '.join(frames[:-1])} and {frames[-1]}" if frames else ""
+    named = f"the shot at frame {at}" if one else f"the shots at frames {at}"
+    if unmarked and fits(unmarked):
+        way = "--quality standard plans it, " + (
+            "the shots the cut list doesn't mark run once" if args.marks else "each shot run once"
+        )
+    elif marked and fits(marked):
+        way = f"{named} marked standard in the cut list plan{'s' if one else ''} it,"
+        way += f" {'that shot' if one else 'those shots'} run once"
+    else:
+        way = f"--quality standard, with {named} marked standard in the cut list, plans it, each"
+        way += " shot run once"
+    said = error.words(planner.option)
+    found = said.rfind(planner.option(error.instead)) if error.instead is not None else -1
+    colon = said.rfind(": ", 0, found) if found > 0 else -1
+    if colon < 0:
+        return error.reworded(f"{said}: {way}")
+    # On a held run the library's ways follow what would have to be freed, or what the run is
+    # short of (shot_plan._to_free): the level's way after that part, not inside its sentence.
+    rest = said[colon + 2 :]
+    held = HELD_PART.match(rest)
+    part = held.group(0) if held else ""
+    return error.reworded(f"{said[:colon]}: {part}{way}; or {rest[len(part) :]}")
+
+
+# shot_plan._to_free's part of a held run's refusal, before the ways out.
+HELD_PART = re.compile(r"\d+\.\d\d GiB (?:short|more would have to be freed on the card for it); ")
+
+
 def _kept_refusal(error: "PlanError") -> str:
     """The words of a resume's refusal for want of memory (PlanError.shortfall), in the order
     DESIGN.md has them (Memory planner, A plan shapes the output a little, decided on 2026-10-28):
@@ -3911,7 +4003,9 @@ def _early_memory(
         # shot's its mark or the job's (manifest.MARKS).
         settings: dict[str, Any] = recorded.get("settings") or {}
         level = str(settings.get("quality", "standard"))
-        shots = planned_shots(shots, shot_levels(shots, level, marks_of(settings, Path(NAME))))
+        levels = shot_levels(shots, level, marks_of(settings, Path(NAME)))
+        runs = planned_runs(levels, len(shots))
+        shots = planned_shots(shots, levels)
         planner.check_recorded(known, shots, target)
         dit_model = _early_dit_model(args)
         if dit_model is None:
@@ -3930,6 +4024,7 @@ def _early_memory(
             split=args.color_correction == "split",
             recorded=known,
             dit_model=dit_model,
+            runs=runs,
         )
     except planner.PlanError as error:
         short = error.shortfall

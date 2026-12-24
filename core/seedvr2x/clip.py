@@ -46,7 +46,14 @@ from seedvr2x.shot_pass import (
 )
 from seedvr2x.shot_plan import Peaks, Pins, PlanError
 from seedvr2x.shot_plan import plan as shot_plan
-from seedvr2x.shotruns import QUALITY, each_frame, planned_shots, shot_runs, taken_from
+from seedvr2x.shotruns import (
+    QUALITY,
+    each_frame,
+    planned_runs,
+    planned_shots,
+    shot_runs,
+    taken_from,
+)
 from seedvr2x.shots import Shot, shot_layout
 from seedvr2x.weights import Architecture
 
@@ -107,16 +114,18 @@ def plan(
     host_available before the plan, and a refusal for the host says so; the windows of the shot
     that holds the most are kept in system memory together until its decode, and a tiled pass's
     scratch is the whole of it, never a file, so that a host that can't hold it shortens the
-    window or refuses the clip, as for any host short of memory. The plan is the same at every
-    `quality` level (upscale): the runs are made one after the other, the first run is the whole
-    shot and the longest, and a later one is shorter, so that no run holds more than it, in
-    system memory or on the card. At a level that takes each frame alone (shotruns.each_frame:
+    window or refuses the clip, as for any host short of memory. The runs of a `quality` level
+    (upscale) are made one after the other, each laid out under the plan's cap as a whole shot,
+    and the plan counts every run's windows (shot_plan.plan's `runs`): a later run, a frame to
+    three shorter than its shot, may run longer windows than it, so that the plan depends on the
+    level where it does. At a level that takes each frame alone (shotruns.each_frame:
     deghost), the plan is a frame's, a shot of one frame (shotruns.planned_shots), each frame
     going alone through the passes, the output array still the clip's. ValueError for no frame."""
     cut = [Shot(0, shots)] if isinstance(shots, int) else list(shots)
     if not cut or any(each.frames < 1 for each in cut):
         raise ValueError("a clip of no frame")
     frames = sum(each.frames for each in cut)
+    runs = planned_runs(quality, len(cut))
     cut = planned_shots(cut, quality)
     taken = output_bytes(frames, target)
     available = host_available
@@ -143,6 +152,7 @@ def plan(
             dit_model=dit_model,
             held=held,
             in_memory=True,
+            runs=runs,
         )
     except PlanError as refused:
         if refused.phase != "host" or host_available is None:

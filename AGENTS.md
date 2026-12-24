@@ -959,12 +959,34 @@ marker. The image server, Linux's alone by its lock, has no such line.
   RTX 5090, natively and under WSL2, the first pass's untiled encode met 20 refusals and its bits
   differed from the later passes', which agreed among themselves; uncapped, every pass agreed:
   impl-wsl2-4, 2026-11-17), so both sides compared come after it, and an allocation refused while
-  they run fails the test as a refusal, not as other bits. The plan is the same at every level
-  (the runs one after the other, the first the longest): the plan matrix's both halves unmoved by
-  the move of the choice to the library. Each frame alone, `--quality deghost` (DESIGN.md, Each
-  frame on its own: one run a shot, each frame through the pass as a shot of one frame, at the
-  shot's seed; named `animation` until 2026-11-19, an option named by its goal, not its
-  technique): `test_shotruns.py` holds its flag (`each_frame`, no level debanding),
+  they run fails the test as a refusal, not as other bits. The plan counts every run's windows
+  (`shot_plan.plan`'s `runs`, each shot's count in the shots' order, one a shot by default: the
+  plan of before to the byte), a later run, laid out under the plan's cap as a whole shot, able to
+  run longer windows than its shot (39 latents under a cap of 20 run [15, 14, 14], 38 run [20,
+  20]), so that the plan depends on the level where it does (design, 2026-12-24); its callers give
+  the runs (`main._planned_for` and a resume's `planner.plan_again` and early check, `clip.plan`,
+  the nodes' `_stream_plan`), never as shots (`planned_shots`: a run of one frame would be read as
+  a frame alone's shot). A new plan refused so says whether the same job with one run a shot
+  fits (`PlanRefused.one_run`, a fact), and each app's way out names the level first: the CLI's
+  `--quality standard` or the cut list's marks of the shots at a level of several runs, or both
+  (`main._level_first`, on a held run after what would have to be freed or what the run is
+  short of, `HELD_PART`), the nodes' quality standard (`words._plan`); what holds the most in
+  system memory may be a later run, named "a run of 38 latents of a shot of 39 latents"
+  (`shot_plan.held_said`) in the plan's line and the host's refusal. `core/tests/
+  test_shot_plan.py` holds a pinned window longer than the shots' windows (1080p, 150 frames,
+  `--window 20`, 9.19 GiB: its later runs 2.37 GiB over the budget before, by the planner's
+  figures) and a 4K shot of 18 frames unpinned refused at 9.83 GiB, `one_run` and the run named,
+  a sweep of every run's windows within the budget by `_dit_need`, and one run a shot the plan
+  of before; `test_clip.py` `clip.plan` at maximum, the CLI's `tests/test_planner.py` a resume's
+  recorded shape judged with the runs and planned again, the level's way out first in each case,
+  a held run's too, the system memory line naming a run, `tests/test_levels_cli.py`
+  a shot marked maximum whose later runs lengthen the plan's longest window, the level's way out
+  in a run's error, a resume's early check and its plan made again counting every run's windows,
+  the nodes' `tests/test_plans.py` a pinned Window Length at maximum and quality standard named
+  first; the plan matrix, one run a shot, unmoved. Each frame alone, `--quality deghost`
+  (DESIGN.md, Each frame on its own: one run a shot, each frame through the pass as a shot of
+  one frame, at the shot's seed; named `animation` until 2026-11-19, an option named by its goal,
+  not its technique): `test_shotruns.py` holds its flag (`each_frame`, no level debanding),
   `frame_layout` and `planned_shots`; `test_clip.py` its output equal bit for bit to clips of
   each frame alone at the clip's seed, 1, 2 and 5 frames, tiled and not, corrected and not, each
   frame's encode and noise

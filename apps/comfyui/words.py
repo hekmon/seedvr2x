@@ -422,6 +422,14 @@ def _plan(
         reason, ways = _host(error, keep, clip)
     else:
         return error.words(say)
+    if error.one_run:
+        # A later run of a shot can run longer windows than the shot (shot_plan.plan's runs): where
+        # one run a shot plans the clip, the level is the first way out (design, 2026-12-24).
+        ways.insert(
+            0,
+            f"set {plans.LABELS['quality']} to standard on this node, which runs the model once"
+            " over each shot and plans this run",
+        )
     if not isinstance(error, PinRefused):
         # A smaller file of the same 7B that plans the run is a way out apart from the settings.
         way = _smaller(smaller, model_dir)

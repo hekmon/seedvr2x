@@ -203,7 +203,7 @@ def test_quality_help_says_the_pulse_the_measure_and_the_eye_apart(
         " four comes out closer to the original than the three before it, and looks sharper",
         "edges that pulse, most on line art, dark scenes and motion",
         "maximum takes every frame from a run where it is rebuilt closest",
-        "2 or 4 times the GPU time, the same memory",
+        "2 or 4 times the GPU time, the memory of the longest run's windows",
     ):
         assert words in text
     assert "softer" not in text

@@ -761,12 +761,11 @@ through its own casts and resize, whole in the dark tones where the banding was 
 `--quality` is the one option that buys quality with time. `standard`, the default, runs the
 model once over each shot; `enhanced` runs it twice and `maximum` four times, each run with
 the shot's grid of latents shifted by a frame, and keeps each frame from the run that rebuilds
-it best. It costs 2
-or 4 times the GPU time, and no more memory. `deghost` upscales each frame on its own
-([below](#each-frame-on-its-own---quality-deghost)), at about twice `standard`'s time, for
-animation whose fast scenes still ghost ([animation](#animation)). `--quality` is the level of
-every shot; a shot may take another, marked in the cut list ([a level per
-shot](#a-level-per-shot-marked-in-the-cut-list)).
+it best. It costs 2 or 4 times the GPU time, and the memory of the longest run's windows.
+`deghost` upscales each frame on its own ([below](#each-frame-on-its-own---quality-deghost)), at
+about twice `standard`'s time, for animation whose fast scenes still ghost
+([animation](#animation)). `--quality` is the level of every shot; a shot may take another,
+marked in the cut list ([a level per shot](#a-level-per-shot-marked-in-the-cut-list)).
 
 ### Why one run isn't the best the model can do
 
@@ -885,7 +884,10 @@ Higher PSNR-Y and VMAF, and lower LPIPS and flicker, are closer to the original.
   card before anything runs (`time at each --quality: standard about …, enhanced about …,
   maximum about …, deghost about …`), and at 4K a 45-frame shot took about 63 minutes at
   `maximum` against 15 at `standard`, on a 96 GB card whose clock is capped.
-- **Memory:** none more. A run takes the memory one run takes, and the plan is the same.
+- **Memory:** the memory of the longest run's windows. A later run, starting a frame to three
+  into the shot, can split it into fewer, longer windows than the first, and the plan counts
+  every run's, so that a few jobs swap more blocks, take a shorter window, or are refused, where
+  `standard` fits.
 - **Disk:** the earlier runs' frames wait on disk until the last run's decode puts every frame
   in order, at 16 bits so that no byte of the master changes: up to half of the longest shot at
   `enhanced` and three quarters at `maximum`, 12.4 MB a 1080p frame and 49.8 MB a 4K frame, so
@@ -898,7 +900,7 @@ The bird's 73 frames at `maximum` on an RTX 5090: the plan's line, then each run
 by the frame it starts from.
 
 ```
-05:52:56 plan: quality: maximum, 4 runs a shot, 8 in all, each frame from its best run: about 4 times standard's GPU time, one run's memory; 0.56 GiB of frames on disk for the longest shot; --quality standard or enhanced: 1 or 2 runs; deghost takes each frame on its own, for animation whose fast scenes ghost
+05:52:56 plan: quality: maximum, 4 runs a shot, 8 in all, each frame from its best run: about 4 times standard's GPU time, the memory of the longest run's windows; 0.56 GiB of frames on disk for the longest shot; --quality standard or enhanced: 1 or 2 runs; deghost takes each frame on its own, for animation whose fast scenes ghost
 05:55:15 time: about 4 min 20 s on this GPU as it runs now: 1 min 4 s for 8 encodes, 53 s for 8 windows, 2 min 23 s for the decode and write of 1 segment
 05:55:58 shot 1/2, run 2/4 (from its frame 1), frames 1 to 62 (62), seed 42: encoded in 13.1 s, VRAM peak 19.88 GiB; about 3 min 48 s left, the job ending about 06:00
 05:56:13 shot 1/2, run 2/4 (from its frame 1): window 1/1, latents 0 to 16, in 11.6 s, VRAM peak 21.80 GiB; about 3 min 38 s left, the job ending about 06:00
@@ -995,8 +997,9 @@ them on short clips of your source first.
 
 - **`--quality maximum`** runs each shot four times, its grid of latents shifted a frame each
   time, and takes every frame from the run where it is rebuilt best: the pulse gone, the picture
-  clean and steady. Four times `standard`'s GPU time, no more memory, and disk for the frames
-  waiting between the runs ([several runs of a shot](#several-runs-of-a-shot---quality)). The
+  clean and steady. Four times `standard`'s GPU time, the memory of the longest run's windows,
+  and disk for the frames waiting between the runs ([several runs of a
+  shot](#several-runs-of-a-shot---quality)). The
   eyes still saw ghosts at `maximum` in fast action, played.
 - **`--quality deghost`** upscales each frame on its own, in a latent of its own, from the shot's
   noise: no drawing is packed with another, so no ghost ([each frame on its

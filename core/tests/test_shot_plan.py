@@ -28,7 +28,7 @@ from test_peaks import (
     vae_fits,
 )
 
-from seedvr2x import memory, peaks, shot_plan, still_plan, weights
+from seedvr2x import errors, memory, peaks, shot_plan, still_plan, weights
 from seedvr2x.errors import (
     CompileRefused,
     HostShort,
@@ -43,7 +43,7 @@ from seedvr2x.memory import Reading
 from seedvr2x.passes import FrameTiles, Phase, Plan, Tiles
 from seedvr2x.peaks import BLOCK, GIB, MARGIN
 from seedvr2x.shot_plan import Pins, PlanError
-from seedvr2x.shotruns import planned_shots
+from seedvr2x.shotruns import planned_shots, shot_runs
 from seedvr2x.shots import Shot, shot_layout
 
 
@@ -532,6 +532,191 @@ def test_longest_window_by_the_layouts() -> None:
         before = expected
     assert longest(lengths, None) == longest(lengths, 133) == longest(lengths, 500) == 133
     assert longest((80,), 76) == 41
+
+
+def run_windows(shot: Shot, runs: int, cap: int | None) -> list[int]:
+    """The longest window of each run of `shot` with `runs` runs a shot under `cap`, in latents:
+    each run laid out as a whole shot of its own (shotruns.shot_runs, shots.shot_layout), as the
+    command line, clip.py and the nodes run it."""
+    return [
+        max(end - start for start, end in shot_layout(run.frames, cap))
+        for run in shot_runs(shot, runs)
+    ]
+
+
+def test_a_later_run_may_run_longer_windows_than_its_shot() -> None:
+    # A shot's balanced layout under a cap is not monotone in its length: 39 latents (150
+    # frames) under 20 run [15, 14, 14], and the run from frame 1, 2 or 3, of 38 latents, runs
+    # [20, 20]; a shot of 6 latents (18 frames) under 5 runs [4, 4], its later runs, of 5, one
+    # window of 5. So the plan counts every run's windows.
+    assert run_windows(Shot(0, 150), 4, 20) == [15, 20, 20, 20]
+    assert run_windows(Shot(0, 150), 2, 20) == [15, 20]
+    assert run_windows(Shot(0, 18), 4, 5) == [4, 5, 5, 5]
+    job = shot_plan._job  # pyright: ignore[reportPrivateUsage]
+    assert job(GIB, HD, [Shot(0, 150)], False).lengths == (39,)
+    assert job(GIB, HD, [Shot(0, 150)], False, runs=[2]).lengths == (38, 39)
+    assert job(GIB, HD, [Shot(0, 150)], False, runs=[4]).lengths == (38, 39)
+    assert job(GIB, HD, [Shot(0, 18), Shot(18, 21)], False, runs=[4, 4]).lengths == (1, 2, 5, 6)
+    # A shot too short for a run has none (shotruns.shot_runs): a shot of 1 frame, one run.
+    assert job(GIB, HD, [Shot(0, 1)], False, runs=[4]).lengths == (1,)
+    assert job(GIB, HD, [Shot(0, 150)], False).frames == 150
+    with pytest.raises(ValueError, match="2 counts of runs for 1 shots"):
+        job(GIB, HD, [Shot(0, 150)], False, runs=[4, 4])
+
+
+def test_a_pinned_window_longer_than_the_shots_holds_every_runs_windows() -> None:
+    # 1080p, a shot of 150 frames under --window 20, a driver that refuses with 9.19 GiB free:
+    # planned at one run with every block swapped and the VAE away, its longest window 15; its
+    # later runs (enhanced's from frame 2, maximum's from frames 1 to 3) run two windows of 20,
+    # 2.37 GiB over that budget, which the plan of before never saw (review, 2026-12-24). The
+    # plan counts them: the pin refused, naming the window whose runs all fit, which plans.
+    free, shot, pins = round(9.19 * GIB), [Shot(0, 150)], Pins(window=20)
+    made, predicted = shot_plan.plan(free, HD, shot, pins, None, split=True)
+    assert (made.window, made.swapped, made.vae_in_dit, predicted.window) == (20, 36, False, 15)
+    assert made == shot_plan.plan(free, HD, shot, pins, None, split=True, runs=[1])[0]
+    need = shot_plan._dit_need  # pyright: ignore[reportPrivateUsage]
+    job = shot_plan._job  # pyright: ignore[reportPrivateUsage]
+    later = job(free, HD, [Shot(0, 149)], True)
+    assert need(later, 20, 36, False) - (free - MARGIN) == pytest.approx(2.365 * GIB, abs=GIB / 200)
+    for runs in (2, 4):
+        with pytest.raises(PinRefused) as refused:
+            shot_plan.plan(free, HD, shot, pins, None, split=True, runs=[runs])
+        assert refused.value.instead == Setting("window", "15")
+        assert "window 20: its longest window, 20 latents, takes 11.56 GiB" in str(refused.value)
+        made, predicted = shot_plan.plan(free, HD, shot, Pins(window=15), None, runs=[runs])
+        assert (made.window, predicted.window) == (15, 15)
+        assert max(run_windows(shot[0], runs, 15)) == 15
+        # Unpinned, the plan's own cap was 15 already, under which every run fits.
+        made, predicted = shot_plan.plan(free, HD, shot, NO_PINS, None, split=True, runs=[runs])
+        assert (made.window, made.swapped, predicted.window) == (15, 36, 15)
+
+
+def test_a_short_shots_later_runs_at_4k_are_counted_unpinned() -> None:
+    # 4K, a shot of 18 frames (6 latents) with 9.83 GiB free on a driver that refuses: planned
+    # at one run under a cap of 5, two windows of 4; its later runs, of 5 latents, one window of
+    # 5, 1.80 GiB over the budget. Counted, no window of theirs fits there, and the job is
+    # refused; with 11.7 GiB free it plans, its longest window 5.
+    shot = [Shot(0, 18)]
+    made, predicted = shot_plan.plan(round(9.83 * GIB), UHD, shot, NO_PINS, None, split=True)
+    assert (made.window, made.swapped, predicted.window) == (5, 36, 4)
+    for runs in (2, 4):
+        with pytest.raises(MemoryShort):
+            shot_plan.plan(round(9.83 * GIB), UHD, shot, NO_PINS, None, split=True, runs=[runs])
+        made, predicted = shot_plan.plan(
+            round(11.7 * GIB), UHD, shot, NO_PINS, None, split=True, runs=[runs]
+        )
+        assert (made.window, predicted.window) == (5, 5)
+
+
+def test_a_refusal_says_whether_one_run_a_shot_plans_the_job() -> None:
+    # The review's 4K case: refused at maximum and enhanced, one run a shot planning it, a fact
+    # the apps word as the level's way out (PlanRefused.one_run), the library's own words those
+    # of the refusal, naming no level; none where one run a shot doesn't fit either, nor with
+    # one run a shot asked, nor for a recorded plan.
+    shot = [Shot(0, 18)]
+    for runs in (2, 4):
+        with pytest.raises(MemoryShort) as refused:
+            shot_plan.plan(round(9.83 * GIB), UHD, shot, NO_PINS, None, split=True, runs=[runs])
+        assert refused.value.one_run
+        words = refused.value.words(errors.plain)
+        assert "quality" not in words and "run once" not in words
+        assert words.endswith(
+            "the largest output that fits there is resolution 1936, about 3440x1936"
+        )
+    for runs in ([4], [1], None):
+        with pytest.raises(MemoryShort) as refused:
+            shot_plan.plan(5 * GIB, UHD, shot, NO_PINS, None, split=True, runs=runs)
+        assert not refused.value.one_run
+    # A pin refused for a later run's window: 1080p, 150 frames under window 20.
+    with pytest.raises(PinRefused) as pinned:
+        shot_plan.plan(
+            round(9.19 * GIB), HD, [Shot(0, 150)], Pins(window=20), None, split=True, runs=[4]
+        )
+    assert pinned.value.one_run
+    recorded, _ = shot_plan.plan(round(11.7 * GIB), UHD, shot, NO_PINS, None, split=True, runs=[4])
+    with pytest.raises(PlanError) as kept:
+        shot_plan.plan(
+            round(9.83 * GIB), UHD, shot, NO_PINS, None, split=True, recorded=recorded, runs=[4]
+        )
+    assert not kept.value.one_run
+
+
+def test_a_run_that_holds_the_most_is_named_a_run() -> None:
+    # 1080p, one shot of 150 frames (39 latents) under window 20 at maximum: its later runs, of
+    # 38 latents, run windows of 20 where the shot runs 15, and hold the most in system memory
+    # (Peaks.holder); the host's refusal names that run as a run, with its shot (held_said).
+    shot = [Shot(0, 150)]
+    pins = Pins(window=20)
+    _, predicted = shot_plan.plan(round(24 * GIB), HD, shot, pins, None, split=True, runs=[4])
+    assert predicted.holder == 38
+    _, predicted = shot_plan.plan(round(24 * GIB), HD, shot, pins, None, split=True)
+    assert predicted.holder == 39
+    with pytest.raises(HostShort) as refused:
+        shot_plan.plan(round(24 * GIB), HD, shot, pins, round(5.85 * GIB), split=True, runs=[4])
+    words = refused.value.words(errors.plain)
+    assert (
+        "0.09 for a run of 38 latents of a shot of 39 latents, which holds more than the" in words
+    )
+    assert "a shot of 38" not in words
+
+
+@pytest.mark.parametrize("allocator", ["refuse", memory.SEGMENTS])
+def test_every_runs_windows_are_within_the_budget(allocator: str) -> None:
+    # Over shots, pins, levels and free memory, on a driver that refuses and on a run held under
+    # the segments: every plan made holds each run of each shot (its longest window under the
+    # plan's cap, judged by the planner's own _dit_need with the plan's blocks and VAE place,
+    # its reserve too), and the plan's longest window is the longest any run runs. Planned
+    # without the runs, as before, 169 of 3,926 plans had a run over the budget on the driver
+    # that refuses and 158 of 3,716 under the segments.
+    need = shot_plan._dit_need  # pyright: ignore[reportPrivateUsage]
+    job = shot_plan._job  # pyright: ignore[reportPrivateUsage]
+    made_count = 0
+    for target in (HD, UHD):
+        for frames in (17, 18, 19, 20, 61, 118, 150):
+            for window in (None, 8, 16, 20):
+                for runs in (2, 4):
+                    for tenths in range(60, 400, 8):
+                        free = round(tenths / 10 * GIB)
+                        reading: int | Reading = (
+                            free if allocator == "refuse" else Reading(free, free, free, True)
+                        )
+                        shot = Shot(0, frames)
+                        try:
+                            made, predicted = shot_plan.plan(
+                                reading, target, [shot], Pins(window=window), None, split=True,
+                                runs=[runs],
+                            )  # fmt: skip
+                        except PlanError:
+                            continue
+                        made_count += 1
+                        longest = run_windows(shot, runs, made.window)
+                        assert predicted.window == max(longest)
+                        for latents in longest:
+                            alone = job(reading, target, [Shot(0, 4 * latents - 3)], True)
+                            budget = alone.budget
+                            assert need(alone, None, made.swapped, made.vae_in_dit) <= budget
+    assert made_count > 1000
+
+
+def test_one_run_a_shot_is_the_plan_of_before() -> None:
+    # runs of 1 for every shot, or none given, is the plan of before to the byte: the plan and
+    # its peaks; and a level whose later runs are no longer than the shot's windows plans alike.
+    free = our_free(24)
+    film = shots(1, 6, 13, 38, 39, 80)
+    for target in (HD, UHD):
+        for pins in (NO_PINS, Pins(window=20), Pins(window=8)):
+            try:
+                before = shot_plan.plan(free, target, film, pins, 64 * GIB, split=True)
+            except PlanError as refused:
+                with pytest.raises(PlanError) as again:
+                    shot_plan.plan(free, target, film, pins, 64 * GIB, split=True, runs=[1] * 6)
+                assert str(again.value) == str(refused)
+                continue
+            ones = shot_plan.plan(free, target, film, pins, 64 * GIB, split=True, runs=[1] * 6)
+            assert ones == before
+            assert repr(ones) == repr(before)
+    made = shot_plan.plan(free, HD, shots(1), NO_PINS, None, runs=[4])
+    assert made == shot_plan.plan(free, HD, shots(1), NO_PINS, None)
 
 
 def test_vae_choices() -> None:

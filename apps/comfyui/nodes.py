@@ -93,7 +93,7 @@ from seedvr2x.shot_plan import (
     Peaks,
 )
 from seedvr2x.shot_plan import plan as shot_plan
-from seedvr2x.shotruns import QUALITY, each_frame, planned_shots, shot_runs
+from seedvr2x.shotruns import QUALITY, each_frame, planned_runs, planned_shots, shot_runs
 from seedvr2x.shots import Shot
 from seedvr2x.weights import Architecture
 
@@ -442,8 +442,10 @@ def _quality_input() -> Any:
         options=list(plans.LEVELS),
         default=plans.QUALITY_DEFAULT,
         display_name=plans.LABELS["quality"],
-        # MANUAL.md, Several runs of a shot: 2 or 4 times the time, no more memory; sharper lines
-        # and less flicker where there is motion, little change on a still shot. The pulse at
+        # MANUAL.md, Several runs of a shot: 2 or 4 times the time, the memory of the longest run's
+        # windows (a later run's windows can be longer than the shot's, which the plan counts:
+        # shot_plan.plan's runs); sharper lines and less flicker where there is motion, little
+        # change on a still shot. The pulse at
         # standard (DESIGN.md, Open questions, "Every fourth frame is the model's best": a group
         # of 4's last frame closest to the original on 8 of 8 clips by VMAF and LPIPS, 0.8 to 5.0
         # dB of PSNR-Y above its second on 7 of 8; less sharp by the luma's Laplacian variance on
@@ -465,8 +467,8 @@ def _quality_input() -> Any:
         " further into the shot, each frame kept from the run that rebuilds it best; with maximum,"
         " a run where it is rebuilt closest to the original."
         " The result has sharper lines and less flicker where there is motion, and changes little"
-        " on a still shot. It takes 2 (enhanced) or 4 (maximum) times as long as standard, and no"
-        " more memory."
+        " on a still shot. It takes 2 (enhanced) or 4 (maximum) times as long as standard, and"
+        " the memory of the longest run's windows."
         " deghost: each frame redrawn on its own, so that fast scenes don't ghost (at the other"
         " levels the model blends the drawings a group of 4 frames packs). It takes about twice"
         " as long as standard, and fine details that stay still may change from frame to frame."
@@ -774,18 +776,20 @@ def clip_planner(
     """The planner of a clip cut into `cuts` and resized to `target`, streamed (stream.py): the
     command line's plan (shot_plan.plan, its windows in files and a tiled pass's scratch beyond the
     plan's allowance in a file) with the settings' pins and colour correction, the plan made once
-    for the longest shot's windows, `held_frames` (the bytes of frames the pass holds on their way:
-    stream.held_bytes) taken off the memory the host has available first; and what it asks of the
-    card, its largest phase (Peaks.need: a VAE pass with the room it is held to). At a `quality`
+    for the longest of every run's windows at `quality` (shot_plan.plan's `runs`), `held_frames`
+    (the bytes of frames the pass holds on their way: stream.held_bytes) taken off the memory the
+    host has available first; and what it asks of the card, its largest phase (Peaks.need: a VAE
+    pass with the room it is held to). At a `quality`
     that takes each frame alone (deghost), the plan is a frame's (shotruns.planned_shots), as
     clip.plan makes it."""
     planned = planned_shots(cuts, quality)
+    runs = planned_runs(quality, len(cuts))
 
     def planner(
         reading: Reading, host: int | None, architecture: Architecture, held: bool
     ) -> models_module.Planned[ClipPlan]:
         made, expected = _stream_plan(
-            reading, target, planned, settings, host, architecture, held, held_frames
+            reading, target, planned, settings, host, architecture, held, held_frames, runs
         )
         peak = max(expected.need(phase) for phase in PHASES)
         needs = models_module.Needs(peak, expected.free - expected.budget, expected.reading)
@@ -803,9 +807,11 @@ def _stream_plan(
     architecture: Architecture,
     held: bool,
     held_frames: int,
+    runs: Sequence[int] | None = None,
 ) -> ClipPlan:
     """shot_plan.plan for the streamed clip, `held_frames` off `host` first: a host that can't hold
-    them is refused as one short of memory (HostShort), with the figures."""
+    them is refused as one short of memory (HostShort), with the figures; `runs`, each of `cuts`'
+    runs (shot_plan.plan's), so that a later run's windows are counted too."""
     available = host
     if available is not None:
         if held_frames >= available:
@@ -826,6 +832,7 @@ def _stream_plan(
         split=settings.split,
         dit_model=architecture,
         held=held,
+        runs=runs,
     )
 
 

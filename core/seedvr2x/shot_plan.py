@@ -62,6 +62,7 @@ from seedvr2x.frames import check_target, output_size, padded_length, padded_siz
 from seedvr2x.memory import Reading
 from seedvr2x.passes import FrameTiles, Phase, Plan, Tiles
 from seedvr2x.peaks import MARGIN, VAE_ROOM
+from seedvr2x.shotruns import shot_runs
 from seedvr2x.shots import SHARED, Shot, window_layout
 from seedvr2x.weights import Architecture
 
@@ -358,7 +359,7 @@ class _Job:
 
     free: int  # bytes: what the plan may count its peaks in (reading.counted)
     target: tuple[int, int]  # frames.target_size
-    lengths: tuple[int, ...]  # its shots' lengths in latents, each once, ascending
+    lengths: tuple[int, ...]  # its shots' and runs' lengths in latents, each once, ascending
     frames: int  # its longest shot's frames
     split: bool
     reading: Reading  # how `free` was read, for the plan's words and its record
@@ -389,6 +390,9 @@ class _Job:
     # The pins a frame alone's pass is held to, where a resume planned again pins its recorded
     # own tiles apart from the command line's (plan's `frame_pins`); None: the plan's pins.
     frame_pins: Pins | None = None
+    # The lengths in latents only a later run has, no shot, each with its shot's (_job): what
+    # holds the most in system memory may be such a run (held_said).
+    runs_of: tuple[tuple[int, int], ...] = ()
 
     @property
     def margin(self) -> int:
@@ -439,6 +443,7 @@ def plan(
     frame_tiles: FrameTiles | None = None,
     alone: bool = False,
     frame_pins: Pins | None = None,
+    runs: Sequence[int] | None = None,
 ) -> tuple[Plan, Peaks]:
     """The plan of a job of `shots` resized to target (frames.target_size), in the GPU memory it may
     count on, less its margin, and what it is predicted to take; refused (PlanError) when a pin
@@ -457,7 +462,15 @@ def plan(
 
     The DiT's phase is judged by the job's longest window alone (dit_peak; _dit_need): nothing
     of a shot is on the GPU beside the window it runs, its noise drawn in system memory
-    (shot_pass.sample_windows), so that no shot's length bounds the phase. Until 2026-10-16 the
+    (shot_pass.sample_windows), so that no shot's length bounds the phase. The job's windows are
+    every run's (`runs`: each shot's runs, shotruns.QUALITY's count, in `shots`' order; None, one
+    a shot, the plan of before): each run of a shot is laid out under the plan's cap as a whole
+    shot of its own, and a later one, a frame to three shorter, may run longer windows than the
+    shot (_job), so that the plan depends on the level where it does; a new plan refused so says
+    whether the same job with one run a shot fits (PlanRefused.one_run), the level the apps name
+    first among the ways out. The shots planned are
+    those that pack their frames in latents (shotruns.planned_shots), never a run taken as one: a
+    run of one frame would be read as a frame alone's shot (_alone). Until 2026-10-16 the
     noise was drawn on the GPU, the shot's latent and noise whole there before its first window, and
     the phase was judged by the larger of that draw and the window, which bounded a shot's
     length on every card.
@@ -599,6 +612,7 @@ def plan(
                 held=held,
                 in_memory=in_memory,
                 tail_frames=tail_frames,
+                runs=runs,
             )
         except PlanError as refused:
             raise _compile_refusal(
@@ -609,14 +623,19 @@ def plan(
                     dit_model=dit_model,
                     held=held,
                     in_memory=in_memory,
+                    runs=runs,
                 ),
             ) from None
-    job = replace(
-        _job(free, target, shots, split, compile_vae, dit_model, held, in_memory),
-        kept=frame_tiles,
-        alone=alone or frame_tiles is not None,
-        frame_pins=frame_pins,
-    )
+
+    def job_of(counts: Sequence[int] | None) -> _Job:
+        return replace(
+            _job(free, target, shots, split, compile_vae, dit_model, held, in_memory, counts),
+            kept=frame_tiles,
+            alone=alone or frame_tiles is not None,
+            frame_pins=frame_pins,
+        )
+
+    job = job_of(runs)
     if pins.swap_blocks is not None and pins.swap_blocks > peaks.BLOCKS:
         swap = Setting("swap_blocks", str(pins.swap_blocks))
         raise PinRefused(
@@ -633,7 +652,18 @@ def plan(
     for phase, pin in covering:
         if pin and peaks.covers(job.padded, Tiles(pin)):
             raise _covering(phase, pin, job.padded)
-    return _climbed(job, pins, recorded, host_available, tail_frames, rungs)
+    try:
+        return _climbed(job, pins, recorded, host_available, tail_frames, rungs)
+    except PlanRefused as refused:
+        if recorded is not None or runs is None or all(count <= 1 for count in runs):
+            raise
+        # The same job with one run a shot (design, 2026-12-24): a fact the apps word as the
+        # level's way out (PlanRefused.one_run), the refusal's own words unchanged.
+        try:
+            _climbed(job_of(None), pins, None, host_available, tail_frames, rungs)
+        except PlanRefused:
+            raise refused from None
+        raise refused.reworded(refused.words, one_run=True) from None
 
 
 # A rung of the floor (plan): the decoder's tail a frame at a time, the VAE passes' reserve floor
@@ -1297,7 +1327,17 @@ def _job(
     dit_model: Architecture = peaks.FP16,
     held: bool = False,
     in_memory: bool = False,
+    runs: Sequence[int] | None = None,
 ) -> _Job:
+    """The job plan counts by (_Job): its shots' lengths, those of every run of each shot with
+    `runs` runs a shot, one count a shot in `shots`' order (shotruns.QUALITY's; None, one run a
+    shot), each run laid out by the plan's cap as a whole shot of its own (shotruns.shot_runs),
+    so that a later run's windows are judged too: a shot's balanced layout under a cap is not
+    monotone in its length, 39 latents under a cap of 20 running [15, 14, 14] and 38 running
+    [20, 20], so that a run from frame 1 to 3 may run longer windows than its shot: at 1080p a
+    shot of 150 frames under --window 20, planned at its own windows, needed 2.37 GiB over the
+    budget for its later runs by the planner's figures (tests/test_shot_plan.py). Its frames are
+    its longest shot's, its first run being the longest."""
     if not shots:
         raise ValueError("a job without a shot")
     if dit_model not in peaks.DITS:
@@ -1306,7 +1346,23 @@ def _job(
         )
     # A number is a driver that refuses: what it reports free is the card's, and all the plan's.
     reading = free if isinstance(free, Reading) else Reading(free, None, free, False)
-    lengths = sorted({_latents(shot.frames) for shot in shots})
+    counts = [1] * len(shots) if runs is None else list(runs)
+    if len(counts) != len(shots):
+        raise ValueError(f"{len(counts)} counts of runs for {len(shots)} shots")
+    lengths = sorted(
+        {
+            _latents(run.frames)
+            for shot, count in zip(shots, counts, strict=True)
+            for run in shot_runs(shot, count)
+        }
+    )
+    # A length no shot has is a later run's: the plan's words name it so, with its shot's.
+    own = {_latents(shot.frames) for shot in shots}
+    runs_of: dict[int, int] = {}
+    for shot, count in zip(shots, counts, strict=True):
+        for run in shot_runs(shot, count):
+            if _latents(run.frames) not in own:
+                runs_of.setdefault(_latents(run.frames), _latents(shot.frames))
     frames = max(shot.frames for shot in shots)
     return _Job(
         *(reading.counted, target, tuple(lengths), frames, split, reading),
@@ -1314,6 +1370,7 @@ def _job(
         dit_model,
         held,
         in_memory,
+        runs_of=tuple(sorted(runs_of.items())),
     )
 
 
@@ -2352,6 +2409,17 @@ def _most_held(
     return most
 
 
+def held_said(job: _Job, latents: int) -> str:
+    """What of `latents` latents holds the most in system memory (Peaks.holder), named for the
+    plan's words: "a shot of N latents", or, where no shot has that length and a later run of
+    one does (a run laid out as a whole shot, _job), "a run of N latents of a shot of M"
+    (design, 2026-12-24)."""
+    shot = dict(job.runs_of).get(latents)
+    if shot is None:
+        return f"a shot of {_count(latents, 'latent')}"
+    return f"a run of {_count(latents, 'latent')} of a shot of {_count(shot, 'latent')}"
+
+
 def _kept(job: _Job, plan: Plan) -> int:
     """The scratch of the job's longest shot under the plan, in bytes (scratch); 0 when neither
     pass is tiled. One pass's: the encode's and the decode's are the same size, and never open
@@ -2428,13 +2496,12 @@ def _unfit(job: _Job, plan: Plan, host_available: int | None) -> str | None:
             taken.append((pinned, f"pinned for {left} that leave the GPU"))
         if held:
             # The shot that holds the most: the longest, but where a shorter one in fewer
-            # windows does (_most_held).
+            # windows does (_most_held), or a later run of a shot (held_said).
             if peaks.holder == job.lengths[-1]:
                 shot = f"{_count(job.frames, 'frame')} ({_count(job.lengths[-1], 'latent')})"
                 whose = f"the longest shot, {shot},"
             else:
-                shot = _count(peaks.holder, "latent")
-                whose = f"a shot of {shot}, which holds more than the longest,"
+                whose = f"{held_said(job, peaks.holder)}, which holds more than the longest,"
             taken.append((held, f"for {whose} {_MOMENT_SAID[peaks.moment]}"))
         if allowance:
             taken.append((allowance, "for a tiled shot's scratch"))

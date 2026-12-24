@@ -519,7 +519,8 @@ def test_quality_is_a_combo_of_the_levels_on_upscale_video_alone_in_a_users_word
         "each frame kept from the run that rebuilds it best",
         "sharper lines and less flicker where there is motion",
         "changes little on a still shot",
-        "2 (enhanced) or 4 (maximum) times as long as standard, and no more memory",
+        "2 (enhanced) or 4 (maximum) times as long as standard, and the memory of the longest"
+        " run's windows",
         # deghost (DESIGN.md, Each frame on its own): what it does and why, its time, what it
         # changes, when to take it, what no eyes judged.
         "deghost: each frame redrawn on its own, so that fast scenes don't ghost",
@@ -728,6 +729,55 @@ def test_the_pins_of_the_settings_reach_a_clips_plan_exactly() -> None:
     untiled, _ = clip_plan(plans.Settings(decode_tile=0))
     assert untiled.decode_tiles is None
     assert clip_plan(plans.Settings())[0].window != 9
+
+
+def test_a_pinned_window_length_at_maximum_counts_every_runs_windows() -> None:
+    # A Window Length of 20 latents on a shot of 150 frames, 9.19 GiB free on a driver that
+    # refuses: the shot runs windows of 15, 14 and 14, its later runs at enhanced and maximum two
+    # of 20, which the card doesn't hold (shot_plan.plan's `runs`, nodes.clip_planner). Planned at
+    # standard; refused at the levels with runs, naming the window whose runs all fit.
+    from seedvr2x.errors import PinRefused, Setting
+
+    free = round(9.19 * GIB)
+    reading = Reading(free, None, free, False)
+
+    def planned(quality: str):  # type: ignore[no-untyped-def]
+        planner = nodes.clip_planner(plans.Settings(window=20), FULL_HD, [Shot(0, 150)], 0, quality)
+        return planner(reading, None, weights.DIT_7B, False).plan
+
+    made, expected = planned("standard")
+    assert (made.window, expected.window) == (20, 15)
+    for quality in ("enhanced", "maximum"):
+        with pytest.raises(PinRefused) as refused:
+            planned(quality)
+        assert refused.value.instead == Setting("window", "15")
+
+
+def test_a_refusal_one_run_a_shot_plans_names_quality_standard_first() -> None:
+    # The review's 4K case: one shot of 18 frames at maximum, 9.83 GiB free on a driver that
+    # refuses, a later run's window of 5 latents over the card where the shot's of 4 fit, one
+    # run a shot planning it (PlanRefused.one_run): the way out names quality standard first,
+    # then the resolution that fits (words._plan; design, 2026-12-24). At standard it plans.
+    from seedvr2x.errors import MemoryShort
+
+    free = round(9.83 * GIB)
+    reading = Reading(free, None, free, False)
+
+    def planned(quality: str):  # type: ignore[no-untyped-def]
+        planner = nodes.clip_planner(plans.Settings(), (2160, 3840), [Shot(0, 18)], 0, quality)
+        return planner(reading, None, weights.DIT_7B, False).plan
+
+    planned("standard")
+    with pytest.raises(MemoryShort) as refused:
+        planned("maximum")
+    assert refused.value.one_run
+    text = str(words.refusal(refused.value, clip=words.ClipSize(18, 0)))
+    assert text.split("\n")[1] == (
+        "You can set quality to standard on this node, which runs the model once over each shot"
+        " and plans this run; or set resolution to 1936 or lower on this node; or close programs"
+        " that use the graphics card."
+    )
+    assert "--" not in text
 
 
 def test_a_pin_the_plan_cant_take_is_refused_in_the_nodes_words() -> None:
@@ -953,7 +1003,8 @@ def test_a_clips_plan_says_the_quality_level_and_its_runs() -> None:
     enhanced = clip_text(plans.Settings(), quality="enhanced").splitlines()
     assert (
         "quality: enhanced, the model runs 2 times over each shot, 2 runs in all, each frame kept"
-        " from the run that rebuilds it best: about 2 times standard's time, and no more memory"
+        " from the run that rebuilds it best: about 2 times standard's time, and the memory of"
+        " the longest run's windows"
     ) in enhanced
     maximum = clip_text(plans.Settings(), quality="maximum").splitlines()
     assert any(

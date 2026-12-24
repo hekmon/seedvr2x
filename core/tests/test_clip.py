@@ -20,6 +20,7 @@ from test_still import PICTURE, SEED, TARGET, TILES, pipeline_models, stand_in_d
 from torch import Tensor
 
 from seedvr2x import clip, model, sampling, shot_plan, shotruns, tiling
+from seedvr2x.errors import PinRefused, Setting
 from seedvr2x.frames import output_size
 from seedvr2x.passes import FrameTiles
 from seedvr2x.peaks import FP16, GIB
@@ -1021,10 +1022,33 @@ def test_deghost_is_planned_as_a_frame_with_the_whole_output_counted() -> None:
         FREE, (1080, 1920), [Shot(0, 1)], Pins(), host - taken,
         split=True, held=True, in_memory=True,
     )  # fmt: skip
+    # These shots' later runs run no window longer than the shots' own under the plan's cap, so
+    # every level with runs plans as standard does here (test_a_clip_s_plan_counts_every_run).
     for level in ("standard", "enhanced", "maximum"):
         assert clip.plan(
             FREE, (1080, 1920), cuts, Pins(), host, correct=True, held=True, quality=level
         ) == clip.plan(FREE, (1080, 1920), cuts, Pins(), host, correct=True, held=True)
+
+
+def test_a_clip_s_plan_counts_every_run() -> None:
+    """The plan counts the windows of each run of the clip's shots at its level (shot_plan.plan's
+    `runs`): a shot of 150 frames under a window of 20 latents runs [15, 14, 14], and its later
+    runs, of 38 latents, [20, 20], which a driver that refuses with 9.19 GiB free doesn't hold
+    (core/tests/test_shot_plan.py): planned at standard, refused at enhanced and maximum, naming
+    the window that holds every run."""
+    free, cuts, pins = round(9.19 * GIB), [Shot(0, 150), Shot(150, 160)], Pins(window=20)
+    made, predicted = clip.plan(free, (1080, 1920), cuts, pins, None, correct=True)
+    assert (made.window, predicted.window) == (20, 15)
+    for level, runs in (("enhanced", 2), ("maximum", 4)):
+        with pytest.raises(PinRefused) as refused:
+            clip.plan(free, (1080, 1920), cuts, pins, None, correct=True, quality=level)
+        assert refused.value.instead == Setting("window", "15")
+        assert clip.plan(
+            free, (1080, 1920), cuts, Pins(window=15), None, correct=True, quality=level
+        ) == shot_plan.plan(
+            free, (1080, 1920), cuts, Pins(window=15), None,
+            split=True, in_memory=True, runs=[runs, runs],
+        )  # fmt: skip
 
 
 def test_a_host_short_of_the_output_is_refused_and_says_so() -> None:

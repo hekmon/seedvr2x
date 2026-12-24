@@ -2246,6 +2246,29 @@ def test_a_recorded_plan_with_the_tail_planned_again_keeps_it() -> None:
     assert not made.tail_frames
 
 
+def test_a_resume_counts_every_runs_windows() -> None:
+    # A shot of 150 frames under --window 20 with 9.19 GiB free, planned by the shot's windows
+    # alone as before (one run): every block swapped, the VAE away, its longest window 15. At
+    # maximum, its recorded shape resumed is judged by every run's windows (plan's `runs`,
+    # main._planned_for): its later runs' two windows of 20 are short of the card, and the shape
+    # is planned again (--accept-env-change) under a window whose runs all fit. Judged by the
+    # shot's windows alone, the recorded shape passes, and its later runs went over the budget.
+    free, shot = round(9.19 * GIB), [Shot(0, 150)]
+    recorded, _ = planner.plan(free, HD, shot, Pins(window=20), None, split=True)
+    assert (recorded.window, recorded.swapped, recorded.vae_in_dit) == (20, 36, False)
+    kept, _ = planner.plan(free, HD, shot, NO_PINS, None, split=True, recorded=recorded)
+    assert kept == recorded
+    with pytest.raises(PlanError) as refused:
+        planner.plan(free, HD, shot, NO_PINS, None, split=True, recorded=recorded, runs=[4])
+    assert refused.value.phase == "dit" and refused.value.shortfall is not None
+    assert refused.value.shortfall.short == "2.37"
+    made, predicted = planner.plan_again(
+        free, HD, shot, NO_PINS, None, recorded=recorded, refused=refused.value, split=True,
+        runs=[4],
+    )  # fmt: skip
+    assert (made.window, predicted.window) == (15, 15)
+
+
 def test_a_frames_plan_lines_say_both_pairs_of_tiles() -> None:
     # A job at deghost on impl-box-14's emulated 8 and 12 GB cards (a driver that refuses, 6.91
     # and 10.91 GiB free): its place, its calibration's tiles and its rungs the video slice's, as
@@ -2514,3 +2537,140 @@ def test_the_scratch_line_says_a_frames_where_a_frame_keeps_one(
         assert scratch.startswith(
             "plan: scratch: what a tiled pass keeps of the shot's frames between its tiles: " + line
         )
+
+
+@pytest.mark.parametrize(
+    ("shots", "levels", "marks", "way"),
+    [
+        # The review's case: one shot of 18 frames at --quality maximum.
+        ([Shot(0, 18)], ["maximum"], {}, "--quality standard plans it, each shot run once"),
+        # A shot the cut list marks maximum beside one at --quality standard.
+        (
+            [Shot(0, 9), Shot(9, 27)],
+            ["standard", "maximum"],
+            {9: "maximum"},
+            "the shot at frame 9 marked standard in the cut list plans it, that shot run once",
+        ),
+        # Both: a shot at --quality maximum and one the list marks maximum.
+        (
+            [Shot(0, 18), Shot(18, 36)],
+            ["maximum", "maximum"],
+            {18: "maximum"},
+            "--quality standard, with the shot at frame 18 marked standard in the cut list, plans"
+            " it, each shot run once",
+        ),
+        # --quality maximum alone holds it, the marked shot at enhanced too.
+        (
+            [Shot(0, 18), Shot(18, 19), Shot(19, 37)],
+            ["maximum", "deghost", "maximum"],
+            {18: "deghost"},
+            "--quality standard plans it, the shots the cut list doesn't mark run once",
+        ),
+    ],
+)
+def test_a_refusal_one_run_a_shot_plans_names_the_level_first(
+    shots: list[Shot], levels: list[str], marks: dict[int, str], way: str
+) -> None:
+    # A plan refused where the same job with one run a shot fits (PlanError.one_run): the CLI's
+    # refusal names the level first, --quality standard or the cut list's marks, then its own
+    # way out (main._level_first; design, 2026-12-24). At 4K with 9.83 GiB free on a driver that
+    # refuses, a later run's window of 5 latents doesn't fit where the shot's of 4 do.
+    import argparse
+
+    import main
+    from seedvr2x.shotruns import planned_runs
+
+    options: dict[str, Any] = dict(
+        split=True, compile_vae=False, dit_model=peaks.FP16, runs=planned_runs(levels, len(shots))
+    )
+    positional = (round(9.83 * GIB), UHD, planned_shots(shots, levels), Pins(), None)
+    with pytest.raises(PlanError) as refused:
+        planner.plan(*positional, **options)
+    assert refused.value.one_run
+    worded = planner.worded(
+        main._level_first(  # pyright: ignore[reportPrivateUsage]
+            refused.value, argparse.Namespace(marks=marks), shots, levels, positional, options
+        )
+    )
+    assert worded == (
+        "an output of 3840x2160 takes 11.64 GiB of free VRAM (its smallest window, 5 latents,"
+        " with every block of the DiT swapped and the VAE off the GPU: a peak of 11.04 GiB, and"
+        f" 0.60 of margin), and the driver reports 9.83 GiB free: {way}; or the largest output"
+        " that fits there is --resolution 1936, about 3440x1936"
+    )
+
+
+@pytest.mark.parametrize(
+    ("driver", "held"),
+    [(2, "2.33 GiB short; "), (8, "2.33 GiB more would have to be freed on the card for it; ")],
+)
+def test_a_held_runs_refusal_names_the_level_after_what_it_is_short_of(
+    driver: int, held: str
+) -> None:
+    # The review's case on a held run (a desktop's card under Linux's driver, WSL2, Windows), its
+    # card 12.50 GiB free, its driver reporting `driver` GiB more: the library's refusal says what
+    # would have to be freed, or what the run is short of, then its ways (shot_plan._to_free); the
+    # level's way after that part, whole, never between it and its colon (review of 2026-12-24).
+    import argparse
+
+    import main
+
+    whole = round(12.5 * GIB)
+    plain = Reading(whole + driver * GIB, whole, whole - memory.HELD_BACK, True, memory.HELD_BACK)
+    made = replace(plain, allocator=memory.SEGMENTS)
+    reading = replace(made, counted=memory.counted(whole, made))
+    shots = [Shot(0, 18)]
+    options: dict[str, Any] = dict(split=True, compile_vae=False, dit_model=peaks.FP16, runs=[4])
+    positional = (reading, UHD, shots, Pins(), None)
+    with pytest.raises(PlanError) as refused:
+        planner.plan(*positional, **options)
+    assert refused.value.one_run
+    worded = planner.worded(
+        main._level_first(  # pyright: ignore[reportPrivateUsage]
+            refused.value, argparse.Namespace(marks={}), shots, ["maximum"], positional, options
+        )
+    )
+    assert worded.endswith(
+        f", the run held to the card's own memory: {held}--quality standard plans it, each shot"
+        " run once; or the largest output that fits there is --resolution 1936, about 3440x1936"
+    ), worded
+
+
+def test_a_pins_refusal_one_run_a_shot_plans_names_the_level_before_the_pin() -> None:
+    # 1080p, one shot of 150 frames under --window 20 at maximum, 9.19 GiB free: the pin's own
+    # way out after the level's.
+    import argparse
+
+    import main
+
+    shots = [Shot(0, 150)]
+    options: dict[str, Any] = dict(split=True, compile_vae=False, dit_model=peaks.FP16, runs=[4])
+    positional = (round(9.19 * GIB), HD, shots, Pins(window=20), None)
+    with pytest.raises(PlanError) as refused:
+        planner.plan(*positional, **options)
+    worded = planner.worded(
+        main._level_first(  # pyright: ignore[reportPrivateUsage]
+            refused.value, argparse.Namespace(marks={}), shots, ["maximum"], positional, options
+        )
+    )
+    assert worded == (
+        "--window 20: its longest window, 20 latents, takes 11.56 GiB of free VRAM with every"
+        " block of the DiT swapped, and the driver reports 9.19 GiB free: --quality standard"
+        " plans it, each shot run once; or the longest window that fits is --window 15"
+    )
+
+
+def test_the_system_memory_line_names_a_run_that_holds_the_most_as_a_run() -> None:
+    # 1080p, one shot of 150 frames (39 latents) under --window 20 at maximum: a later run, of 38
+    # latents in windows of 20, holds the most (shot_plan.held_said); at standard the shot.
+    shots = [Shot(0, 150)]
+    for quality, runs, whose in (
+        ("maximum", [4], "a run of 38 latents of a shot of 39 latents at the most, more than"),
+        ("standard", None, "the longest shot at the most, at its longest window"),
+    ):
+        made, predicted = planner.plan(
+            round(24 * GIB), HD, shots, Pins(window=20), None, split=True, runs=runs
+        )
+        lines = planner.said(made, predicted, "a card", HD, shots, Pins(window=20), quality=quality)
+        (line,) = [each for each in lines if each.startswith("plan: system memory: ")]
+        assert whose in line, line

@@ -680,7 +680,7 @@ def _quality(cuts: Sequence[shots.Shot], quality: str) -> str:
     return (
         f"{label}: {quality}, the model runs {per_shot} times over each shot, {runs} runs in all,"
         " each frame kept from the run that rebuilds it best: about"
-        f" {per_shot} times standard's time, and no more memory"
+        f" {per_shot} times standard's time, and the memory of the longest run's windows"
     )
 
 

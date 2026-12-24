@@ -43,6 +43,7 @@ from seedvr2x.shot_plan import (
     _left,  # pyright: ignore[reportPrivateUsage]
     _named,  # pyright: ignore[reportPrivateUsage]
     _resident_said,  # pyright: ignore[reportPrivateUsage]
+    held_said,
     plan,
 )
 from seedvr2x.shotruns import planned_runs, planned_shots
@@ -352,6 +353,7 @@ def plan_again(
     refused: PlanError,
     split: bool = False,
     dit_model: Architecture = peaks.FP16,
+    runs: Sequence[int] | None = None,
 ) -> tuple[Plan, Peaks]:
     """The plan of a job resumed whose recorded shape no longer fits the memory free (`refused`,
     plan's refusal of `recorded`), planned again for what is left (DESIGN.md, Memory planner, A
@@ -377,7 +379,8 @@ def plan_again(
     alone); the command line reaches neither, a job begun before the frames' tiles being another
     job by its settings' code hash (resume.FIRST_PASS_SETTINGS, "code"; design's second review of
     impl-fix-6, R2-L5, 2026-12-02). The planning is plan's, the reserves and the tight reserve
-    included, so that what is refused here is refused as any new job is."""
+    included, so that what is refused here is refused as any new job is; `runs`, each shot's runs
+    (plan's), every run's windows counted as a new job's are."""
     held = Pins(
         pins.window if pins.window is not None else recorded.window,
         pins.encode_tile if pins.encode_tile is not None else _tile_pin(recorded.encode_tiles),
@@ -408,6 +411,7 @@ def plan_again(
                 compile_vae=recorded.compile_vae,
                 compile_fixed=True,
                 dit_model=dit_model,
+                runs=runs,
                 # What shapes the output stays as recorded: the decoder's tail a frame at a time
                 # on or off, the room (a rung that changes no bit) free to be taken again.
                 tail_frames=recorded.tail_frames,
@@ -470,10 +474,11 @@ def _quality_said(
 ) -> str:
     """The plan's line of the --quality level (said), at every level, standard's too (DESIGN.md,
     Memory planner, Every choice of the plan is said): the runs a shot and in all, how a frame
-    is taken, the GPU time against standard's one run, the memory one run's, the disk the frames
-    kept between a shot's runs take, and the levels that give or cost more. The time here is a
-    multiple of one run's, about runs_per_shot times, a later run being shorter by its first frame
-    (DESIGN.md, Several runs of a shot: "4x the GPU time"): each level's time in seconds needs the
+    is taken, the GPU time against standard's one run, the memory of the longest run's windows,
+    the disk the frames kept between a shot's runs take, and the levels that give or cost more.
+    The time here is a multiple of one run's, about runs_per_shot times, a later run being
+    shorter by its first frame (DESIGN.md, Several runs of a shot: "4x the GPU time"): each
+    level's time in seconds needs the
     calibration, which comes after the plan's lines, the models loaded (main._say_times), and
     the level that takes each frame alone says no multiple: about twice standard's time over an
     episode's first segments on the 96 GB card and on the RTX 5090 (DESIGN.md, Each frame on its
@@ -521,7 +526,8 @@ def _quality_said(
     )
     return (
         f"quality: {quality}, {runs_per_shot} runs a shot, {runs} in all, each frame from its best"
-        f" run: about {runs_per_shot} times standard's GPU time, one run's memory;"
+        f" run: about {runs_per_shot} times standard's GPU time, the memory of the longest run's"
+        " windows;"
         f" {kept / 2**30:.2f} GiB of frames on disk for the longest shot; --quality {others};"
         f" {deghost}"
     )
@@ -727,6 +733,7 @@ def said(
         *(predicted.reading, target, planned, False),
         plan.compile_vae,
         predicted.dit_model,
+        runs=planned_runs(shot_levels, len(shots)),
     )
     height, width = job.padded
     out_height, out_width = output_size(target)
@@ -795,11 +802,12 @@ def said(
     left = _left(plan, "the DiT's other parameters", "the VAE")
     copies = f"{pinned / 100:.2f} GiB pinned for {left}" if left else "nothing pinned"
     in_all = process + pinned + held + allowance
-    # The shot that holds the most: the longest, but where a shorter one in fewer windows does.
+    # The shot that holds the most: the longest, but where a shorter one in fewer windows does,
+    # or a later run of a shot (shot_plan.held_said).
     if predicted.holder == job.lengths[-1]:
         whose = "the longest shot at the most"
     else:
-        whose = f"a shot of {_count(predicted.holder, 'latent')} at the most, more than the longest"
+        whose = f"{held_said(job, predicted.holder)} at the most, more than the longest"
     lines.append(
         f"system memory: {in_all / 100:.2f} GiB in all; {copies}; {held / 100:.2f} GiB for"
         f" {whose}, {_MOMENT_SHORT[predicted.moment]}"

@@ -2341,8 +2341,9 @@ def test_one_file_plans_as_a_directory(
     listed = str(tmp_path / "plan.txt")
     assert upscale(tmp_path, source_path, "other.mkv", *JOB[:4], "--plan", listed) == 0
     # --compile's setting is asked of the planner for every job (shot_plan.plan's compile_vae),
-    # which is no output's own: the three alike.
-    assert asked == [{"split", "recorded", "compile_vae", "dit_model"}] * 3
+    # and each shot's count of runs (shot_plan.plan's runs, main._planned_for), neither an
+    # output's own: the three alike.
+    assert asked == [{"split", "recorded", "compile_vae", "dit_model", "runs"}] * 3
     assert predicted == [peaks.dit_peak(PADDED, 4)] * 3
 
 
