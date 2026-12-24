@@ -30,6 +30,11 @@ beside the original and the other levels.</sub>
   picture above, runs each shot 4 times, shifted a frame each time, and takes every frame from
   the run that rebuilds it best, in four times the GPU time. `--quality enhanced` takes 1 frame
   in 2 from its best run and the others from the next best, in twice the time.
+- **Against ghosts in fast animation.** Where every frame is a new drawing, the model blends the
+  drawings it packs together, and lines show twice. `--quality deghost` upscales each frame on its
+  own, from one noise for the whole shot, at about twice `standard`'s time. A level can be given
+  shot by shot in the cut list, `deghost` for the fast scenes alone and `maximum` for the rest,
+  in one job.
 - **It stops and resumes.** Every piece of work is saved as it is made. Stop it, or let
   `--until 07:30` stop it before morning: the same command resumes, and the result is the
   uninterrupted run's, bit for bit.
@@ -77,6 +82,10 @@ uv run seedvr2x photo.jpg --resolution 2160 -o photo.2160p.png
 **→ [The seedvr2x README](apps/seedvr2x/README.md)** has the rest: what ffmpeg needs, the two
 workflows, the options that matter and the model files. The [manual](apps/seedvr2x/MANUAL.md)
 explains every detail, for SeedVR2 users coming from numz's CLI too.
+
+**In ComfyUI,** seedvr2x's nodes upscale a picture, a batch or a video on the same library, its
+planner and its model files, with the plan said in ComfyUI's console: [their
+README](apps/comfyui/README.md) says how to install them.
 
 ## Model files
 
@@ -143,6 +152,7 @@ possible:
 |---|---|
 | [apps/seedvr2x/](apps/seedvr2x/) | The `seedvr2x` command, for videos and pictures, its [README](apps/seedvr2x/README.md) and [manual](apps/seedvr2x/MANUAL.md) |
 | [apps/imgserver/](apps/imgserver/) | The image server: pictures over HTTP, the models kept on the GPU, in a container; its [README](apps/imgserver/README.md) |
+| [apps/comfyui/](apps/comfyui/) | seedvr2x's ComfyUI nodes, their example workflows and their [README](apps/comfyui/README.md); the repository's root files make it a ComfyUI custom node |
 | [core/](core/) | The library the apps assemble: SeedVR2's model and each step of an upscale |
 | [models/](models/) | The scripts that make the model files |
 | [research/](research/) | The measurements behind every decision, with the scripts that made them |
