@@ -298,11 +298,14 @@ seedvr2x/                the repository
       (impl-nodes-9): one check each node makes first, the Models node's before its download,
       refusing any system but Linux and Windows, a ROCm build of torch, ComfyUI on the CPU or on a
       device other than CUDA's, no CUDA device, a card whose memory is the system's (torch's
-      `is_integrated`) and one without bfloat16, the machine read once a process and never asked of
-      a card a CUDA error failed; a real card read as one they run on, on both cards and natively on
-      Windows, on the night of 2026-12-09/10; and, decided on 2026-12-15 (the user, from the
-      registry-study's GPU night), a torch whose build carries no code for the card: Comfy Desktop
-      offers its torches on CUDA 12.6 and 13.0, 2.9.1 to 2.11.0 on 12.8 too, and on the RTX 5090
+      `is_integrated`) and one without bfloat16 (by torch's check, which counts emulated bfloat16,
+      so that a card older than Ampere passes and runs, unmeasured; decided with the user on
+      2026-12-24, int8 being the fast path on RTX 20, see [Weights](#weights)), the machine read
+      once a process and never asked of a card a CUDA error failed; a real card read as one they
+      run on, on both cards and natively on Windows, on the night of 2026-12-09/10; and, decided on
+      2026-12-15 (the user, from the registry-study's GPU night), a torch whose build carries no
+      code for the card: Comfy Desktop offers its torches on CUDA 12.6 and 13.0, 2.9.1 to 2.11.0 on
+      12.8 too, and on the RTX 5090
       torch 2.12.1+cu126 (built for compute capabilities 5.0 to 9.0) passed every other check, torch
       only warning, and its first kernel failed with "no kernel image is available for execution on
       the device"; the nodes compare the card's capability with torch's build list by NVIDIA's rules
@@ -381,7 +384,13 @@ seedvr2x/                the repository
       encode tiles 40 to 45 (research/docs/frame-tiles.md). So the nodes are held to the library's
       pass under the torch they run on, never to the command line's frames, and no reference is made
       per torch.
-    Left before publishing: the user's runs from the registry's install.
+    Left: the user's runs from the registry's install, once published (the release's order,
+    below).
+  - **The release's order** (the user, 2026-12-24): the GPU checks on the final code; the version
+    0.1.0 in every place, one commit; a tag `v0.1.0-rc.1`, which runs the image's workflow alone
+    (a pre-release: no `latest`), its image watched and made public; the tag `v0.1.0`; the
+    registry's publish, by hand and last (a version published can't be changed); a run from the
+    registry's install.
   - **ComfyUI runs SeedVR2 itself** since its v0.28.0 (July 2026, its pull request 14424): its
     own nodes, the 3B, the 7B and the sharp 7B in several precisions, int8 among them, on
     ComfyUI's model and memory management. numz's nodes load and place the models their own
@@ -545,7 +554,9 @@ seedvr2x/                the repository
       line ("480 frames in 4 min 32 s"). Everything else goes to ComfyUI's console, one record
       a line, each beginning "[seedvr2x]" (the library's too, set in the nodes' process
       alone): the plan whole, the cuts, each refusal, each run's frames; the library's checks
-      of the model files there at DEBUG, the Models node saying one line a file, and the
+      of the model files left out there unless ComfyUI's root logger is at DEBUG, its verbose
+      mode, whatever its handlers' levels (decided on 2026-12-24: made DEBUG alone, they showed in
+      a probe under a handler of no level), the Models node saying one line a file, and the
       command line's warnings of a driver that lends left out for the nodes' own line (WSL2's
       other one too since impl-fa2out), which says what seedvr2x does first, then why, NVIDIA's
       setting named as measured: on Windows a run's memory went past the card even with "Prefer
@@ -4202,7 +4213,9 @@ library's four modules.
   `/health` through Python at that variable's port. A user other than root (UID 10001), torch's
   and Triton's caches under `/tmp`, so that the image runs under any UID. Published to
   `ghcr.io/hekmon/seedvr2x-imgserver` by a GitHub Actions workflow on release tags,
-  linux/amd64.
+  linux/amd64, its title, description and licences the Dockerfile's (the workflow's automatic
+  labels would have replaced them, the licence then Apache-2.0 alone; decided on 2026-12-24),
+  the package made public once first pushed (a personal account's first package is private).
   - The models stay outside, three ways (the user, 2026-11-04): a volume for Hugging Face's
     cache, the default, filled at the first start; the host's cache, the production pattern,
     its `hub` directory alone mounted read-only with `HF_HUB_OFFLINE=1` (never the whole
@@ -4878,10 +4891,12 @@ first pass, whose shots are its input, and before the models load:
     to predicted time, which follows a card whose speed drifts.
   - The RTX 5090's figures come from a healthy card, its owner's overclocking profile maybe
     on (its cores at 2.78 to 2.80 GHz under load on three days alike). Every other time
-    figure in this document comes from the 96 GB card, whose faulty power reading caps its
-    clock under load (about 580 MHz, where it runs 2.6 GHz free): the values hold, but a
-    healthy card should take 2 to 3 times less, unmeasured. Milestone 3's estimates were
-    measured on the RTX 5090 (2026-10-21 to 23).
+    figure in this document comes from a 96 GB card: until 2026-10-23 the first, whose faulty
+    power reading capped its clock under load (about 580 MHz, where it ran 2.6 GHz free), its
+    values holding but a healthy card taking 2 to 3 times less, unmeasured; from 2026-11-10 its
+    replacement, a healthy card's clock (about 1.9 to 2.9 GHz under load, impl-box-1 to 3), each
+    figure by its date (recorded on 2026-12-24). Milestone 3's estimates were measured on the RTX
+    5090 (2026-10-21 to 23).
 - **A plan shapes the output a little.** Its window lengths set where a long shot's joins
   fall, and its VAE tiles where the picture is cut. A larger card gives fewer joins and larger
   tiles, closer to the one-window, untiled run, but for a frame upscaled on its own, whose
