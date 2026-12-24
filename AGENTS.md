@@ -2659,8 +2659,12 @@ marker. The image server, Linux's alone by its lock, has no such line.
 - The image server's container (DESIGN.md, The image server, The Docker image):
   `apps/imgserver/Dockerfile`, built from the repository's root (`docker build -f
   apps/imgserver/Dockerfile .`), its ignore file `Dockerfile.dockerignore` beside it, and
-  `.github/workflows/imgserver-image.yml`, which pushes it to ghcr.io on release tags. No test
-  builds it: a build downloads torch's CUDA wheels, several GB.
+  `.github/workflows/imgserver-image.yml`, which pushes it to ghcr.io on release tags, its
+  metadata step labelling the image's title, description and licences with the Dockerfile's own
+  values (docker/metadata-action's labels reach the build as `--label`, which wins over a LABEL
+  of the same key: the repository's name, description and "Apache-2.0" alone), the rest the
+  action's: `apps/imgserver/tests/test_main.py` holds the three to the Dockerfile's, as text. No
+  test builds it: a build downloads torch's CUDA wheels, several GB.
 - A resume short of the memory free is held by `tests/test_shot_plan.py` (the shortfall and the
   phase a refusal names, planning importing no torch) and the CLI's `tests/test_planner.py` (a
   recorded shape planned again releasing that part), `tests/test_memory.py` (the early NVML reading,

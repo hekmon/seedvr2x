@@ -38,6 +38,15 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           flavor: |
             latest=auto
+          # The action's own labels are passed to the build as --label, which wins over the
+          # Dockerfile's LABEL of the same key: its title, description and licence would be the
+          # repository's ("seedvr2x", its description, "Apache-2.0" alone, TransNetV2's MIT lost).
+          # These three are the Dockerfile's, word for word; version, revision, created and the
+          # rest stay the action's.
+          labels: |
+            org.opencontainers.image.title=seedvr2x-imgserver
+            org.opencontainers.image.description=seedvr2x's image server: SeedVR2 picture upscaling over HTTP, the models loaded once and kept on the GPU
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -3,8 +3,9 @@ defaults, --max-size, --listen and --max-input parsed or refused, the pins refus
 than one picture at a time, the API key (--api-key over SEEDVR2X_API_KEY, the source logged and
 the key never, an empty one refused, none warned of), the listening address (--listen over
 SEEDVR2X_LISTEN over the default, the source logged, a wrong variable refused naming it) and the
-Dockerfile's lines that depend on it (read as text, no build), and the environment set before
-torch is imported (the allocator's setting, Hugging Face's telemetry, torch's C++ log level).
+Dockerfile's lines that depend on it (read as text, no build), the image workflow's labels the
+Dockerfile's, and the environment set before torch is imported (the allocator's setting, Hugging
+Face's telemetry, torch's C++ log level).
 
 `main.main` runs with `main.serve` replaced by a recorder, so that the start goes no further
 than the options it hands on, with no GPU; one test runs the real `serve` with a card that
@@ -774,3 +775,30 @@ def test_the_healthcheck_asks_the_port_the_variable_gives(
     module_from_source("healthcheck_under_test", command[2], "healthcheck")
     sys.modules.pop("healthcheck_under_test")
     assert asked == [f"http://127.0.0.1:{port}/health"]
+
+
+# ---- The image workflow's labels ------------------------------------------------------------
+
+WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "imgserver-image.yml"
+
+
+def test_the_image_workflow_labels_the_image_as_the_dockerfile_does() -> None:
+    # docker/metadata-action's own labels reach the build as --label, which wins over the
+    # Dockerfile's LABEL of the same key: the published image said the repository's name,
+    # description and licence ("Apache-2.0" alone, TransNetV2's MIT lost) until the workflow set
+    # these three itself (review of 2026-12-24). Read as text, no build.
+    import re
+    import shlex
+
+    (label,) = instructions()["LABEL"]
+    dockerfile = dict(part.split("=", 1) for part in shlex.split(label))
+    workflow = dict(
+        re.findall(r"^ +(org\.opencontainers\.image\.\w+)=(.*)$", WORKFLOW.read_text(), re.M)
+    )
+    keys = ("title", "description", "licenses")
+    assert {key: workflow[f"org.opencontainers.image.{key}"] for key in keys} == {
+        key: dockerfile[f"org.opencontainers.image.{key}"] for key in keys
+    }
+    assert workflow["org.opencontainers.image.licenses"] == "Apache-2.0 AND MIT"
+    # The rest (version, revision, created, source, url) stays the action's.
+    assert set(workflow) == {f"org.opencontainers.image.{key}" for key in keys}
