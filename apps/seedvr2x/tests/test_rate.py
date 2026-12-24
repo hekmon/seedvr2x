@@ -861,10 +861,13 @@ def test_a_source_without_a_cover_gets_the_remake_alone() -> None:
 
 
 def packets(path: Path, *streams: str) -> list[str]:
-    """The MD5 of the packets of each of path's `streams` (0:a, 0:v:1), as stored, in order."""
+    """The MD5 of the packets of each of path's `streams` (0:a, 0:v:1), as stored, in order:
+    the streamhash muxer's lines, "0,v,MD5=<hash>" in n9.0.2's version 1, "0, <size>, <hash>"
+    after # lines of its header in the version 2 of ffmpeg's master (3dddcc32)."""
     maps = [word for stream in streams for word in ("-map", stream)]
     hashed = run("-i", str(path), *maps, "-c", "copy", "-f", "streamhash", "-hash", "md5", "-")
-    return [line.split("=")[1] for line in hashed.decode().splitlines()]
+    lines = [line for line in hashed.decode().splitlines() if not line.startswith("#")]
+    return [line.rsplit(",", 1)[1].strip().removeprefix("MD5=") for line in lines]
 
 
 @needs_ffmpeg

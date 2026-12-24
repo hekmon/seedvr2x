@@ -313,9 +313,12 @@ def stand_in(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def source(path: Path, frames: int = FRAMES, pattern: str = "testsrc2") -> Path:
+    # -y: a test may make its source twice (test_cli_runs.py's stopped_job), which ffmpeg's master
+    # refuses without it ("File exists", exit 239, since d09b0c5e) where n9.0.2 kept the file
+    # made first and exited 0.
     subprocess.run(
         [
-            *("ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"{pattern}=s=64x48:r=25"),
+            *("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{pattern}=s=64x48:r=25"),
             *("-frames:v", str(frames), "-c:v", "ffv1", "-pix_fmt", "yuv420p", str(path)),
         ],
         check=True,

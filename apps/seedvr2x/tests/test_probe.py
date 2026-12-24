@@ -1229,10 +1229,13 @@ def test_contradicted_tags_refused(tmp_path: Path, caplog: pytest.LogCaptureFixt
     # A Matroska file whose container declares bt470bg and full range over a BT.709 limited-range
     # bitstream, which ffmpeg alone would read as bt470bg full: refused, naming both values of
     # both. --input-matrix settles the matrix, not the range. The remux the refusal gives, run on
-    # the file, makes it read as its frames say; and on a MOV file with a timecode track, a data
+    # the file, makes it read as its frames say; and on an MP4 file with a timecode track, a data
     # stream, which it leaves out, Matroska having no place for it (media/source.py). That file's
     # container declares the transfer smpte170m, its bitstream's name bt709: one transfer, not
-    # said, and the stream's name kept through the remux (source.SYNONYMS).
+    # said, and the stream's name kept through the remux (source.SYNONYMS). MP4, not MOV: the
+    # QuickTime muxer of ffmpeg's master writes nclc's own codes (296a9add, not in n9.0.2), the
+    # transfer smpte170m as bt709's and the matrix bt470bg as smpte170m's, read back so; MP4's
+    # colr box keeps the ISO codes on both.
     tags = ("-colorspace:v", "bt470bg", "-color_range:v", "pc")
     path = contradicted_file(tmp_path / "in.mkv", *tags)
     stream = probe(path)
@@ -1259,7 +1262,7 @@ def test_contradicted_tags_refused(tmp_path: Path, caplog: pytest.LogCaptureFixt
     assert declare(retagged(refusal, path, tmp_path / "mkv")).conversion == bt709
     bt470bg = ("-colorspace:v", "bt470bg", "-color_primaries:v", "bt470bg")
     tags = (*bt470bg, "-color_trc:v", "smpte170m", "-timecode", "00:00:00:00")
-    path = contradicted_file(tmp_path / "timecode.mov", *tags)
+    path = contradicted_file(tmp_path / "timecode.mp4", *tags)
     assert codec_types(path) == ["video", "data"]
     assert probe(path).color_transfer == "smpte170m"
     refusal = contradiction(
@@ -1271,7 +1274,7 @@ def test_contradicted_tags_refused(tmp_path: Path, caplog: pytest.LogCaptureFixt
     with pytest.raises(MediaError) as refused:
         declare(path)
     assert str(refused.value) == f"{path}: {refusal}"
-    remuxed_file = retagged(refusal, path, tmp_path / "mov")
+    remuxed_file = retagged(refusal, path, tmp_path / "mp4")
     assert codec_types(remuxed_file) == ["video"]
     caplog.set_level(logging.INFO)
     declared = declare(remuxed_file)
@@ -1289,14 +1292,20 @@ def test_contradicted_tags_refused(tmp_path: Path, caplog: pytest.LogCaptureFixt
 
 
 def bitstream_contradicted(
-    path: Path, encoder: str, pix_fmt: str, size: str, color_range: str, *options: str
+    path: Path,
+    encoder: str,
+    pix_fmt: str,
+    size: str,
+    color_range: str,
+    *options: str,
+    matrix: str = "bt470bg",
 ) -> Path:
-    """A short encode by `encoder`, `size` (width x height), its bitstream saying bt470bg's matrix
-    and primaries, sRGB's transfer and `color_range`, as setparams tags its frames before the
-    encoder, with the encoder's `options`; remuxed to path, its container given BT.709's tags in
-    limited range."""
+    """A short encode by `encoder`, `size` (width x height), its bitstream saying `matrix`,
+    bt470bg's primaries, sRGB's transfer and `color_range`, as setparams tags its frames before
+    the encoder, with the encoder's `options`; remuxed to path, its container given BT.709's tags
+    in limited range."""
     encoded = path.with_name(f"encoded_{path.name}")
-    wrong = "colorspace=bt470bg:color_primaries=bt470bg:color_trc=iec61966-2-1"
+    wrong = f"colorspace={matrix}:color_primaries=bt470bg:color_trc=iec61966-2-1"
     subprocess.run(
         [
             *("ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi"),
@@ -1335,6 +1344,16 @@ NO_RANGE = (
     "matrix bt709 against bt470bg on its first frame, primaries bt709 against bt470bg, transfer"
     " bt709 against iec61966-2-1",
     "-colorspace:v bt470bg -color_primaries:v bt470bg -color_trc:v iec61966-2-1",
+)
+# The bitstream's matrix where it isn't bt470bg's (bitstream_contradicted), and what is then
+# contradicted: ProRes's, smpte170m, the same matrix, whose code (6) its encoders write on any
+# ffmpeg, where bt470bg's (5) became 6 in the encoders of ffmpeg's master (7fd38bc0, RDD 36's codes
+# alone; not in n9.0.2), read back as smpte170m.
+MATRIX = {"prores_ks": "smpte170m"}
+SMPTE170M = (
+    "matrix bt709 against smpte170m on its first frame, primaries bt709 against bt470bg, transfer"
+    " bt709 against iec61966-2-1",
+    "-colorspace:v smpte170m -color_primaries:v bt470bg -color_trc:v iec61966-2-1",
 )
 
 
@@ -1404,7 +1423,7 @@ FIXES = {
         "64x48",
         (),
         "tv",
-        NO_RANGE,
+        SMPTE170M,
         "prores_metadata=colorspace=1:color_primaries=1:color_trc=1",
     ),
     "liboapv": (
@@ -1430,8 +1449,9 @@ def test_bitstream_fix(tmp_path: Path, encoder: str) -> None:
     # refusal gives it, run on the file: the stream still declares the container's tags, the
     # frames now say the same, and the file is read so.
     codec, pix_fmt, size, options, color_range, (said, remux), setting = FIXES[encoder]
+    matrix = MATRIX.get(encoder, "bt470bg")
     path = bitstream_contradicted(
-        tmp_path / "in.mkv", encoder, pix_fmt, size, color_range, *options
+        tmp_path / "in.mkv", encoder, pix_fmt, size, color_range, *options, matrix=matrix
     )
     assert probe(path).codec_name == codec
     with pytest.raises(MediaError) as refused:
@@ -1538,37 +1558,68 @@ def test_mjpeg_container_matrix(tmp_path: Path, caplog: pytest.LogCaptureFixture
     assert declare(retagged_file).conversion == Conversion("yuvj420p", "470bg", "full", "center")
 
 
+# ffmpeg's master fills a stream's colour fields the container leaves unspecified from the
+# bitstream, each on its own (7c2853df): the files of one side alone can't be made there.
+FILLED = (
+    "this ffmpeg fills the container's unspecified colour fields from the bitstream: no one side"
+)
+
+
 @needs_ffmpeg
 @needs_x265
 def test_one_side_taken(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     # One side's tags taken, both ways ffmpeg makes it. The container declaring the matrix alone
     # over a bitstream tagged BT.709 throughout: the stream's primaries and transfer unspecified
-    # with it (libavformat/demux.c:2590-2596), the frame's taken. A bitstream without colour
-    # description under a container tagged BT.709: HEVC's frames untagged
-    # (libavcodec/hevc/hevcdec.c:360-364), the container's taken. Nothing guessed either way.
+    # with it (libavformat/demux.c:2590-2596), the frame's taken. The other way is
+    # test_the_containers_side_taken's. Nothing guessed.
     caplog.set_level(logging.INFO)
     matrix = x265_file(tmp_path / "matrix.mkv", "", BT709_VUI, "-colorspace", "bt709")
     stream = probe(matrix)
+    if (stream.color_primaries, stream.color_transfer) != ("", ""):
+        pytest.skip(FILLED)
     assert (stream.color_space, stream.color_primaries, stream.color_transfer) == ("bt709", "", "")
     assert stream.first_frame == FirstFrame("bt709", False, "bt709", "tv", "left", "bt709")
+    declared = declare(matrix)
+    tags = (declared.stream.color_primaries, declared.stream.color_transfer)
+    assert (declared.stream.color_space, *tags) == ("bt709",) * 3
+    assert declared.conversion == Conversion("yuv420p10le", "709", "limited", "left")
+    assert "guessed" not in caplog.text
+
+
+@needs_ffmpeg
+@needs_x265
+def test_the_containers_side_taken(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    # A bitstream without colour description under a container tagged BT.709: HEVC's frames
+    # untagged (libavcodec/hevc/hevcdec.c:360-364), the container's taken. Nothing guessed.
+    caplog.set_level(logging.INFO)
     untagged = x265_file(tmp_path / "untagged.mkv", "", "")
     bt709 = ("-colorspace:v", "bt709", "-color_primaries:v", "bt709", "-color_trc:v", "bt709")
     container = remuxed(untagged, tmp_path / "container.mkv", *bt709)
     stream = probe(container)
     assert (stream.color_space, stream.color_primaries, stream.color_transfer) == ("bt709",) * 3
     assert stream.first_frame == FirstFrame("", False, "", "tv", "left", "")
-    for path in (matrix, container):
-        declared = declare(path)
-        tags = (declared.stream.color_primaries, declared.stream.color_transfer)
-        assert (declared.stream.color_space, *tags) == ("bt709",) * 3
-        assert declared.conversion == Conversion("yuv420p10le", "709", "limited", "left")
+    declared = declare(container)
+    tags = (declared.stream.color_primaries, declared.stream.color_transfer)
+    assert (declared.stream.color_space, *tags) == ("bt709",) * 3
+    assert declared.conversion == Conversion("yuv420p10le", "709", "limited", "left")
+    assert "guessed" not in caplog.text
+
+
+@needs_ffmpeg
+@needs_x265
+def test_the_matrix_taken_is_the_one_converted(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     # The conversion reads the matrix taken: a 720x576 bitstream tagged BT.709 throughout, its
     # container declaring the primaries alone, the stream's matrix unspecified with them, is read
     # as its frames' bt709, where the stream alone gave a guess from its size, smpte170m.
+    caplog.set_level(logging.INFO)
     sd = x265_file(tmp_path / "sd.mkv", "", BT709_VUI, size="720x576")
     unknown = ("-colorspace:v", "unknown", "-color_trc:v", "unknown")
     primaries = remuxed(sd, tmp_path / "primaries.mkv", "-color_primaries:v", "bt709", *unknown)
     stream = probe(primaries)
+    if (stream.color_space, stream.color_transfer) != ("", ""):
+        pytest.skip(FILLED)
     assert (stream.color_space, stream.color_primaries, stream.color_transfer) == ("", "bt709", "")
     assert stream.first_frame == FirstFrame("bt709", False, "bt709", "tv", "left", "bt709")
     declared = declare(primaries)
@@ -1615,6 +1666,10 @@ def test_chroma_location_of_a_decoder_default(
     # Consistent files ffmpeg makes, tagged BT.709 throughout, their bitstream carrying no chroma
     # siting: their Matroska container's is their source's frames' (media/source.py, SITING), their
     # first frame's their decoder's default. Accepted, the container's siting read, both said.
+    # The 4:2:0 ones encoded from frames at the decoder's default, then their container's siting
+    # set by a stream copy: ffmpeg's master converts the frames an MPEG encoder takes to the
+    # siting it declares (02abeae2, 3c339b39; not in n9.0.2), so that frames sited otherwise
+    # came out at the default, container and all.
     ffmpeg_command = ("ffmpeg", "-v", "error", "-nostdin")
     testsrc = ("-f", "lavfi", "-i", "testsrc2=s=64x48:r=25:d=0.2")
     if pix_fmt == "yuv422p":
@@ -1626,10 +1681,20 @@ def test_chroma_location_of_a_decoder_default(
         assert probe(x264).first_frame == FirstFrame("bt709", False, "bt709", "tv", sited, "bt709")
         source: tuple[str, ...] = ("-i", str(x264))
     else:
-        tagged = f"{SDR_TAGS}setparams=chroma_location={sited},format={pix_fmt}"
+        tagged = f"{SDR_TAGS}setparams=chroma_location={default},format={pix_fmt}"
         source = (*testsrc, "-vf", tagged)
     path = tmp_path / f"{encoder}.mkv"
     subprocess.run([*ffmpeg_command, *source, "-c:v", encoder, str(path)], check=True)
+    if pix_fmt != "yuv422p":
+        encoded = path.with_name(f"{encoder}.encoded.mkv")
+        path.replace(encoded)
+        subprocess.run(
+            [
+                *(*ffmpeg_command, "-i", str(encoded), "-c", "copy"),
+                *("-chroma_sample_location", sited, str(path)),
+            ],
+            check=True,
+        )
     stream = probe(path)
     assert stream.first_frame is not None
     assert (stream.chroma_location, stream.first_frame.chroma_location) == (sited, default)
