@@ -2,9 +2,10 @@
 
 > Status: **being built.** It holds the decisions taken and the questions still open, and the
 > code follows it: milestones 1 to 7 and the I/O layer have passed, milestone 3's time
-> estimates on an RTX 5090 (2026-10-30), the 96 GB card measuring them again when it is back,
-> before v0.1.0 (see [Validation milestones](#validation-milestones)). Each decision links to
-> the measurement it rests on in [research/](research/).
+> estimates on an RTX 5090 (2026-10-30); the 96 GB card, back by 2026-11-10 with its
+> references made again on 2026-11-10 and 11 (impl-box-1), measures them again before v0.1.0
+> (see [Validation milestones](#validation-milestones)). Each decision links to the measurement it
+> rests on in [research/](research/).
 
 ## Goal
 
@@ -479,9 +480,10 @@ seedvr2x/                the repository
       as the CLI seeds it. Upscale Video's quality (standard, enhanced, maximum and, since
       2026-11-20, deghost) is the CLI's `--quality` (the user, 2026-11-06: quality isn't the
       CLI's alone): the model runs once, twice or 4 times over each shot, each frame kept from
-      the run that rebuilds it best, at 2 or 4 times the time and no more memory, each run
-      writing only the frames it keeps into the clip's one output, or at deghost over each
-      frame of a shot on its own, its plan a frame's
+      the run that rebuilds it best, at 2 or 4 times the time and the memory of the longest
+      run's windows (decided on 2026-12-24: the plan counts each run's), each run writing only
+      the frames it keeps into the clip's one output, or at deghost over each frame of a shot
+      on its own, its plan a frame's
       ([Each frame on its own](#each-frame-on-its-own---quality-deghost)); none on Upscale
       Image, a picture being one frame in a latent of its own. The levels and their runs moved
       from the CLI to the library (`shotruns.py`). On
@@ -587,8 +589,8 @@ seedvr2x/                the repository
       models held freed), the mark cleared and the run goes on; not finished, the run is
       refused with nothing read, saying that the card is still busy with an earlier run's
       last work, to wait and run again, or to restart ComfyUI if it doesn't finish. The Cuts
-      node is to settle and refuse the same way (decided on 2026-11-22: Allocator, A stall at
-      `deghost`). A Cancel
+      node settles and refuses the same way (decided on 2026-11-22, built on 2026-12-09 by
+      impl-nodes-9: Allocator, A stall at `deghost`). A Cancel
       during that release keeps the mark; a release on that card whose waits all completed,
       or a new process, clears it too. A card a CUDA error failed is never asked and never
       cleared: ComfyUI is restarted ([Allocator](#allocator), Windows itself). While one card
@@ -775,15 +777,18 @@ seedvr2x/                the repository
     a widget.
   - **What stays the CLI's is a film's length, not its quality** (the user, 2026-11-06): the
     nodes have the shots (seedvr2x Cuts, with no ffmpeg), the several runs of a shot and every
-    plan the CLI makes; ComfyUI's video nodes load and save, and a clip and its output are held
-    in memory, as ComfyUI holds any video (about 100 MB a 4K frame in float32). The CLI keeps
-    what a long run needs: a film streamed shot by shot, stopped and resumed, its own reading
-    of the source (16 bits a channel, its rate and missing frames checked), lossless 16-bit
-    masters with seedvr2x's record, `--until` and `--segment-cmd`, and later several GPUs.
-    From an 8-bit YUV video the nodes upscale ComfyUI's own decode, 8 bits a channel, where the
-    CLI converts to 16: the outputs differ by a fraction of a level (0.26 at most on the clip
-    measured), and from an RGB source they are the CLI's bit for bit in the same environment
-    (the same torch, its CUDA build and the attention kernel); the README is to say so. Across
+    plan the CLI makes; ComfyUI's video nodes load and save, and until 2026-11-13 a clip and its
+    output were held in memory, as ComfyUI holds any video (about 100 MB a 4K frame in float32),
+    a VIDEO's file read and written shot by shot since (the VIDEO path, above). The CLI keeps
+    what a long run needs: a film stopped and resumed, its own reading of the source (its rate
+    checked, missing frames filled on its grid where the nodes refuse a frame off its timeline),
+    `--until` and `--segment-cmd`, and later several GPUs.
+    Until 2026-11-13 the nodes upscaled ComfyUI's own decode of an 8-bit YUV video, 8 bits a
+    channel, where the CLI converts to 16: the outputs differed by a fraction of a level (0.26
+    at most on the clip measured), and from an RGB source they were the CLI's bit for bit in the
+    same environment (the same torch, its CUDA build and the attention kernel). Since, a VIDEO's
+    file is converted as the CLI converts it, within one 16-bit code of the CLI's frames (the
+    VIDEO path, above), Create Video's frames alone taken as ComfyUI holds them. Across
     environments they differ as any two environments' outputs do: ComfyUI's torch 2.12.1
     under Windows against the CLI's 2.14.1 under WSL2, both on SDPA, gave no frame equal, 38.7
     and 43.7 dB of PSNR on the two shots of a lossless RGB clip, 2.0 and 0.5% of the pixels
@@ -805,7 +810,7 @@ seedvr2x/                the repository
     8 GB card's in 4.0 min; beside a desktop's 0.54 GiB the 8 GB card was refused unheld,
     0.31 GiB short (impl-box-2), and runs under the hold built on 2026-11-12, its VAE's room
     at 0.5 GiB (impl-box-4, 2026-11-13; To measure, The cards v0.1.0 is tested on). Native
-    Windows' share kept back is v0.2.0's to measure.
+    Windows' share kept back is provisional in v0.1.0 (Goal, 2026-11-17), still to measure.
   - **The shot's pass moves to the library.** The sliding windows, their blend and the plan
     that sizes them, over frames in memory, which the CLI and ComfyUI's nodes both need, are
     bricks of `core/` since 2026-11-04 (impl-shotpass), moved from the CLI: `shots.py`, a shot
@@ -848,8 +853,9 @@ seedvr2x/                the repository
     Desktop app offers torch 2.9.1 to 2.13.0 on
     CUDA 12.6, 12.8 or 13.0, so no list of figures made ahead holds: an environment probe, a
     brick of the library, checks at the first run in an environment that each kernel the
-    chosen file needs gives the right numbers, and measures the allocator's margin on a few
-    small steps; cached on disk by a fingerprint (seedvr2x's version, torch and its CUDA, the
+    chosen file needs gives the right numbers, and is to measure the allocator's margin on a
+    few small steps (not built: its record's field is null, the plan reading it where set,
+    Allocator); cached on disk by a fingerprint (seedvr2x's version, torch and its CUDA, the
     driver, the GPU, the allocator), run again when any of them changes; where it fails, the
     loader refuses, saying why. The versions tested are listed before the nodes' publication,
     with v0.1.0.
@@ -1025,7 +1031,8 @@ In steps:
    environment probe, the library's caps widened to Pillow 13 and huggingface_hub 2, and the
    nodes, whose outputs gave the CLI's bits for the same plan and seed in ComfyUI v0.44.0 (the
    4K picture in float16, int8 and the dynamic GGUF, the 73-frame clip in int8). The Cuts node
-   follows. They don't hold v0.1.0; the roadmap shows them under next.
+   followed (above). They didn't hold v0.1.0 then, the roadmap showing them under next; they
+   are v0.1.0's since 2026-11-17 (above).
 
 ## Architecture
 
@@ -1743,26 +1750,41 @@ detection by default (see [Shot detection](#shot-detection)), run as a first pas
 model's work so the planner knows every shot (time estimate, `--until`, manifest). Or they come
 from a cut list.
 - The cut list format: one frame number per line, the first frame of each shot except the
-  first, `#` comments, no timestamps. Frame numbers are exact on the frame grid.
+  first, `#` comments, no timestamps. Frame numbers are exact on the frame grid. A cut being a
+  shot's first frame, the cuts increase and stay within the source: a cut at frame 0, or not
+  after the one before it, or past the source's last frame, is refused, and a frame cut twice
+  is refused naming both its lines (as the code does; recorded by design on 2026-12-24).
 - Numbers and times after the frame number are ignored, so an export carrying scores
   (sptenc's, once it has one) stays readable. A level's name there runs the shot from that cut
   at that level, and any other word is refused (decided on 2026-11-24, built on 2026-11-25:
   [a level per shot](#a-level-per-shot-marked-in-the-cut-list)).
+- A machine with no CUDA device is refused before any model file is downloaded or hashed, a
+  video's run and a picture's, the driver's count of devices read without torch, as the nodes
+  refuse before any download (decided and built on 2026-12-24); the check once torch is loaded
+  stays.
 - A directory of segments is no input (the user's decision, 2026-10-05). The source is the only
   gateway, so every cut and every output segment comes from seedvr2x's own detection and
   rules, never from an outside splitter's joins: of an earlier split's 411 joins, 63 scored
   under scdet's threshold of 10 and 14 under 4
   ([scene-detection.md](research/docs/scene-detection.md)). Segments split losslessly can
-  be joined back into one file: a directory given is refused, saying how. The join must keep the
-  frame grid, as seedvr2x's own assembly does and as `sptenc concat` does where it snaps: a file
-  seedvr2x's assembly builds is never refused (its own output, read back as a source, is part of
-  milestone 6's acceptance), nor a join `sptenc concat` has snapped.
+  be joined back into one file: a directory given is refused, saying how; one that holds pictures
+  and no segment is refused saying both ways: a still picture is upscaled on its own, one run
+  a picture, and a video's frames go as a video, joined first into a lossless file, never run
+  frame by frame; the join's command given only where the video path reads its file as the
+  frames are (RGB frames, numbered in order), the way said in words elsewhere (decided and
+  built on 2026-12-24). The join must keep the frame grid, as seedvr2x's own assembly does and
+  as `sptenc concat` does where it snaps: a file seedvr2x's assembly builds is never refused
+  (its own output, read back as a source, is part of milestone 6's acceptance), nor a join
+  `sptenc concat` has snapped.
   - ffmpeg's concat demuxer alone gives every frame back, but its joins drift: at 24000/1001 in
     Matroska, 0.77 ms early a join on segments split from one file and 0.31 ms late on segments
     encoded on their own; 0.35 to 0.37 ms at 30000/1001; a whole millisecond where the segments
     hold 24 or 48 frames; nothing at 25 fps nor from MP4. Such a file is refused once it has
     drifted half a frame from its declared rate's timeline, after 21 to 68 joins on the files
-    measured (see the frame rate, below).
+    measured (see the frame rate, below). Those figures are ffmpeg 9.0's: its master rounds
+    Matroska's frame durations to the nearest tick since 2026-07-21 (642ae726), and 20-frame
+    segments joined there drifted 0.166 ms late a join, where 9.0.2 gave 0.834 ms early
+    (2026-12-24); the rule is the same.
   - The refusal gives three joins, each a command to copy. By ffmpeg and ffprobe alone: each
     segment listed with its exact duration, its frames over the rate, and every timestamp
     snapped to the grid in one stream copy, tested with that rule. By `sptenc concat`, for
@@ -3663,15 +3685,19 @@ compressed is the user's choice: afterwards, from the master, or during the run 
       same command, which loads no model. A stop or a failure during it keeps every segment.
     - One ffmpeg process: its concat demuxer with a duration per segment, every packet's
       timestamps set to the frame grid: frame k at the source's first frame's time, counted
-      from the file's start, plus k frames, rounded once to Matroska's millisecond. Packet
+      from the file's start, plus k frames, rounded once to Matroska's millisecond, the
+      clock of every Matroska file seedvr2x's ffmpeg writes: from 2026-11-18 ffmpeg's master
+      (9ced9e34) gives a file with audio a clock of 10 µs, so `-timestamp_scale 1000000` is
+      passed where the build lists it, and a finished file is the same under both (decided by
+      design on 2026-12-24: under that clock the assembly refused its own file). Packet
       for packet the same frames written as one master, over 131 segments at 24000/1001, 25
       and 30000/1001 and 420 at 24000/1001. A source's own Matroska may hold frames 1 ms
       early, up to 14% of a film's: the finished file holds the grid.
-    - The other streams come out as ffmpeg's own remux of the source holds them, packets,
-      chapters, languages, titles and dispositions, the upscaled video in the source video's
-      place. They are read from two openings of the source: a plain two-input join isn't
-      interleaved (the audio 10 s ahead of the video in the file), which ffmpeg then reads
-      badly. A cover picture comes out as Matroska holds one, attached to the file, its file
+    - The other streams come out as ffmpeg's own remux of the source at that clock holds
+      them, packets, chapters, languages, titles and dispositions, the upscaled video in the
+      source video's place. They are read from two openings of the source: a plain two-input
+      join isn't interleaved (the audio 10 s ahead of the video in the file), which ffmpeg then
+      reads badly. A cover picture comes out as Matroska holds one, attached to the file, its file
       name, type and bytes the source's (decided on 2026-10-28, the user: MakeMKV adds one to
       every file it writes; built on 2026-10-29). ffmpeg's remux makes it a one-frame video
       track
@@ -3824,8 +3850,8 @@ holds nothing personal.
 
 Decided on 2026-11-03 (the user), for v0.1.0: the CLI's still images, and the image server's
 pictures, which follow the same rules. A picture is read and written in the library,
-in-process, never through ffmpeg: Pillow (12.3) identifies and decodes it, torchvision's
-decoder reads a 16-bit RGB PNG, which Pillow cuts to 8 bits, and seedvr2x writes its PNG itself,
+in-process, never through ffmpeg: Pillow (12.3) identifies and decodes it, TorchCodec reads
+a 16-bit RGB PNG (below), which Pillow cuts to 8 bits, and seedvr2x writes its PNG itself,
 no library locked writing one in 16-bit RGB; a still needs no ffmpeg. The figures below were
 measured that day on test files, against ffmpeg 9.0's decode.
 
@@ -3919,7 +3945,9 @@ measured that day on test files, against ffmpeg 9.0's decode.
     bits comes out at 46 MB (66 MB before compression), written in about 4 s; level 9 saves
     0.5 to 4.5% for 2.3 to 7.6 times the time. Level 1 wrote the 4K picture of 16 bits in
     1.26 s against 1.80, for 1% more (place-study, 2026-11-05): decided that day, it is taken
-    if the same four cases grow by 3% at most.
+    if the same four cases grow by 3% at most. Not taken (design, 2026-12-24): over the four
+    cases level 1 grows the files 2 to 7% at 16 bits and the smooth picture 33% at 8 bits
+    (`png.py`'s comment), so the level stays 6 (`png.LEVEL`).
 - **Options taken on a still:** `--resolution`, `--seed`, the model files' (`--model-dir`,
   `--dit-model`, `--vae-model`), the pins (`--encode-tile`, `--decode-tile`, `--swap-blocks`),
   `--color-correction`, `--input-sar`, `-v`, and `--plan` alone, without a file, which says
@@ -3984,10 +4012,11 @@ measured that day on test files, against ffmpeg 9.0's decode.
     pixels, the CLI's its picture's (found by design on 2026-11-03: a 100 MP photo is 1.2 GB
     in float32 on the card before its resize). Counted from the tensors' sizes; measured on
     the RTX 5090 at 1.4 to 1.8 times that count (below).
-  - The DiT is held to its least at the bound's largest padded frame, plus 2.726 MiB for each
+  - The DiT is held to its least at the bound's largest padded frame, plus 0.996 MiB for each
     attention window at the most windows any picture within the bound takes: the 7B's
     windows aren't monotone in the size (a 3000×2000 bound takes 72, a smaller picture within
-    it 81), up to 361 at 8K, 0.96 GiB.
+    it 81), up to 361 at 8K, 0.35 GiB (2.726 MiB a window and 0.96 GiB until the lean
+    attention, 2026-11-06: Allocator, Small cards; `peaks.PER_WINDOW`).
   - The largest picture's tiles don't hold for every smaller one: a cut-off tile is counted
     at its rule plus 0.3 GiB, and measured steps aren't monotone (an encode at 752×896 takes
     8.09 GiB, at 752×960 7.70).
@@ -4105,8 +4134,11 @@ library's four modules.
     (the user, 2026-11-03: Pillow alone, no ffmpeg, in production).
   - Built so too (impl-imgserver, design's yes, 2026-11-03): 411 for a body without its
     length; 404, 405 and 501 for another path or method; `Retry-After: 15`; a client's head
-    within 20 s and its body at 64 KiB/s at least, plus 20 s; connections capped at the
-    pictures in flight and waiting, plus 32.
+    within 20 s and its body at 64 KiB/s at least, plus 20 s, the rate held at every moment:
+    a client that stops sending loses its place 20 s after its last byte's allowance (decided
+    by design on 2026-12-24); connections capped at the pictures in flight and waiting, plus
+    32. A client that reconnects at once to keep the places is the reverse proxy's to stop,
+    as further authentication is (below, the API key).
 - **Running:** a picture is read and checked in its request's thread, a refusal answered at
   once. At most `--max-concurrent` pictures are in flight, the others waiting, up to `--queue`.
   On the GPU, one picture per model at a time (the VAE's encode or decode, the DiT's pass): one
@@ -4318,7 +4350,10 @@ first pass, whose shots are its input, and before the models load:
     large, the system kills the run. It is recorded for information: it shapes no bit. It
     never takes what the process's own 2.4 GiB need, so that no job is refused for its
     allowance; where the host's memory can't be read, said in a warning, it is the longest
-    scratch, 8 GiB at most.
+    scratch, 8 GiB at most. A frame taken alone counts too: where its tiles are tiled and the
+    plan's own passes are not, the allowance holds a frame's scratch, within the same bounds
+    (decided by design on 2026-12-24: it was 0 there, each frame making and removing a scratch
+    file a pass, 634 ms against 75 ms a 1080p store on a Windows drive under WSL2).
   - A shot waits in system memory between its units, a latent half a byte a padded pixel (1.01
     MiB at 1080p, 4.01 at 4K), and the plan counts what the run holds of a shot at the moment it
     holds the most, for the job's shot that holds the most, with the pinned copies and ahead of
@@ -4399,7 +4434,9 @@ first pass, whose shots are its input, and before the models load:
     windows counted with the model's own window functions (the larger of its two layouts).
     That fits 26 window lengths, 1–78 latents at 1080p and 1–19 at 4K, to 0.005 GiB; tokens
     alone were up to 0.83 GiB off at 4K, since each attention window repeats the 58 text
-    tokens. The other models' constants are in vram.md.
+    tokens. The other models' constants are in vram.md. Those are the plain attention's
+    figures: since the lean attention (2026-11-06, below) the planner takes 61.24 KiB a token
+    and 0.996 MiB a window (`peaks.PER_TOKEN`, `PER_WINDOW`).
     - The fit is FlashAttention 2's: 12 latents at 1080p measured 28.316 GiB for 28.320. Under
       SDPA, which a machine without a FlashAttention build runs, the DiT peaks higher, the same
       with blocks swapped, so the planner holds a fit per attention backend and takes the run's
@@ -4446,6 +4483,14 @@ first pass, whose shots are its input, and before the models load:
      shortens a window, the 96 GB one included, on a shot longer than its 76 latents. The
      plan records the longest window the job really runs, 5 latents at least once a shot is
      split: under any cap from 20 to 37, a shot of 38 latents runs as two windows of 20.
+     Each run of a shot is laid out under the cap by its own length, and the layout doesn't
+     grow with the length (39 latents under a cap of 20 run as 15, 14 and 14, 38 as two of
+     20), so a later run (`enhanced`, `maximum`, or a shot marked so) can run longer windows
+     than its shot's first: at 1080p, a shot of 150 frames at `maximum` under `--window 20`
+     needed 2.37 GiB more than its budget in its later runs, by the planner's own figures
+     (review1224, 2026-12-24). Decided by design on 2026-12-24: the DiT's phase is judged by
+     the longest window of every run, a job of one run a shot planned as before; the plan may
+     then differ by level.
   2. The fewest swapped blocks that hold that window.
   3. The largest VAE tiles, the decode's then the encode's, none where the untiled pass fits;
      a frame upscaled on its own takes at most 1280 and 832 px ([each frame on its
@@ -4897,7 +4942,8 @@ first pass, whose shots are its input, and before the models load:
         a shortfall under 0.08 GiB to the check alone. Decided that day, the larger: an early
         warning a little early under WSL2 rather than one missed on Linux. On Windows itself
         NVML counts what a process has made resident, not what it allocated, so the early
-        reading is optimistic there: the CLI's, v0.2.0's to measure.
+        reading is optimistic there: the CLI's, shipped provisional with v0.1.0 (Goal,
+        2026-11-17), still to measure.
       - With `--accept-env-change`, a recorded shape that no longer fits is planned again for
         what is left, from the memory free then, as a new GPU is taken (decided on
         2026-10-28, the user's go; built on 2026-10-29). What still fits of it is kept, and
@@ -4961,7 +5007,9 @@ first pass, whose shots are its input, and before the models load:
   - each phase's predicted peak, and which one bounds the plan
   - the calibration's cost, the time per phase, the total, the longest unit, which is how early
     `--until` may stop, and each `--quality` level's time on a job not yet run, with the job's
-    own as its cut list marks it where it marks any
+    own as its cut list marks it where it marks any. The plan is the job's own; another level's
+    shots are priced on it each in one window, by its cap where it split a shot (decided by
+    design on 2026-12-24: on a list marking several levels `--plan` failed pricing them)
   - what was pinned
 - **Every choice of the plan is said, at every run, in plain words** (the user, 2026-10-20:
   most users learn seedvr2x by watching its runs and logs, not by reading the manual; built on
@@ -5511,11 +5559,12 @@ run in one line, before the models load as after.
   - The abort's mechanism is torch's, and ComfyUI's own cleaning after such an error can
     still meet it: the restart the nodes ask for is the way out. A report to PyTorch with the
     minimal reproduction is the user's to send.
-  - The CLI and the server on Windows itself are v0.2.0's: `cudaMallocAsync` their default
-    there, a resume's early reading NVML's alone (what is resident: optimistic there,
-    provisional). The CLI's first landing, 2026-11-09 (impl-win-2): one lock for both
-    platforms (Windows on x86-64 beside Linux, torch's CUDA 13.0 wheels from the same index,
-    the Linux resolution unchanged), a `.gitattributes` keeping every file's bytes in a
+  - The CLI on Windows itself is v0.1.0's since 2026-11-17 (Goal; v0.2.0's before), the server
+    v0.2.0's: `cudaMallocAsync` their default there, a resume's early reading NVML's alone
+    (what is resident: optimistic there, provisional). The CLI's first landing, 2026-11-09
+    (impl-win-2): one lock for both platforms (Windows on x86-64 beside Linux, torch's CUDA
+    13.0 wheels from the same index, the Linux resolution unchanged), a `.gitattributes`
+    keeping every file's bytes in a
     checkout (Git for Windows' default turned 525 of 533 files into CRLF, which the vendored
     code's check and TransNetV2's pin refused), the command starting there (`fcntl` imported
     where a video's lock needs it) and writing a file whole (synced through a descriptor open
@@ -5554,7 +5603,11 @@ run in one line, before the models load as after.
     and 442 passed; the library's synthetic model files sparse on NTFS too). Decided on
     2026-11-10, on its questions: every stop at once there ends by TerminateProcess
     (ExitProcess would run every library's detach, CUDA's among them), the console's handler
-    left registered once a close is handled (its removal waits for it to return); a test whose
+    left registered once a close is handled (its removal waits for it to return); a close
+    gives the main thread 2 s to unwind as a stop at once, then the handler's thread ends the
+    process, its line and cleanup given 1.5 s, within the 5 s Windows leaves (`stop.CLOSE_WAIT`,
+    `CLOSE_FINISH`; the main thread ran the close's SIGBREAK 0.04 s after it, natively on
+    2026-11-09; recorded by design on 2026-12-24, as built); a test whose
     subject Windows lacks skips there naming its reason, and a check that can't hold there is
     left out of its test and counted. Built the next morning (impl-win-5, 2026-11-10), each
     measured natively: a segment command's input ended right after its Ctrl-Break, so that one
@@ -5699,9 +5752,10 @@ run in one line, before the models load as after.
     for the copies it queued (`Models.enter`). SIGUSR1's stacks are behind a check that the
     platform has it; the statuses 128 + the signal, ffmpeg's end with its parent and the
     watcher (Windows' wakeup takes a socket) are POSIX's, their Windows twins the CLI's on
-    Windows, v0.2.0's. Measured natively for them on 2026-11-09 (impl-win-2): ffmpeg's side
-    channels on named pipes (`pipe:N` fails there; a 1080p frame's 16 bits at 2.8 times
-    stdout's rate), children ended by a Job Object within 0.15 s of a killed parent, `uv run`
+    Windows, v0.1.0's since 2026-11-17 (Goal). Measured natively for them on 2026-11-09
+    (impl-win-2): ffmpeg's side channels on named pipes (`pipe:N` fails there; a 1080p
+    frame's 16 bits at 2.8 times stdout's rate), children ended by a Job Object within 0.15 s
+    of a killed parent, `uv run`
     included, the wakeup on a socket's descriptor read while the main thread sits in C; and a
     Ctrl-Break under `uv run` ends uv at once and leaves Python running, a Ctrl-C making uv
     wait, which the CLI's stop there is to answer. The children's end is built (impl-win-3:
@@ -6376,7 +6430,8 @@ files are built and tested before v0.1.0 is tagged (see [Weights](#weights)).
 **v0.1.0 waits for the 96 GB card** (the user, 2026-10-24: a first version's features aren't
 half-baked). Meanwhile the RTX 5090 keeps the work going; once the card is back, everything
 is measured and tested on it, and on emulated cards of the sizes users have (see
-[To measure](#to-measure)), before the release.
+[To measure](#to-measure)), before the release. The card came back on 2026-11-10, its
+references made again under SDPA that day (impl-box-1).
 
 1. **Reproduce numz.** Passed on 2026-10-02: 45 of 45 frames bit-identical, on the FFV1
    masters and on the float32 dumps. Same settings: one batch, no tiling, `flash_attn_2`, same
