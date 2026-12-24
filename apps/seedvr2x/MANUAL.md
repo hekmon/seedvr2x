@@ -827,7 +827,11 @@ latent of its own, so that no drawing is packed with another:
 - **What it gave:** to the eyes, against `maximum`, sharper and firmer lines, better faces and
   no ghosting when played; a simpler, softer sky with fewer colour levels, a little noise in hair
   where `maximum`'s flat colours are clean, and a little flicker on a pan, less than
-  `standard`'s.
+  `standard`'s. Against the original, at three seeds on 14 animation clips (6 at 1080p, 8 at
+  4K), it followed the original from frame to frame more closely than `standard`, its coarse
+  flicker lower on all 14 and its whole flicker on 11, and came closer by VMAF on 10 and by
+  PSNR-Y on 9; it was further by DISTS on 9, by SSIM-Y on 6 and by LPIPS on 5
+  ([numerics.md](../../research/docs/numerics.md#deghost-and-maximum-at-three-seeds)).
 - **What it may change:** fine details that hold still may change from frame to frame. Each
   frame is redrawn alone, so nothing ties one frame's small details to the next's: the small
   text on a ticket a character holds changed at every frame, where at `maximum` it held still
@@ -838,8 +842,9 @@ latent of its own, so that no drawing is packed with another:
   and 832 to decode, within 6% of the fastest side measured, where the largest tiles measured ran
   7 to 34% slower and the whole frame 14 to 76% slower ([the plan](#the-plan)); the episodes were
   measured before that.
-- **For animation:** nothing was measured on live action. Which level an animated source wants,
-  and when to add `--deband`, is [animation](#animation)'s.
+- **For animation:** no eyes judged it on live action, and its measures there are mixed: on 11
+  clips, further from the original than `standard` by SSIM-Y on all 11, closer by VMAF on 8.
+  Which level an animated source wants, and when to add `--deband`, is [animation](#animation)'s.
 
 ### An example: Sol Levante
 

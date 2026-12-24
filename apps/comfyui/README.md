@@ -94,7 +94,8 @@ blended with another:
   about 6% of the fastest sizes measured, where the largest tiles and the whole frame ran
   slower ([seedvr2x Tile](#setting-a-value-yourself) says so too).
 - **What it may change:** fine details that stay still, such as small text, may change from frame
-  to frame, each frame being redrawn alone. Nothing was measured on live action.
+  to frame, each frame being redrawn alone. No eyes judged it on live action, where its measures
+  are mixed.
 - **The window length** has no meaning there: a `window length` connected at `deghost` is refused
   before anything loads.
 
