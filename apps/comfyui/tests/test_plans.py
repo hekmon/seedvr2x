@@ -482,6 +482,18 @@ def test_the_readme_counts_the_nodes_of_each_category_and_says_the_clip_needs_a_
     )
 
 
+def test_the_readme_s_install_by_hand_names_the_folder_and_the_portable_s_python() -> None:
+    # From custom_nodes the ZIP's folder is seedvr2x-main, and the portable build's Python sits two
+    # folders up, in ComfyUI_windows_portable (a review's reproduction, 2026-12-24).
+    readme = " ".join(
+        (Path(nodes.__file__).parent / "README.md").read_text(encoding="utf-8").split()
+    )
+    assert "the folder's own name in place of `seedvr2x` (`seedvr2x-main` for the ZIP's)" in readme
+    portable = r"`..\..\python_embeded\python.exe -m pip install -r seedvr2x\requirements.txt`"
+    assert portable in readme
+    assert "with the portable's `python_embeded\\python.exe` in place of `python`" not in readme
+
+
 def test_quality_is_a_combo_of_the_levels_on_upscale_video_alone_in_a_users_words() -> None:
     from seedvr2x.shotruns import QUALITY
 
