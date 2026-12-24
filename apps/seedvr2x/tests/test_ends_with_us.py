@@ -421,9 +421,11 @@ exec sleep 1000
 # processes the site starts. Run in the child's main thread, which the fake keeps waiting.
 SITES = {
     "startup check": ("ffmpeg", "from media import ffmpeg\nffmpeg.check()", 1),
+    # A file there: a missing or empty source is refused before ffprobe starts (media/probe.py).
     "probe": (
         "probe",
-        "from media.probe import probe\nprobe(Path('f.mkv'), first_frame=False)",
+        "from media.probe import probe\nPath('f.mkv').write_bytes(b'x')\n"
+        "probe(Path('f.mkv'), first_frame=False)",
         1,
     ),
     "fingerprint": (

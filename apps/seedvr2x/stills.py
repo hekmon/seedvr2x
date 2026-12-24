@@ -611,7 +611,7 @@ def _read_said(
     """The line saying what was read and what is made of it, the upscale factor beside the
     output's size (frames.factor_said)."""
     height, width = pic.pixels.shape[:2]
-    made = "a lossless WebP, 8-bit" if lossless else f"a {bits}-bit PNG"
+    made = "a lossless WebP, 8-bit" if lossless else f"{'an' if bits == 8 else 'a'} {bits}-bit PNG"
     return (
         f"{name}: a {pic.format} picture, {width}x{height}, {pic.bits}-bit"
         f" {'grey' if pic.grey else 'RGB'}{_kept(pic)}; output {size[0]}x{size[1]} ({factor}),"

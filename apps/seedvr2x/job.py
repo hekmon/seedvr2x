@@ -188,7 +188,7 @@ def read_cuts(path: Path) -> tuple[list[int], dict[int, str]]:
     try:
         raw = path.read_bytes()
     except OSError as error:
-        raise JobError(f"{path}: {error.strerror}") from None
+        raise JobError(f"--cuts {path}: {error.strerror}") from None
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:

@@ -251,7 +251,13 @@ def _frames(packets: int) -> tuple[str, ...]:
 
 
 def _ffprobe(path: Path, *options: str) -> str:
-    """ffprobe's JSON for the first video stream of path, with `options`."""
+    """ffprobe's JSON for the first video stream of path, with `options`; a path that isn't
+    there, or holds nothing, refused in plain words before ffprobe, whose text began with its
+    address in memory for an empty file ("[mov,mp4,... @ 0x...] moov atom not found")."""
+    if not path.exists():
+        raise MediaError(f"{path}: no such file")
+    if path.is_file() and path.stat().st_size == 0:
+        raise MediaError(f"{path}: an empty file, no video in it")
     result = subprocess.run(
         [
             *("ffprobe", "-v", "error", "-select_streams", "v:0", *options),

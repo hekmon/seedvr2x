@@ -1264,11 +1264,17 @@ def test_the_library_makes_the_png_the_command_writes(
     )
 
 
-def test_png8_writes_8_bits_rounded_to_the_nearest_code(machine: Machine, tmp_path: Path) -> None:
+def test_png8_writes_8_bits_rounded_to_the_nearest_code(
+    machine: Machine, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     source = make_picture(tmp_path / "in.png", seed=4)
     sixteen, eight = tmp_path / "16.png", tmp_path / "8.png"
     assert run(machine, source, sixteen) == 0
+    assert "x2), a 16-bit PNG" in caplog.text
+    caplog.clear()
     assert run(machine, source, eight, "--format", "png8") == 0
+    # The read line's article by the depth: "an 8-bit PNG".
+    assert "x2), an 8-bit PNG" in caplog.text and "a 8-bit" not in caplog.text
     assert (read_back(sixteen).bits, read_back(eight).bits) == (16, 8)
     # The same pixels, the 8-bit one the nearest code of the 16-bit one's (what the pass made).
     made = nearest(

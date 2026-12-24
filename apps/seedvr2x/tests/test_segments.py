@@ -364,7 +364,7 @@ def test_segment_writer_routes_frames(tmp_path: Path) -> None:
         (["-o", "out.mkv", "--format", "png"], "PNG output goes to a directory"),
         (["-o", "file.txt"], "a file; the output segments need a directory"),
         (["-o", "out", "--min-segment", "-1"], "negative"),
-        (["-o", "out.mp4"], "a video file name"),
+        (["-o", "out.mp4"], "a video file name; the finished file is a .mkv path, such as out.mkv"),
         (["-o", "dir.mkv"], "a directory; a .mkv path names the finished file"),
         (["-o", "full"], "not empty, and no manifest.json to resume from"),
         (["-o", "out", "--resolution", "0"], "not a whole number above 0"),

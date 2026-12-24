@@ -222,6 +222,36 @@ def test_accept_env_change_help_names_both_its_uses(capsys: pytest.CaptureFixtur
     )
 
 
+def test_segment_cmd_and_dump_frames_help_name_what_a_user_has(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The shell each platform runs CMD with (media/writer.py: /bin/sh, cmd.exe on Windows), and
+    # the dumped frames' array, where the help named a research script a user doesn't have.
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    out = capsys.readouterr().out
+    command = _option_help(out, "--segment-cmd")
+    assert "run by the shell (/bin/sh; cmd.exe on Windows) once per segment" in command
+    frames = _option_help(out, "--dump-frames")
+    assert "frame_NNNNNN.npy, NumPy's file of an (H, W, 3) float32 array of its RGB" in frames
+    assert "ffv1_out" not in out
+
+
+@pytest.mark.parametrize("what", ["missing", "empty"])
+def test_a_missing_or_empty_source_is_said_so_before_ffprobe(
+    tmp_path: Path, what: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Said in plain words, before the build's check and ffprobe's own text, nothing written.
+    source = tmp_path / "in.mp4"
+    if what == "empty":
+        source.write_bytes(b"")
+    caplog.set_level(logging.INFO)
+    assert cli.main([str(source), "-o", str(tmp_path / "out")]) == 1
+    said = "no such file" if what == "missing" else "an empty file, no video in it"
+    assert f"{source}: {said}" in caplog.text
+    assert "ffprobe" not in caplog.text and not (tmp_path / "out").exists()
+
+
 def test_main_help_names_verify(capsys: pytest.CaptureFixture[str]) -> None:
     # `seedvr2x verify` is dispatched by hand before the parser (main), so the main help says
     # of it what it checks and where its own help is.

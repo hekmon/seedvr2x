@@ -487,7 +487,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--segment-cmd",
         metavar="CMD",
-        help="write each output segment with the command CMD, run by /bin/sh once per segment, in"
+        help="write each output segment with the command CMD, run by the shell (/bin/sh; cmd.exe"
+        " on Windows) once per segment, in"
         " place of the FFV1 writer: it reads the segment on stdin, lossless and tagged, in the"
         " master's format (the FFV1 stream --format names, in Matroska: yuv420p10le by default,"
         " so that an encoder converts nothing), and writes the file seedvr2x names, which {out}"
@@ -747,7 +748,8 @@ def _parser() -> argparse.ArgumentParser:
         "--dump-frames",
         type=Path,
         metavar="DIR",
-        help="also save every output frame as float32 frame_NNNNNN.npy, as ffv1_out.py does",
+        help="also save every output frame as frame_NNNNNN.npy, NumPy's file of an (H, W, 3)"
+        " float32 array of its RGB as written",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     return parser
@@ -1237,7 +1239,7 @@ def _run(args: argparse.Namespace) -> int:
             raise JobError(_directory_refused(args.input))
         # A picture, told by its content and never by its name, takes its own path (stills.py):
         # before the build's check, so that a still needs no ffmpeg (DESIGN.md, Still images).
-        # Anything else, a file that isn't there included, is a video's, as before.
+        # Anything else is a video's, as before.
         if (kind := _picture(args.input)) is not None:
             return stills.run(args, kind, _reads())
         resolution_given = args.resolution is not None
@@ -3565,8 +3567,8 @@ def _output(args: argparse.Namespace) -> Path:
     # video suffixes stay refused (DESIGN.md, Output, What -o names, decided on 2026-10-12).
     if output.suffix.lower() in VIDEO_SUFFIXES:
         raise JobError(
-            f"{output}: a video file name; the finished file is a .mkv path, and the output"
-            " segments go in a directory"
+            f"{output}: a video file name; the finished file is a .mkv path, such as"
+            f" {output.with_suffix('.mkv')}, and the output segments go in a directory"
         )
     directory, what = output, "the output directory"
     finished = False

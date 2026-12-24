@@ -24,7 +24,7 @@ def test_cut_list(tmp_path: Path) -> None:
     path.write_text("00:00:05.005 120\n")
     with pytest.raises(JobError, match=r"cuts.txt:1: '00:00:05.005' is not a frame number"):
         read_cuts(path)
-    with pytest.raises(JobError, match=r"missing\.txt"):
+    with pytest.raises(JobError, match=r"^--cuts .*missing\.txt: No such file or directory"):
         read_cuts(tmp_path / "missing.txt")
 
 
