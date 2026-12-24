@@ -240,7 +240,7 @@ def test_plan_file_says_each_levels_time_where_the_packed_shots_are_one_window_e
     assert read_cuts(tmp_path / "plan.txt") == read_cuts(tmp_path / "marked.txt")
 
 
-def test_each_levels_units_take_the_plans_cap_only_where_it_split_a_packed_shot() -> None:
+def test_each_levels_units_take_the_plans_cap_where_pinned_or_where_it_split_a_shot() -> None:
     # main._level_units on test_cli_run.py's shots, 3, 1 and 21 frames (6 latents), the plan
     # stood in by its window cap alone, against timing.units_of laid out by the cap or by none.
     shots = [Shot(start, end) for start, end in SHOTS]
@@ -250,9 +250,9 @@ def test_each_levels_units_take_the_plans_cap_only_where_it_split_a_packed_shot(
     def plan(window: int | None) -> Plan:
         return Plan(window)
 
-    def units(level: str, job: list[str], window: int | None) -> list[Any]:
+    def units(level: str, job: list[str], window: int | None, pinned: bool = False) -> list[Any]:
         found = main._level_units(  # pyright: ignore[reportPrivateUsage]
-            shots, segments, level, job, plan(window), target
+            shots, segments, level, job, plan(window), target, pinned=pinned
         )
         return list(found)
 
@@ -276,6 +276,13 @@ def test_each_levels_units_take_the_plans_cap_only_where_it_split_a_packed_shot(
     for level in QUALITY:
         assert units(level, split, 5) == laid(level, 5), level
     assert units("standard", split, 5) != laid("standard", None)
+    # The packed shots whole under --window 5, the pin itself the plan's cap: every level laid
+    # out by it, as a job at that level runs it, where without the pin the shot of 21 frames is
+    # one window (the review of fix-tmp, L1, 2026-12-24).
+    for level in QUALITY:
+        assert units(level, mixed, 5, pinned=True) == laid(level, 5), level
+    assert units("standard", mixed, 5, pinned=True) != laid("standard", None)
+    assert units("standard", mixed, 5) == laid("standard", None)
     # One level for every shot: as before, its units laid out by the plan's cap, or for a packed
     # level by none where the plan is a frame's (every shot at deghost, its window a latent).
     for job_level in QUALITY:

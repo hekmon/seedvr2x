@@ -1132,8 +1132,10 @@ def _each_level(
     """The units of the job, nothing made, at each --quality level, every shot at it
     (_level_units), the job's plan made for each shot at its own level (_levels)."""
     job_levels = _levels(args, shots)
+    pinned = args.window is not None
     return {
-        level: _level_units(shots, segments, level, job_levels, plan, target) for level in QUALITY
+        level: _level_units(shots, segments, level, job_levels, plan, target, pinned=pinned)
+        for level in QUALITY
     }
 
 
@@ -2771,19 +2773,23 @@ def _level_units(
     job_levels: "Sequence[str]",
     plan: "Plan",
     target: tuple[int, int],
+    *,
+    pinned: bool = False,
 ) -> "list[Unit]":
     """The units of a job of shots and segments with nothing made at the --quality level `level`
     (timing.units_of), every shot at it: its runs a shot, and each frame alone where it takes
     them so; the job's `plan` made for each shot at its level in the job, `job_levels`
     (shotruns.planned_shots: the packed shots as they are, a shot of one frame where any takes
-    each frame alone). The plan's window cap says what the card holds only where it split one of
-    the packed shots it was planned for (it is then at least 5 latents, shot_plan._own_cap): a
-    level that packs the shots takes it there. Elsewhere it is the longest packed shot's own
-    length, or a latent where none is packed (a frame's plan), and lays out no longer shot (a
-    shot at deghost in the job, 21 frames under a cap of 2 latents, refused by window_layout):
-    each shot is then counted in one window, uncapped, the time a plan of that level would take
-    not made here. A job at one level is counted as before: its packed shots are all its shots,
-    and where none was split each is one window under the cap too."""
+    each frame alone). The plan's window cap says what the card holds where the user pinned it,
+    `pinned` (--window, the pin itself, at least 5 latents: shot_plan.plan takes it as the cap),
+    and where it split one of the packed shots it was planned for (it is then at least 5
+    latents, shot_plan._own_cap): a level that packs the shots takes it there, every shot laid
+    out under it. Elsewhere it is the longest packed shot's own length, or a latent where none
+    is packed (a frame's plan), and lays out no longer shot (a shot at deghost in the job, 21
+    frames under a cap of 2 latents, refused by window_layout): each shot is then counted in one
+    window, uncapped, the time a plan of that level would take not made here. A job at one level
+    is counted as before: its packed shots are all its shots, and where none was split each is
+    one window under the cap too."""
     from seedvr2x.shots import shot_layout
     from timing import tokens, units_of
 
@@ -2792,7 +2798,7 @@ def _level_units(
     split = plan.window is not None and any(
         len(shot_layout(shot.frames, plan.window)) > 1 for shot in packed
     )
-    window = plan.window if split or each_frame(level) else None
+    window = plan.window if pinned or split or each_frame(level) else None
     return units_of(
         shots, segments, QUALITY[level], window, per_latent, each_frame=each_frame(level)
     )

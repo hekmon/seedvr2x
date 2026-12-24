@@ -1048,10 +1048,11 @@ marker. The image server, Linux's alone by its lock, has no such line.
   `main._unmarked`), its windows line the shots with windows and the deghost ones after it, its
   shots line, where every shot is at deghost, saying whether by `--quality` or by the marks;
   `--plan`'s time at each `--quality` adds this job's as marked, a level that packs the shots
-  counting them by the plan's window cap only where it split a packed shot it was planned for, each
-  shot in one window elsewhere (`main._level_units`: a cap of the short packed shots, 2 latents,
-  laid out no shot at deghost and `--plan` failed, the review of 2026-12-24); a job at one level
-  counted as before. `core/tests/ test_shotruns.py`
+  counting them by the plan's window cap where `--window` pinned it or where it split a packed
+  shot it was planned for, each shot in one window elsewhere (`main._level_units`: a cap of the
+  short packed shots, 2 latents, laid out no shot at deghost and `--plan` failed, the review of
+  2026-12-24; under a pin the pin lays out every shot, as a job at that level runs it); a job at
+  one level counted as before. `core/tests/ test_shotruns.py`
   holds `shot_levels`, `planned_shots` and `planned_runs` at mixed levels and one level for every
   shot as before; `test_record.py` the hash and the field; the CLI's `tests/test_job.py` the reading
   and each refusal (the encodings and a frame cut twice too), `tests/test_cli_run.py` a cut at 0
