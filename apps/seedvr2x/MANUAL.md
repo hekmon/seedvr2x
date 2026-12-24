@@ -29,7 +29,9 @@ What surprises a newcomer most:
   [`--until`](#stopping-at-a-set-time), which stops before a set time, for a job run night
   after night.
 - **It can run each shot several times,** for crisper frames, at 2 or 4 times the GPU time
-  (`--quality`, [several runs of a shot](#several-runs-of-a-shot---quality)).
+  (`--quality`, [several runs of a shot](#several-runs-of-a-shot---quality)), or upscale each
+  frame on its own, for animation whose fast scenes ghost, at about twice the time (`--quality
+  deghost`, [animation](#animation)); a shot may take a level of its own, marked in the cut list.
 - **Its output is big:** about 100–135 GiB per hour of 1080p, lossless
   ([disk use](#disk-use)). Compressing it is your choice and your encoder's
   ([lossless delivery](#lossless-delivery)).
@@ -110,7 +112,8 @@ What surprises a newcomer most:
   how many blocks are swapped, the tiles. Every run prints it, a line per choice.
 - **Run of a shot:** one pass of the model over a shot. By default each shot has one;
   `--quality enhanced` and `maximum` give it 2 or 4, each with the shot's grid of latents
-  shifted by a frame, and keep each frame from the run that rebuilds it best.
+  shifted by a frame, and keep each frame from the run that rebuilds it best. At `--quality
+  deghost` the one run takes each frame on its own, a latent and a window a frame.
 - **Scores:** how close an output is to the original. PSNR-Y and VMAF compare pixels, higher
   is closer; LPIPS and DISTS are perceptual distances, lower is closer; ΔE00 is a distance
   between colours, lower is closer. Two seeds of the model give outputs 37–44 dB of PSNR apart:
@@ -1564,7 +1567,11 @@ A larger card gives fewer joins and larger tiles.
   one-window run on one clip, where two seeds are 37–44 dB apart
   ([models.md](../../research/docs/models.md)).
 - Tiles drift in colour, each as a whole, and more as they get smaller. The colour correction
-  removes most of it ([colour correction](#what-seedvr2x-does-split)). On crops of 5 clips
+  removes most of it ([colour correction](#what-seedvr2x-does-split)). A frame upscaled on its
+  own, at `deghost`, moves further with its encode's tiles, most likely because the model
+  redraws it from its latent: about 40 to 45 dB of PSNR-Y from a run untiled where the card
+  allowed, its decode's tiles alone 51 to 55, where another seed moves it 36 to 38
+  ([frame-tiles.md](../../research/docs/frame-tiles.md)). On crops of 5 clips
   with flat areas, tiled against untiled, the eyes saw no difference on 16 places of 37, took
   the untiled run on 7 and the tiled one on 6, by small margins ("hard to tell", "a little
   bit"), the rest undecided or nothing in them to judge.
@@ -2198,7 +2205,9 @@ plan took. Its two uses:
 **What changes, and the risks.** From the change on, the frames are not the uninterrupted run's:
 they differ as another card's or another PyTorch's do, or as shorter windows and smaller tiles do
 (more joins, and a slight colour drift that `split` corrects for the most part; a frame upscaled on
-its own, at `deghost`, comes out a little differently in other tiles). Where only the memory changed
+its own, at `deghost`, is drawn a little differently where its encode's tiles change, and differs
+slightly where its decode's alone do, the warning saying which: [a plan shapes the
+output](#a-plan-shapes-the-output-a-little)). Where only the memory changed
 and no window or tile that a run takes moved, as in a job at `deghost` whose frames keep their
 tiles, the frames stay the uninterrupted run's, and the warning says nothing of a drift. The upscale
 is as correct. A shot keeps what was made of it, its encode and its windows where all were done, and
@@ -2336,6 +2345,15 @@ one card the DiT's time per token moved between 0.23 and 0.45 ms.
   longest windows, 30 to 100 s.
   `--plan` pays it too, and the run pays it again. `--verbose` adds its figures, each kind's
   constant and rate.
+- **At `deghost`:** a frame alone fills a latent of its own, and its passes cost more a frame
+  than a window's frames do: priced at a window's rate, the plan said 10 h 8 min for an episode
+  that took 15 h 26 min on the 96 GB card. So the calibration of a job at that level, and of
+  every `--plan`, which says each level's time, also times frames alone, three of them through
+  each pass. Against the frames run, the level's time came out 6% short on the 96 GB card and
+  within 2% on an RTX 5090 (2026-11-22); over a whole episode on the RTX 5090, 5 to 8% short, its
+  plans moving by about a tenth from one day's calibration to another's. The other levels' times
+  in such a plan are timed with their scratch in system memory, as their own plans would run
+  them.
 - **How close:** on an RTX 5090, each unit's estimate missed by a median of 1.3 to 5.2% by kind,
   and `--plan`'s whole job by −1.3 to −3.6%; by the wall clock, on 2026-10-31, `--plan`'s time
   against the run's was −2.6% at 1080p and +0.1% at 4K. A single unit can still miss by 22 to
@@ -2658,10 +2676,16 @@ why it was taken, what it costs, and the option that changes it ([GPU memory](#g
 - **system memory:** 18.77 GiB of the host, 15.81 pinned. A host short of it gets another plan,
   or a refusal naming each part ([small cards](#small-cards)).
 - **encode** and **decode:** untiled where the whole frame fits, else the largest tiles that
-  do: with 9.91 GiB, both passes tiled.
+  do: with 9.91 GiB, both passes tiled. Where some shot takes each frame on its own (`deghost`),
+  or every shot is of one frame, each is followed by a line of its own, `encode of a frame
+  alone:` and `decode of a frame alone:`, the frames' tiles, of at most 1280 and 832 px, and why
+  ([the plan](#the-plan)); the line above it is then the calibration's passes', and the other
+  shots' where there are some.
 - **the VAE's room:** what each VAE pass leaves free ([the plan](#the-plan)).
 - **scratch:** a tiled pass keeps the shot's frames between its tiles: in system memory up to
-  an allowance, and past it in a file beside the job. Here every shot's fits in memory.
+  an allowance, and past it in a file beside the job. Here every shot's fits in memory. Where
+  every shot takes each frame on its own, it is a frame's (`for a frame, each frame's pass
+  alone`), or `none` where a frame's encode and decode are untiled.
 - **disk:** the masters the job will write, twice that while the file is assembled, against the
   free space of their disk ([disk use](#disk-use)).
 - **predicted peaks:** each phase's, and which one bounds the plan: here the decode, 0.04 GiB
@@ -2895,6 +2919,8 @@ film.segments/
     shot_000123/           a shot, named by its first frame
       latent.pt
       window_0000.pt
+      latent_000000.pt     at deghost, each frame's latent, given up once its window is kept;
+                           its window is window_0000.pt, one a frame
       run1_latent.pt       with --quality, the later runs' units (run1_ to run3_)
       runs.kept            with --quality, the earlier runs' frames
       scratch.bf16         a tiled pass's scratch, past its allowance of system memory
