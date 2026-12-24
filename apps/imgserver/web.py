@@ -37,10 +37,14 @@ TIMEOUT = 60.0
 # would hold a thread for as long as the client liked). A choice: a client on a LAN or behind a
 # proxy sends a head in milliseconds, and 20 s still lets a slow mobile link through.
 HEAD_SECONDS = 20.0
-# The seconds a body has, beyond its length at BODY_RATE: BODY_SECONDS + length / BODY_RATE. A
-# body that misses it is closed unanswered. Choices: 64 KiB/s is far under any LAN's or proxy's
-# rate (a 50 MP picture's 416 MB limit then gets about 1 h 50 min, the upload of a very slow link
-# and no more), and 20 s lets a small picture start.
+# A body's deadline, at every moment: BODY_SECONDS beyond the bytes received so far at BODY_RATE,
+# never later than its whole length's, BODY_SECONDS + length / BODY_RATE. A body that misses it
+# is closed unanswered. Choices: 64 KiB/s is far under any LAN's or proxy's rate (a 50 MP
+# picture's 416 MB limit then gets 6,368 s at most, 1 h 46 min, the upload of a very slow link
+# and no more), and 20 s lets a small picture start. A minimum rate at every moment, not an
+# average over the length (design, 2026-12-24): by the length alone, nine heads claiming 416 MB
+# and sending nothing held a default server's nine places for 1 h 46 min (review1224's security
+# report); now a client that stops sending loses its place 20 s after its last byte's allowance.
 BODY_SECONDS = 20.0
 BODY_RATE = 64 * 1024
 # What Allow says of /upscale (RFC 9110, 10.2.1): OPTIONS answers the formats in Accept-Post.
@@ -429,17 +433,25 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
         return data
 
+    @staticmethod
+    def _body_deadline(start: float, got: int, length: int) -> float:
+        """The monotonic time by which a body begun at `start` must have sent more than the `got`
+        bytes it has of its `length`: BODY_SECONDS beyond `got` at BODY_RATE, never later than
+        the whole length's."""
+        return start + BODY_SECONDS + min(got, length) / BODY_RATE
+
     def _read_body(self, length: int) -> bytes | None:
-        """`length` bytes of the body within BODY_SECONDS + length / BODY_RATE, in chunks of one
+        """`length` bytes of the body, each receive within the body's deadline at that moment
+        (_body_deadline: BODY_SECONDS beyond the bytes received at BODY_RATE), in chunks of one
         receive each, the socket's timeout set to what is left of the deadline before each; None,
         logged, for a client gone or too slow: the connection closes unanswered."""
-        deadline = time.monotonic() + BODY_SECONDS + length / BODY_RATE
+        start = time.monotonic()
         connection: socket.socket = self.connection
         chunks: list[bytes] = []
         got = 0
         try:
             while got < length:
-                left = deadline - time.monotonic()
+                left = self._body_deadline(start, got, length) - time.monotonic()
                 if left <= 0:
                     raise TimeoutError
                 connection.settimeout(left)
@@ -457,12 +469,12 @@ class Handler(BaseHTTPRequestHandler):
                 got += len(chunk)
         except TimeoutError:
             logger.info(
-                "%s: the body missed its deadline, %d of its %d bytes after %.0f s: connection"
+                "%s: the body missed its deadline, %d of its %d bytes after %.1f s: connection"
                 " closed",
                 self.address_string(),
                 got,
                 length,
-                BODY_SECONDS + length / BODY_RATE,
+                time.monotonic() - start,
             )
             return None
         except OSError as error:

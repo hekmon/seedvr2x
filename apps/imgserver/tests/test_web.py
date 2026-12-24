@@ -793,7 +793,10 @@ def test_a_head_sent_in_time_is_not_cut_later(
 def test_a_body_trickled_too_slowly_is_dropped_unanswered(
     server: Live, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """2,000 bytes declared at 1,000 B/s and 0.5 s: 2.5 s to arrive, a few bytes in 1 s."""
+    """2,000 bytes declared at 1,000 B/s and 0.5 s, a byte every 0.3 s: the third byte comes at
+    0.6 s, after the 0.5 s and two bytes' allowance, so the server cuts the body by its rate
+    with at most two bytes, as its log says, where the 2.5 s its whole length would have bought
+    took all three. The client's own wait is its sleeps' (about 0.9 s) and the close."""
     monkeypatch.setattr(web, "BODY_SECONDS", 0.5)
     monkeypatch.setattr(web, "BODY_RATE", 1_000)
     caplog.set_level("INFO", logger="imgserver.web")
@@ -802,15 +805,82 @@ def test_a_body_trickled_too_slowly_is_dropped_unanswered(
         client.sendall(head)
         started = time.monotonic()
         for _ in range(3):
-            client.sendall(b"x")
+            try:
+                client.sendall(b"x")
+            except OSError:
+                break  # closed by the server already
             time.sleep(0.3)
         try:
             assert client.recv(1) == b""
         except ConnectionResetError:
             pass
-        assert 2.0 < time.monotonic() - started < 8
-    assert "missed its deadline" in caplog.text
+        assert time.monotonic() - started < 2.0
+    assert re.search(r"the body missed its deadline, [12] of its 2000 bytes", caplog.text)
     assert server.request("GET", "/health")[0] == 200
+
+
+def test_the_bodys_deadline_is_its_rate_at_every_moment_never_past_its_length() -> None:
+    """DESIGN.md (The image server): a body at 64 KiB/s at least, plus 20 s, at every moment
+    (design, 2026-12-24): the deadline moves with the bytes received, from 20 s for none to the
+    whole length's allowance, which it never passes."""
+    deadline = web.Handler._body_deadline  # pyright: ignore[reportPrivateUsage]
+    length = 416_000_000
+    assert deadline(100.0, 0, length) == 120.0
+    assert deadline(100.0, 65_536, length) == 121.0
+    assert deadline(100.0, length, length) == 100.0 + 20.0 + length / (64 * 1024)
+    assert deadline(100.0, length + 1, length) == deadline(100.0, length, length)
+
+
+def test_a_stalled_body_gives_its_place_back_at_its_rates_deadline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cpu_models: model.Models
+) -> None:
+    """One intake place (one picture, no queue): a head claiming 100,000 bytes, 10 of them sent,
+    then nothing. Its whole length would buy 100.5 s at 1,000 B/s and 0.5 s, holding the place
+    and turning every picture away; at the rate's deadline it is cut after about 0.5 s, and the
+    next picture is taken (review1224's security report: nine such heads held a default server's
+    places for 1 h 46 min, sending nothing)."""
+    monkeypatch.setattr(web, "BODY_SECONDS", 0.5)
+    monkeypatch.setattr(web, "BODY_RATE", 1_000)
+    head = b"POST /upscale HTTP/1.0\r\nSeedvr2x-Resolution: 48\r\nContent-Length: 100000\r\n\r\n"
+    with live(monkeypatch, tmp_path, cpu_models, count=1, queue=0) as server:
+        with socket.create_connection(server.running.address, timeout=10) as client:
+            client.sendall(head + b"x" * 10)
+            started = time.monotonic()
+            try:
+                assert client.recv(1) == b""
+            except ConnectionResetError:
+                pass
+            assert time.monotonic() - started < 3.0
+        until(
+            lambda: server.upscale(png_of(40, 24, 1), 48)[0] == 200,
+            "the stalled body's place was never given back",
+        )
+
+
+def test_a_slow_body_sent_steadily_at_the_rate_is_taken(
+    server: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A picture sent in ten pieces, 0.25 s apart, at a rate a fifth over BODY_RATE: about
+    2.25 s in all, more than four times BODY_SECONDS, and never behind its allowance."""
+    data = png_of(40, 24, 1)
+    piece = -(-len(data) // 10)
+    monkeypatch.setattr(web, "BODY_SECONDS", 0.5)
+    monkeypatch.setattr(web, "BODY_RATE", piece / 0.3)
+    head = (
+        "POST /upscale HTTP/1.0\r\nSeedvr2x-Resolution: 48\r\nSeedvr2x-Seed: 1\r\n"
+        f"Content-Length: {len(data)}\r\n\r\n"
+    ).encode()
+    with socket.create_connection(server.running.address, timeout=60) as client:
+        client.sendall(head)
+        for start in range(0, len(data), piece):
+            client.sendall(data[start : start + piece])
+            time.sleep(0.25)
+        answer = b""
+        while chunk := client.recv(1 << 16):
+            answer += chunk
+    status_line = answer.split(b"\r\n", 1)[0]
+    assert status_line.split()[1] == b"200", answer[:400]
+    assert answer.split(b"\r\n\r\n", 1)[1] == server.upscale(data, 48, 1)[2]
 
 
 # ---- 500 ------------------------------------------------------------------------------------
