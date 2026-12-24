@@ -446,3 +446,22 @@ def test_a_linear_s_memory_beside_its_output_is_printed(
     # 24,576 bytes beside the output, the chunk's temporaries freed before the output is allocated.
     # <=, not ==, in case another allocator granularity moves the figure by a few bytes.
     assert beside <= peaks.GGUF_BUFFERS, (qtype, beside, peaks.GGUF_BUFFERS)
+
+
+def test_llama_cpp_s_mit_notice_ships_with_the_code_written_from_it() -> None:
+    # MIT's one condition: its copyright and permission notice in every copy of a substantial
+    # portion. kquant.py is written from llama.cpp's source (its docstring, NOTICE), so the
+    # library's NOTICE and the repository's carry llama.cpp's LICENSE at the commit it names,
+    # 8642541, verbatim (fetched from GitHub on 2026-12-24).
+    root = Path(__file__).resolve().parents[2]
+    for notice in (root / "core" / "NOTICE", root / "NOTICE"):
+        text = notice.read_text(encoding="utf-8")
+        held = text.split("llama.cpp (MIT License):\n", 1)[1]
+        assert held.startswith("MIT License\n\nCopyright (c) 2023-2026 The ggml authors\n\n")
+        assert (
+            "Permission is hereby granted, free of charge, to any person obtaining a copy\n" in held
+        )
+        assert (
+            "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+            in held
+        )
