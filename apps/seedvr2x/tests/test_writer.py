@@ -3,6 +3,7 @@
 
 import errno
 import json
+import os
 import struct
 import subprocess
 import zlib
@@ -486,6 +487,39 @@ def test_png_to_a_relative_name_holding_a_colon(
     # verify's pattern, as cli._verify gives it.
     reading = ["-f", "image2", "-start_number", "0", "-i", argument(path / "%06d.png")]
     assert check_frames(reading, "rgb48be", 32, 16, writer.checksums) == []
+
+
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+@pytest.mark.parametrize("directory", ["50%off", "a%%b", "%06d"])
+def test_png_frames_go_under_a_directory_holding_a_percent_sign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, directory: str, relative: bool
+) -> None:
+    # image2 reads a `%` anywhere in its name as a pattern's code: unescaped, `50%off` wrote
+    # one file named %06d.png and failed at the second frame ("Cannot write more than one file
+    # with the same name", exit 234), `a%%b` wrote into `a%b` (review1224's security report).
+    monkeypatch.chdir(tmp_path)
+    parent = Path(directory) if relative else tmp_path / directory
+    path = parent / "png"
+    with PNGWriter(path, 32, 16, RATE, BT709) as writer:
+        writer.write(frames_of(3, 32, 16))
+    assert sorted(entry.name for entry in path.iterdir()) == [
+        "000000.png",
+        "000001.png",
+        "000002.png",
+    ]
+    assert [entry.name for entry in (tmp_path / directory).iterdir()] == ["png"]
+    pattern = ffmpeg.png_sequence(path)
+    for kind in ([], ["-pattern_type", "sequence"]):
+        reading = ["-f", "image2", *kind, "-start_number", "0", "-i", pattern]
+        assert check_frames(reading, "rgb48be", 32, 16, writer.checksums) == []
+
+
+def test_png_sequence_escapes_the_directory_alone(tmp_path: Path) -> None:
+    assert "%" not in str(tmp_path)
+    expected = f"{tmp_path}{os.sep}50%%off{os.sep}%06d.png"
+    assert ffmpeg.png_sequence(tmp_path / "50%off") == expected
+    assert ffmpeg.png_sequence(Path("a%b")) == f"./a%%b{os.sep}%06d.png"
+    assert ffmpeg.png_sequence(Path("plain")) == f"./plain{os.sep}%06d.png"
 
 
 @pytest.mark.parametrize("directory", AWKWARD)

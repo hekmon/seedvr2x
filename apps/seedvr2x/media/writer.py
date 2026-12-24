@@ -48,6 +48,7 @@ from media.ffmpeg import (
     contained,
     end_job,
     ends_with_us,
+    png_sequence,
     zscale,
 )
 from media.files import command_partial, partial_path, replace_whole
@@ -576,7 +577,7 @@ class PNGWriter(Writer):
             *("-framerate", str(frame_rate), "-i", "-", "-map", "0:v:0"),
             *("-fps_mode", "passthrough", "-vf", chain, *options),
             *("-c:v", "png", "-pix_fmt", "rgb48be", "-f", "image2"),
-            *("-start_number", str(start), argument(self._partial / "%06d.png")),
+            *("-start_number", str(start), png_sequence(self._partial)),
         ]
         super().__init__(command, directory, width, height)
 

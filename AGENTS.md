@@ -2050,9 +2050,10 @@ marker. The image server, Linux's alone by its lock, has no such line.
   The nodes' scratch file a refused reservation leaves goes with the run's directory.
 - The writers: `tests/test_writer.py` holds the stale checksums, removed only once the new file
   is safe, and relative names holding `": "` or a leading `-` never taken by ffmpeg for a
-  protocol or an option (`media/ffmpeg.argument`), for FFV1 and PNG; `tests/test_segment_cmd.py`
-  the segment command's stop, 5 s between SIGTERM and SIGKILL with a line saying so, a second
-  Ctrl-C killing it at once.
+  protocol or an option (`media/ffmpeg.argument`), for FFV1 and PNG, and PNG frames written
+  and read back under a directory holding `%`, each escaped `%%` for image2's pattern
+  (`media/ffmpeg.png_sequence`); `tests/test_segment_cmd.py` the segment command's stop, 5 s
+  between SIGTERM and SIGKILL with a line saying so, a second Ctrl-C killing it at once.
 - seedvr2x's record on a video (DESIGN.md, The record in each output; `seedvr2x/record.py`'s
   tags): `tests/test_writer.py` holds it as the master's stream tags, gbrp16le and yuv420p10le,
   read back by ffprobe (Matroska writes the names in upper case), the master's packets and

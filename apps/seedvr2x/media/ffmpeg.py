@@ -289,7 +289,8 @@ NO_METADATA = ("-map_metadata", "-1", "-map_chapters", "-1")
 
 def argument(path: Path) -> str:
     """path as one word of an ffmpeg or ffprobe command line, a name they take as a file's
-    whatever it holds: a relative name gets `./`. They take what comes before a name's first colon
+    whatever it holds, but for a pattern of image2's, where `%` is a code (png_sequence): a
+    relative name gets `./`. They take what comes before a name's first colon
     for a protocol when it is made of letters, digits, `+`, `-` and `.`: a relative `x: y/a.mkv` is
     refused, "Protocol not found" (ffmpeg and ffprobe n9.0.2, 2026-10-28; media/assembly.py,
     _absolute, found the same of `Film: 2.mkv` on 2026-10-12), where the same name after `./` is a
@@ -299,6 +300,17 @@ def argument(path: Path) -> str:
     (DESIGN.md, Output, Assembly, decided on 2026-10-12: "a relative `-o` whose name holds ": " is
     taken by ffmpeg for a protocol" goes)."""
     return str(path) if path.is_absolute() else f"./{path}"
+
+
+def png_sequence(directory: Path) -> str:
+    """The pattern of image2's muxer and demuxer for the PNG frames in `directory`, 000000.png
+    and on, as one word (argument), each `%` of the directory's name escaped as `%%`: image2
+    reads a `%` anywhere in its name as a code, and a `-o` under `50%off` wrote one file named
+    %06d.png and failed at the second frame ("Cannot write more than one file with the same
+    name", exit 234), one under `a%%b` went to `a%b` (review1224's security report; ffmpeg
+    n9.0.2 the same, 2026-12-24). The demuxer reads the frames back by the same pattern, with
+    `-pattern_type sequence` or without (ffmpeg and ffprobe n9.0.2, 2026-12-24)."""
+    return f"{argument(directory).replace('%', '%%')}{os.sep}%06d.png"
 
 
 def input_args(path: Path) -> list[str]:
