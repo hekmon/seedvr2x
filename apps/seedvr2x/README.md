@@ -47,7 +47,9 @@ cutting it into pieces, fitting the GPU's memory: the parts where a long run is 
   art, dark scenes and motion. `--quality enhanced` or `maximum` runs each shot 2 or 4 times,
   shifted a frame each time, and keeps each frame from its best run: with `maximum`, every frame
   from a run where it is rebuilt closest to the original
-  ([the manual](MANUAL.md#several-runs-of-a-shot---quality) shows it).
+  ([the manual](MANUAL.md#several-runs-of-a-shot---quality) shows it). Where fast animation
+  still ghosts, `--quality deghost` upscales each frame on its own, at about twice `standard`'s
+  time; a level can be marked shot by shot in the cut list.
 - **It refuses what it can't do right.** Version 1 is for SDR, progressive, constant-frame-rate
   sources. An HDR, interlaced or variable-frame-rate file is refused with a message that says
   why, and the manual says what to do with each.
@@ -389,13 +391,15 @@ different on 67 (preferred on 27, the regular 7B on 8), and it has the same memo
 
 ## Documentation
 
-- [MANUAL.md](MANUAL.md), for users: the terms in plain words, colour correction, the pipeline
-  for SeedVR2 users coming from numz's CLI, how shots are found, what the model does to a
-  picture, several runs of a shot (`--quality`), the finished file, disk and memory, the refused
-  sources and what to do with each, still pictures, resume and `--until`, integrity, a real run
-  read line by line, and every option.
+- [MANUAL.md](MANUAL.md), for users: the terms in plain words, colour correction, the pipeline for
+  SeedVR2 users coming from numz's CLI, how shots are found, what the model does to a picture,
+  several runs of a shot (`--quality`), animation, the finished file, disk and memory, the refused
+  sources and what to do with each, still pictures, resume and `--until`, integrity, a real run read
+  line by line, and every option.
 - [The image server's README](../imgserver/README.md): pictures over HTTP, the models loaded
   once and kept on the GPU, in a container.
+- [The ComfyUI nodes' README](../comfyui/README.md): a picture, a batch or a video upscaled in
+  ComfyUI, on the same library.
 - [DESIGN.md](../../DESIGN.md): what is built and why, with the measurement behind each decision.
 - [AGENTS.md](../../AGENTS.md): how to work on the code.
 - [../../research/](../../research/): the measurements.
@@ -443,15 +447,16 @@ file is made from, and what was changed.
 
 ## Status
 
-Version 0.1.0 is version 1 of [DESIGN.md](../../DESIGN.md), built and held by the tests on an
-RTX 5090, and on a 96 GB card until 2026-10-23: every item built since was checked on the RTX
-5090 alone, the 96 GB card being away for repair, and v0.1.0 waits for its checks on it. Built:
-the first pass and its shot detector, the pipeline per shot with its windows, `--quality`, the
-colour correction, the memory planner with BlockSwap and VAE tiling, the time estimates and
-`--until`, resume and `--accept-env-change`, the lossless masters and their checksums, the
-finished file's assembly and its manifest beside it, `--segment-cmd`, `--compile` (the VAE
-alone), `--deband` (a video's), `seedvr2x verify`, still pictures (PNG or lossless WebP), the
-int8 and dynamic GGUF files of both 7Bs, and seedvr2x's record in every output. The [image
-server](../imgserver/README.md) is built beside the command, on the same library.
+Version 0.1.0 is version 1 of [DESIGN.md](../../DESIGN.md), built and held by the tests on an RTX
+5090 and on a 96 GB card, which was away for repair from 2026-10-23, back by 2026-11-10, its
+references made again on its return. Built: the first pass and its shot detector, the pipeline per
+shot with its windows, `--quality` (`standard`, `enhanced`, `maximum` and `deghost`, and a level
+marked shot by shot in the cut list), the colour correction, the memory planner with BlockSwap and
+VAE tiling, the time estimates and `--until`, resume and `--accept-env-change`, the lossless masters
+and their checksums, the finished file's assembly and its manifest beside it, `--segment-cmd`,
+`--compile` (the VAE alone), `--deband` (a video's), `seedvr2x verify`, still pictures (PNG or
+lossless WebP), the int8 and dynamic GGUF files of both 7Bs, and seedvr2x's record in every output.
+The [image server](../imgserver/README.md) and the [ComfyUI nodes](../comfyui/README.md) are built
+beside the command, on the same library.
 
 What comes next: [the roadmap](../../README.md#roadmap).
