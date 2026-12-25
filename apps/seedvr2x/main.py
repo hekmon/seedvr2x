@@ -253,10 +253,12 @@ def main(argv: list[str] | None = None, *, owns_process: bool = False) -> int:
     owns_process (command alone sets it), a stop at once (a second Ctrl-C, SIGTERM) and a CUDA
     error other than out of memory end the process once their own work is done (_end), and
     main never returns from them. There too a thread watches for a stop at once that needs no
-    main thread (stop.Watch): a main thread held in one call in C, which answers no signal."""
+    main thread (stop.Watch): a main thread held in one call in C, which answers no signal.
+    Either way a stop at once that Python swallows (a finalizer's) is caught (stop.never_lost)."""
     if not owns_process:
-        return _main(argv, owns_process)
-    with stopping.Watch(_flush, WATCH_ALSO), stopping.Closing(_flush):
+        with stopping.never_lost():
+            return _main(argv, owns_process)
+    with stopping.Watch(_flush, WATCH_ALSO), stopping.Closing(_flush), stopping.never_lost():
         try:
             status = _main(argv, owns_process)
         except BaseException as error:
@@ -320,7 +322,7 @@ def _main(argv: list[str] | None, owns_process: bool) -> int:
     # (blockswap.HostCopy) calls cudaHostUnregister, which waits on the GPU's work.
     with _warnings_in_lines():
         try:
-            return _run(args)
+            return _unlost(lambda: _run(args))
         except KeyboardInterrupt as error:
             return _stopped_at_once("Ctrl-C", 130, error, owns_process)
         except Terminated as error:
@@ -368,6 +370,20 @@ def _main(argv: list[str] | None, owns_process: bool) -> int:
         finally:
             _unmake()
             _unlock()
+
+
+def _unlost(work: Callable[[], int]) -> int:
+    """work's status; or, where a stop at once was swallowed by Python while it ran and nothing
+    raised it anew (stop.again), that stop, raised in place of the status or of the error that
+    ended the run meanwhile: the run ends as the stop does, its line, its status and its
+    cleanup."""
+    try:
+        status = work()
+    except Exception as error:
+        stopping.again(error)
+        raise
+    stopping.again()
+    return status
 
 
 def _stopped_at_once(how: str, status: int, error: BaseException, owns_process: bool) -> int:
@@ -778,7 +794,7 @@ def verify(argv: list[str]) -> int:
     _logging(False)
     with _warnings_in_lines():
         try:
-            return _verify(args.output)
+            return _unlost(lambda: _verify(args.output))
         except KeyboardInterrupt:
             logger.error("stopped (Ctrl-C)")
             return 130

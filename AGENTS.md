@@ -1694,6 +1694,72 @@ marker. The image server, Linux's alone by its lock, has no such line.
   a guard each: `HAS_SIGUSR1` (both apps' `main.py`) for the stacks on SIGUSR1, Windows having
   no such signal; the statuses 130 and 143 (128 plus the signal) are POSIX's, kept on Windows,
   and ffmpeg's end with the parent is PDEATHSIG there and a Job Object on Windows.
+- A stop at once that Python swallowed (`stop.never_lost`, around `main`'s run in process and
+  owning it; decided on 2026-12-25): a signal's handler runs wherever the main thread's bytecode
+  is, a finalizer too, and the exception it raises there ends the finalizer alone, said as
+  "Exception ignored in" and lost: natively on 28b19b0 the console's close raised `Terminated`
+  in subprocess's `Handle.Close` (a `__del__`), the run went on, met its segment's ffmpeg ended
+  by the same close and failed with 1, not 143 (impl-nat-1225, 2026-12-25). Each stop at once a
+  handler raises (`_terminated`, `Stop._handle`'s second Ctrl-C, `interrupted`, through
+  `stop._at_once`) is remembered; `sys.unraisablehook`, replaced while the run runs
+  (`stop._swallowed`, every other exception to the hook before it), takes it back as lost, said
+  at debug and not as Python's traceback, and a thread sends its signal again to the main thread
+  once it is out of the hook (`stop._again`: `pthread_kill` on POSIX, so that a blocking call
+  returns on EINTR; `raise_signal` on Windows), where its handler raises it anew and the watcher
+  reads its byte unanswered again: a handler that wrote its ACK and then had its exception
+  swallowed answered nothing. A signal handled inside the hook itself is lost there at once, not
+  raised (a re-arm by `_thread.interrupt_main` from the hook ran the handler inside it and was
+  swallowed again, probed on 2026-12-25). The stop is found as the error swallowed or along its
+  `__cause__` and `__context__` (a finalizer's cleanup that raised as the stop unwound it: its
+  own error still goes to the hook before, `stop._ours`), never one still propagating, the
+  exception handled where the finalizer ran (`sys.exception()` or its chain: a finalizer that
+  fails as the stop unwinds has it as context too, and sending it again cut that `finally`
+  short); a signal that lands while a stop is
+  lost raises that stop as it was asked, whatever handler takes it (a lost second Ctrl-C is no
+  first one for a Stop entered since); where the main thread changes a stop's handlers (`Stop`'s
+  entry and exit, `terminable`'s) a stop still lost is raised (`stop._boundary`: a lost SIGTERM
+  never waits on the default handler `terminable` gives back), the handlers put back even where
+  the acquire raises it (`_given_back`), the hook too at `never_lost`'s exit; the signal is sent
+  again only where the handler in force is seedvr2x's own (`stop._handles`: `_terminated`,
+  `interrupted`, a Stop's), a stop lost under another's (Python's `default_int_handler` in an
+  in-process main or with Watch inactive, a caller's) left to the next boundary or main's end:
+  such a handler never took the signal and the sending waited for it for ever; and the sending
+  holds `stop._lock` from its checks until a handler has taken the signal, `RESEND_WAIT`
+  (0.5 s) at the most on every platform, which the main thread takes at each boundary, in
+  `again` and at `never_lost`'s exit, its acquire running the signal's handler on POSIX (on
+  Windows not known to), so that no signal sent again lands on a handler other than the one
+  checked; a signal not taken whose stop was raised meanwhile, or still pending as `never_lost`
+  ends, is answered and raises nothing (`_absorb`). (The reviews of 72d4457 and d340a55,
+  2026-12-25; a
+  user's second SIGTERM landing between a swallow and its signal's byte, about 1 ms, ends the
+  process from the watcher with the held main thread's words, its status right: left as is.)
+  Main's end is the last net (`main._unlost`, around
+  `_run` and `_verify`): a stop still lost, its handler given back so that nothing raised it
+  anew, is raised in place of the status or the error that ended the run, the error said at
+  debug. `tests/test_stop.py`: DRIVER's mode `swallowed` (a finalizer in Python, in which the
+  signals land, inside decode 0) stopped by SIGTERM and by Ctrl-C twice on Linux, by Ctrl-Break
+  and Ctrl-C twice natively, each with the stop's line and status, the job's files and the
+  resume as `test_stopped_at_once`'s (on the code before, SIGTERM's run ended with 0, Ctrl-C's
+  after the unit, Ctrl-Break's with 1 on its ffmpeg, as the native run's close); the console's
+  close in a process of its own (`CLOSE_LOST`: `Closing` and `never_lost` around such a
+  finalizer, a real WM_CLOSE), its `Terminated` swallowed there and raised anew once out of it,
+  not by Closing's own ending 2 s later: in DRIVER's run the close came only once the finalizer
+  had ended (natively, 2026-12-25), so its race is held there; in process, the signal sent again
+  counted unanswered
+  by `Watch` (a stop asked again with the main thread held in C ends the process: the test fails
+  with the sending left out), a signal handled inside the hook lost and sent again, and
+  `_unlost` raising a stop still lost over a status and over an error; the review's cases, each
+  failing on 72d4457's `stop.py`: a stop swallowed as a cleanup error's context, a lost Ctrl-C
+  and a Stop entered since, a lost Ctrl-C taken by a Stop's handler, a lost SIGTERM as
+  `terminable` ends, the sending held between its checks and its `pthread_kill` while main's end
+  runs (the stop raised once, nothing after), and a signal absorbed; and the second review's,
+  each failing on d340a55's: a stop lost under `default_int_handler` and under a caller's
+  handler, Watch inactive, in a process of its own with a timeout (it hung), raised at main's
+  end; a finalizer failing as a stop unwinds, every cleanup step run and the stop propagating;
+  a Stop's handlers put back when its end's acquire raises the stop; and a signal pending as
+  `never_lost` ends raising nothing. The console's close test
+  waits for the helper's file to hold its two words, not for the file alone: natively it was
+  read empty between the helper's open and its write.
 - A stop at once that needs no main thread (`stop.Watch`, around `main(owns_process=True)`
   alone; DESIGN.md, Allocator, "Out of the stop's reach"): a main thread held in one call in C
   answers no Python handler, so the C handler's byte on `signal.set_wakeup_fd` (a non-blocking

@@ -117,11 +117,17 @@ class Stop:
                 raise Deadline(unit, said)
 
     def _handle(self, number: int, frame: FrameType | None) -> None:
+        if _absorbed(number):
+            return
         if number in AT_ONCE:
             _terminated(number, frame)
-        if self.asked:
+            return
+        if self.asked or _lost is not None:
+            # A second Ctrl-C; or any while a stop at once is lost, which _at_once raises as it
+            # was asked (a lost second Ctrl-C is no first one for a Stop entered since).
             answered()
-            raise KeyboardInterrupt
+            _at_once(number, KeyboardInterrupt(), frame)
+            return
         self.asked = True
         answered()
         # A handler may run in the middle of a write to stderr, which a logging call would then
@@ -134,8 +140,10 @@ class Stop:
             os.write(2, notice.encode())
 
     def __enter__(self) -> Self:
-        for number in (signal.SIGINT, *AT_ONCE):
-            self._previous[number] = signal.signal(number, self._handle)
+        with _lock:
+            _boundary()
+            for number in (signal.SIGINT, *AT_ONCE):
+                self._previous[number] = signal.signal(number, self._handle)
         Stop.current = self
         return self
 
@@ -146,8 +154,7 @@ class Stop:
         traceback: TracebackType | None,
     ) -> None:
         Stop.current = None
-        for number, handler in self._previous.items():
-            signal.signal(number, handler)
+        _given_back(self._previous)
 
 
 @contextlib.contextmanager
@@ -158,12 +165,28 @@ def terminable() -> Generator[None]:
     before the run and must unwind on either, its finally clauses with it: the model files'
     download (seedvr2x/pull.py), whose partial file the library removes then. Stop doesn't fit
     there: its first Ctrl-C lets the unit in progress finish, which no download checks for."""
-    previous = {number: signal.signal(number, _terminated) for number in AT_ONCE}
+    with _lock:
+        _boundary()
+        previous: dict[int, Handler] = {n: signal.signal(n, _terminated) for n in AT_ONCE}
     try:
         yield
     finally:
+        _given_back(previous)
+
+
+def _given_back(previous: dict[int, Handler]) -> None:
+    """The handlers `previous` put back where a Stop or terminable ends, _lock held, then a stop
+    still lost raised (_boundary). Put back whatever happens: the acquire runs the handler of a
+    signal sent again on POSIX, which may raise the stop out of it (the review of d340a55)."""
+    try:
+        _lock.acquire()
+    finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
+    try:
+        _boundary()
+    finally:
+        _lock.release()
 
 
 def late(at: datetime, cost: float | None, deadline: datetime) -> bool:
@@ -201,8 +224,266 @@ def now() -> datetime:
 
 
 def _terminated(number: int, frame: FrameType | None) -> None:
+    if _absorbed(number):
+        return
     answered()
-    raise Terminated(named(number))
+    _at_once(number, Terminated(named(number)), frame)
+
+
+# A stop at once whose exception Python swallowed (the native run of 2026-12-25 on 28b19b0,
+# impl-nat-1225): a signal's handler runs on the main thread wherever its bytecode is, a finalizer
+# too (a __del__, a weakref callback: subprocess's Handle.Close on Windows, run as the garbage
+# collector freed a handle), and the exception it raises there ends the finalizer alone, said as
+# "Exception ignored in" (sys.unraisablehook) and lost: the console's close raised Terminated in
+# Handle.Close, the run went on, met its segment's ffmpeg ended by the same close, and failed
+# with 1 where 143 was due. A stop asked by the user is never lost so (decided on 2026-12-25):
+# each stop at once a handler raises is remembered (_raised); never_lost's hook, around the
+# command's run, takes it back from Python where it is swallowed (_lost), and the signal is sent
+# again to the main thread once out of the hook, so that its handler raises it anew where it
+# unwinds the run, at once, and the watcher counts it unanswered again (a handler that wrote its
+# ACK and then had its exception swallowed has answered nothing); main's end raises one still
+# lost, whatever ended the run meanwhile (again): its handler given back, nothing raises it anew.
+# The stop at once raised last by a handler, with its signal: the one the hook can tell as ours.
+_raised: tuple[int, BaseException] | None = None
+# The stop at once swallowed, with its signal, until it is raised anew (or by again).
+_lost: tuple[int, BaseException] | None = None
+# The hook never_lost replaced, which takes every other unraisable exception.
+_hook_before: Callable[[Any], object] | None = None
+# Whether never_lost is in force: no signal is sent again outside it.
+_open = False
+# The signal sent again and not yet taken by a handler: set once one has (_taken).
+_sent: threading.Event | None = None
+# A signal sent again whose stop was raised before its handler ran (a boundary, again, or the
+# sending given up after RESEND_WAIT): its handler, when it runs, answers and raises nothing, also
+# after never_lost has ended.
+_absorb: int | None = None
+# Held by the sending thread from its checks until the handler has taken the signal or
+# RESEND_WAIT has passed, and by the main thread wherever it changes a stop's handlers or raises a
+# lost stop itself (Stop, terminable, again, never_lost's exit): a signal sent again lands on the
+# handler it was checked against, one of seedvr2x's (_handles), which takes it, never on Python's
+# default (which ends the process on SIGTERM) or on a caller's after the run (the reviews of
+# 72d4457 and d340a55, 2026-12-25). On POSIX the main thread's acquire runs the handlers of the
+# signals that reach it, so the signal is taken there; on Windows it is not known to.
+_lock = threading.Lock()
+# The longest the sending holds _lock, so that no main thread waits on it for ever (a handler
+# that never takes the signal, a main thread held in C) nor past a quarter of Closing's
+# CLOSE_WAIT on Windows: a signal not taken by then is the handler's when it runs, _absorb's
+# where its stop was raised meanwhile.
+RESEND_WAIT = 0.5
+
+
+def _at_once(number: int, error: BaseException, frame: FrameType | None) -> None:
+    """Raise `error`, the stop at once a handler of signal `number` raises, remembered (_raised);
+    or, where a stop at once is lost, that stop as it was asked, whatever handler took the signal.
+    Inside never_lost's hook itself, where Python would swallow it with nothing to see it, it is
+    not raised: lost at once, and the signal sent again once the main thread is out of it."""
+    global _raised, _lost
+    lost = _lost
+    if lost is not None:
+        number, error = lost
+    if _in_hook(frame):
+        _lose(number, error)
+        return
+    _raised, _lost = (number, error), None
+    _taken()
+    raise error.with_traceback(None)
+
+
+def _taken() -> None:
+    """The signal sent again, if any, has been taken by a handler: the sending ends."""
+    global _sent
+    sent, _sent = _sent, None
+    if sent is not None:
+        sent.set()
+
+
+def _absorbed(number: int) -> bool:
+    """Whether this signal is one sent again whose stop was raised already (_absorb): answered,
+    nothing more."""
+    global _absorb
+    if _absorb != number or _lost is not None:
+        return False
+    _absorb = None
+    answered()
+    _taken()
+    return True
+
+
+def _boundary() -> None:
+    """Where the main thread changes a stop's handlers (Stop, terminable), _lock held: a stop at
+    once still lost is raised there, so that it never waits on a handler given back (a lost
+    SIGTERM as terminable gives Python's default back) for main's end."""
+    global _lost, _raised, _absorb
+    lost = _lost
+    if lost is None:
+        return
+    _lost, _raised = None, lost
+    if _sent is not None and not _sent.is_set():
+        _absorb = lost[0]
+    _taken()
+    raise lost[1].with_traceback(None)
+
+
+def _in_hook(frame: FrameType | None) -> bool:
+    """Whether `frame` or a frame it was called from is never_lost's hook's."""
+    while frame is not None:
+        if frame.f_code is _swallowed.__code__:
+            return True
+        frame = frame.f_back
+    return False
+
+
+def _chain(error: BaseException | None) -> list[BaseException]:
+    """`error` and the exceptions it carries as its cause or context, each once."""
+    found: list[BaseException] = []
+    todo = [error]
+    while todo:
+        each = todo.pop()
+        if each is None or any(each is seen for seen in found):
+            continue
+        found.append(each)
+        todo.extend((each.__cause__, each.__context__))
+    return found
+
+
+def _ours(error: BaseException) -> tuple[int, BaseException] | None:
+    """The stop at once a handler raised (or Python's own KeyboardInterrupt, Ctrl-C's) that
+    `error` is, or carries as its cause or context, swallowed: a finalizer's cleanup that raised as
+    the stop unwound it swallows its own error, the stop its context (the review of 72d4457). Not a
+    stop still propagating, the exception being handled where the finalizer ran (sys.exception(),
+    or in its chain): a finalizer that fails as it unwinds has it as context too, and it is not
+    lost (the review of d340a55: sending it again raised it anew inside the finally it was
+    running, its cleanup skipped)."""
+    raised = _raised
+    propagating = _chain(sys.exception())
+    for found in _chain(error):
+        if any(found is each for each in propagating):
+            continue
+        if raised is not None and found is raised[1]:
+            return raised
+        if isinstance(found, KeyboardInterrupt):
+            return signal.SIGINT, found
+    return None
+
+
+def _swallowed(unraisable: Any) -> None:
+    """sys.unraisablehook while never_lost is in force: a stop at once a handler raised (or
+    Python's own KeyboardInterrupt, Ctrl-C's) that a finalizer's end swallowed, itself or as the
+    cause or context of the error it swallowed, is lost (_lose), said at debug; any other
+    exception goes to the hook before it, the stop's carrier too, said as Python says it."""
+    error = unraisable.exc_value
+    ours = _ours(error) if isinstance(error, BaseException) else None
+    if ours is None or ours[1] is not error:
+        (_hook_before or sys.__unraisablehook__)(unraisable)
+    if ours is None:
+        return
+    number = ours[0]
+    _lose(number, ours[1])
+    with contextlib.suppress(Exception):
+        logger.debug(
+            "a stop at once (%s) was swallowed by Python in %r: its signal is sent again",
+            named(number),
+            unraisable.object,
+        )
+
+
+def _lose(number: int, error: BaseException) -> None:
+    global _lost
+    _lost = (number, error)
+    # A signal sent again that a handler took inside the hook: lost again, sent again below.
+    _taken()
+    thread = threading.Thread(target=_again, args=(number, error), name="stop-again", daemon=True)
+    thread.start()
+
+
+def _again(number: int, error: BaseException) -> None:
+    """The signal of the lost stop `error` sent again to the main thread, once it is out of the
+    hook (a signal handled inside it would be swallowed again: probed on 2026-12-25), where its
+    handler is one of seedvr2x's (_handles); _lock held from the checks until the handler has
+    taken it, RESEND_WAIT at the most. Nothing where the stop was raised meanwhile, never_lost
+    has ended, or the handler is another's (Python's default_int_handler, a caller's, which would
+    take the signal and never end the sending: the review of d340a55's hang): the next boundary
+    raises it then (Stop, terminable), main's end at the latest (again)."""
+    main = threading.main_thread().ident
+    while True:
+        lost = _lost
+        if lost is None or lost[1] is not error or main is None:
+            return
+        frame = sys._current_frames().get(main)  # pyright: ignore[reportPrivateUsage]
+        if frame is None:
+            return
+        if not _in_hook(frame):
+            break
+        time.sleep(0.001)
+    del frame
+    global _sent
+    with _lock:
+        lost = _lost
+        if not _open or lost is None or lost[1] is not error:
+            return
+        if not _handles(signal.getsignal(number)):
+            return
+        sent = _sent = threading.Event()
+        _send(number, main)
+        sent.wait(RESEND_WAIT)
+
+
+def _handles(handler: Handler) -> bool:
+    """Whether `handler` is one of seedvr2x's stop handlers, which take a signal sent again."""
+    return (
+        handler is _terminated
+        or handler is interrupted
+        or getattr(handler, "__func__", None) is Stop._handle  # pyright: ignore[reportPrivateUsage]
+    )
+
+
+def _send(number: int, main: int) -> None:
+    """The signal `number` sent again to the main thread, `main`."""
+    if sys.platform == "win32":
+        # The C runtime runs the handler in this thread, which trips Python's for the main one
+        # and writes the wakeup byte, as Closing raises SIGBREAK.
+        signal.raise_signal(number)
+    else:
+        # To the main thread alone: a call it is blocked in returns on EINTR and Python runs the
+        # handler (PEP 475), where _thread.interrupt_main would leave it blocked.
+        signal.pthread_kill(main, number)
+
+
+@contextlib.contextmanager
+def never_lost() -> Generator[None]:
+    """Around the command's run (main.main): a stop at once that Python swallows (a finalizer's,
+    _swallowed) is sent again, and again() raises one still lost. On exit nothing more is sent:
+    a sending under way is taken by its handler first (_lock)."""
+    global _hook_before, _raised, _lost, _open, _absorb
+    with _lock:
+        _hook_before, _raised, _lost, _open, _absorb = sys.unraisablehook, None, None, True, None
+    sys.unraisablehook = _swallowed
+    try:
+        yield
+    finally:
+        # The hook given back whatever happens, as _given_back's handlers.
+        try:
+            _lock.acquire()
+        finally:
+            _open = False
+            if sys.unraisablehook is _swallowed:
+                sys.unraisablehook = _hook_before
+            # A signal sent and not taken yet: its handler, if it runs, raises nothing again.
+            if _sent is not None and not _sent.is_set() and _lost is not None:
+                _absorb = _lost[0]
+            _hook_before, _raised, _lost = None, None, None
+        _lock.release()
+
+
+def again(error: BaseException | None = None) -> None:
+    """Main's last net: the stop at once Python swallowed and nothing raised anew, raised in place
+    of how the run ended, its status or `error` (the run's, said at debug), so that the run ends
+    as that stop ends. Nothing where none was lost. A sending under way is taken by its handler
+    first (_lock), which raises the stop there."""
+    with _lock:
+        if _lost is not None and error is not None:
+            logger.debug("the run's error after a stop at once was lost: %r", error)
+        _boundary()
 
 
 # A stop at once that needs no main thread (DESIGN.md, Allocator, "Out of the stop's reach").
@@ -253,8 +534,10 @@ def answered() -> None:
 def interrupted(number: int, frame: FrameType | None) -> None:
     """Python's own handler of Ctrl-C, KeyboardInterrupt, answering to the watcher first: what
     Watch installs where the process runs with it (before Stop's)."""
+    if _absorbed(number):
+        return
     answered()
-    signal.default_int_handler(number, frame)
+    _at_once(number, KeyboardInterrupt(), frame)
 
 
 def ending() -> None:

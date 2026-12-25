@@ -19,12 +19,14 @@ import time
 from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 from posix_only import SIGNALS, TZSET
 
+import main as cli
 import stop as stop_module
 from media import ffmpeg
 from media.ffmpeg import MediaError
@@ -83,6 +85,10 @@ TESTS = Path(__file__).resolve().parent
 #   (model.synchronize) is from then on a wait on such an event too, each said on stderr ("POLL"),
 #   as on a card that stopped answering: a stop past the bound leaves the card abandoned, and a
 #   free on the way out that polled it would wait until a second stop.
+# - swallowed: the step's first frame written, a finalizer in Python (a __del__, as subprocess's
+#   Handle.Close on Windows) says IN and runs for 10 s, so that the stop's handler runs inside it
+#   and Python swallows the exception it raises there (sys.unraisablehook): the native run of
+#   2026-12-25 on 28b19b0 (impl-nat-1225), whose console's close was lost so; then the step's 2 s.
 DRIVER = r"""
 import atexit, ctypes, os, sys, time, weakref
 sys.path.insert(0, sys.argv[1])
@@ -105,11 +111,18 @@ if mode in (*HANGS, *WINDOWS):
 class Holder:
     pass
 
+class Swallowing:
+    def __del__(self):
+        print(f"IN {slow}", file=sys.stderr, flush=True)
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            time.sleep(0.02)
+
 def inside(name):
     if name == slow:
         # A wait's modes say IN from inside the wait (hang): a signal sent between this line and
         # the wait would find no wait to name.
-        if mode not in ("stall", "atexit", "finalizer", "held", "wait"):
+        if mode not in ("stall", "atexit", "finalizer", "held", "wait", "swallowed"):
             print(f"IN {name}", file=sys.stderr, flush=True)
         if mode == "held":
             from seedvr2x import waiting
@@ -198,6 +211,9 @@ class Slow(t.Steps):
                 if mode in ("finalizer", "cuda-error", "type-error"):
                     held = Holder()
                     weakref.finalize(held, libc.pause)
+                if name == slow and mode == "swallowed":
+                    swallowing = Swallowing()
+                    del swallowing
                 inside(name)
                 if name == slow and mode == "cuda-error":
                     raise RuntimeError("CUDA error: an illegal memory access was encountered")
@@ -497,6 +513,34 @@ def test_stopped_at_once(job: Path, signals: tuple[int, ...], status: int, said:
     resumed_as_uninterrupted(job, ["decode 0", "decode 3", *UNINTERRUPTED[6:]])
 
 
+@pytest.mark.parametrize(
+    ("signals", "status", "said"),
+    [
+        ((signal.SIGINT, signal.SIGINT), 130, "stopped at once (Ctrl-C)"),
+        ((signal.SIGTERM,), 143, "stopped at once (SIGTERM)"),
+    ],
+)
+@SIGNALS
+def test_a_stop_at_once_python_swallowed_in_a_finalizer_still_stops_the_run(
+    job: Path, signals: tuple[int, ...], status: int, said: str
+) -> None:
+    # The stop's exception raised inside a finalizer, which Python swallows (DRIVER's mode
+    # `swallowed`): the run is stopped at once all the same, as test_stopped_at_once's, where it
+    # went on to its end with 0 before.
+    found, calls, text = upscale(job, "out", "decode 0", signals, "swallowed", within=ENDS_WITHIN)
+    assert found == status, text
+    assert re.search(rf"^\d\d:\d\d:\d\d .*{re.escape(said)}$", text, re.MULTILINE), text
+    assert "Exception ignored" not in text, text
+    assert calls == UNINTERRUPTED[:5]
+    assert progress(job) == ([False, False], [1, 1, 0])
+    assert sorted(p.name for p in (job / "out").iterdir()) == [
+        "frame_index.bin",
+        "manifest.json",
+        "resume",
+    ]
+    resumed_as_uninterrupted(job, ["decode 0", "decode 3", *UNINTERRUPTED[6:]])
+
+
 # A stop at once in a run stalled in a wait on the GPU that never ends, or hung in a teardown
 # (DESIGN.md, Allocator, the hang of 2026-11-06): the process ends by os._exit inside main
 # (command), once the job's own work is done, so that neither the atexit functions nor the
@@ -738,6 +782,29 @@ def test_on_windows_stopped_at_once(job: Path, events: str, status: int, said: s
     resumed_as_uninterrupted(job, ["decode 0", "decode 3", *UNINTERRUPTED[6:]])
 
 
+@on_windows
+@pytest.mark.parametrize(
+    ("events", "status", "said"),
+    [("CC", 130, "stopped at once (Ctrl-C)"), ("B", 143, "stopped at once (Ctrl-Break)")],
+)
+def test_on_windows_a_stop_at_once_python_swallowed_in_a_finalizer_still_stops_the_run(
+    job: Path, events: str, status: int, said: str
+) -> None:
+    # test_a_stop_at_once_python_swallowed_in_a_finalizer_still_stops_the_run's twin.
+    found, calls, text = upscale_on_windows(job, "out", "decode 0", events, mode="swallowed")
+    assert found == status, text
+    assert re.search(rf"^\d\d:\d\d:\d\d .*{re.escape(said)}$", text, re.MULTILINE), text
+    assert "Exception ignored" not in text, text
+    assert calls == UNINTERRUPTED[:5]
+    assert progress(job) == ([False, False], [1, 1, 0])
+    assert sorted(p.name for p in (job / "out").iterdir()) == [
+        "frame_index.bin",
+        "manifest.json",
+        "resume",
+    ]
+    resumed_as_uninterrupted(job, ["decode 0", "decode 3", *UNINTERRUPTED[6:]])
+
+
 # The console's close (stop.Closing): the helper starts the run with its stderr in a file of its
 # own, since the helper ends with the console as it closes; once the slow step begins it says the
 # console's window and the interpreter's pid, and the test closes the window as a user's click
@@ -803,7 +870,9 @@ def test_on_windows_the_consoles_close_stops_at_once_with_143(job: Path) -> None
         startupinfo=info,
     )
     said = job / "helper.close"
-    until(said.exists, 120.0)
+    # Its two words, not the file alone: the helper's open and its write are two steps, and the
+    # file was read empty between them natively (fix-1225, 2026-12-25).
+    until(lambda: len(said.read_text().split()) == 2 if said.exists() else False, 120.0)
     window, pid = (int(word) for word in said.read_text().split())
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = ctypes.c_void_p
@@ -830,6 +899,95 @@ def test_on_windows_the_consoles_close_stops_at_once_with_143(job: Path) -> None
     assert calls == UNINTERRUPTED[:5]
     assert progress(job) == ([False, False], [1, 1, 0])
     resumed_as_uninterrupted(job, ["decode 0", "decode 3", *UNINTERRUPTED[6:]])
+
+
+# The console's close inside a finalizer, in a process of its own: stop.Closing and never_lost
+# around a finalizer in Python that runs 10 s, its console closed as a user's click does once it
+# runs, each step said in a file. In DRIVER's run the close came only once such a finalizer had
+# ended (natively, 2026-12-25: its handler, a Python callback, ran after it, the stop 12 s after
+# the close), so the race is held here, where it lands inside: on 28b19b0's stop.py the close's
+# Terminated was swallowed there, the main thread went on, and Closing ended the process 2 s later
+# from its own thread (the native run's main thread had met its ffmpeg ended first, and exit 1).
+CLOSE_LOST = r"""
+import ctypes, sys, time
+out = open(sys.argv[1], "a")
+sys.path.insert(0, sys.argv[2])
+import stop
+
+def say(line):
+    out.write(line + "\n")
+    out.flush()
+
+kernel32 = ctypes.WinDLL("kernel32")
+kernel32.GetConsoleWindow.restype = ctypes.c_void_p
+handle = stop.Closing.handle
+
+def handled(self, event):
+    say(f"close {event}")
+    return handle(self, event)
+
+stop.Closing.handle = handled
+
+class Swallowing:
+    def __del__(self):
+        say("IN")
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            time.sleep(0.02)
+        say("finalizer ended")
+
+closing = stop.Closing(
+    lambda: say("finish"), leave=lambda status: say(f"leave {status}"), hold=lambda: time.sleep(30)
+)
+say(f"window {kernel32.GetConsoleWindow()}")
+with closing, stop.never_lost():
+    try:
+        swallowing = Swallowing()
+        del swallowing
+        say("after the finalizer")
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            time.sleep(0.02)
+        say("not stopped")
+    except stop.Terminated as error:
+        say(f"raised {error.how}")
+"""
+
+
+@on_windows
+def test_on_windows_the_consoles_close_python_swallowed_in_a_finalizer_is_raised_anew(
+    tmp_path: Path,
+) -> None:
+    assert sys.platform == "win32"  # for the type checker: the skip above says it
+    said = tmp_path / "said"
+    said.write_text("")
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = 0  # SW_HIDE: no window on the desktop
+    process = subprocess.Popen(
+        [sys.executable, "-c", CLOSE_LOST, str(said), str(TESTS.parent)],
+        creationflags=subprocess.CREATE_NEW_CONSOLE,
+        startupinfo=info,
+    )
+    try:
+        until(lambda: "IN" in said.read_text().split("\n") or process.poll() is not None, 60.0)
+        lines = said.read_text().splitlines()
+        assert "IN" in lines, lines
+        (window,) = [int(line.split()[1]) for line in lines if line.startswith("window ")]
+        time.sleep(0.3)
+        ctypes.WinDLL("user32").PostMessageW(ctypes.c_void_p(window), 0x0010, 0, 0)  # WM_CLOSE
+        process.wait(timeout=30)
+    finally:
+        process.kill()
+    lines = said.read_text().splitlines()
+    # The close came inside the finalizer, which its Terminated ended, swallowed; raised anew once
+    # out of it, and not by Closing's own ending 2 s later.
+    assert lines[lines.index("IN") :] == [
+        "IN",
+        "close 2",
+        "after the finalizer",
+        "raised the console closed",
+    ], lines
 
 
 @on_windows
@@ -1134,6 +1292,383 @@ def test_the_process_is_ended_once_by_whoever_asks_first(leaving: Leaving) -> No
         exit_now.set()
         # The fake leave returns, the watcher stands down: the test's exit must not wait.
         until(lambda: stop_module._ender is None)  # pyright: ignore[reportPrivateUsage]
+
+
+class Swallowing:
+    """A finalizer in Python (a __del__, as subprocess's Handle.Close on Windows) in which a
+    signal's handler runs: the exception it raises there ends the finalizer alone, and Python
+    swallows it (sys.unraisablehook)."""
+
+    def __init__(self, number: int = signal.SIGTERM) -> None:
+        self.number = number
+
+    def __del__(self) -> None:
+        # The handler runs as raise_signal returns (PyErr_CheckSignals), inside this call.
+        signal.raise_signal(self.number)
+        time.sleep(5)
+
+
+def swallowed(number: int = signal.SIGTERM) -> None:
+    """A stop at once's signal handled inside a finalizer, its exception swallowed."""
+    swallowing = Swallowing(number)
+    del swallowing
+
+
+def hold_in_c(seconds: float) -> None:
+    """The main thread held in one call in C for `seconds`, where a signal's byte reaches the
+    wakeup descriptor and its Python handler runs only once the call returns: the interpreter's
+    own lock acquired twice, the second with a timeout, retried on EINTR (intr_flag 0)."""
+    library = (
+        ctypes.CDLL(None) if os.name == "posix" else ctypes.CDLL("python", handle=sys.dllhandle)
+    )
+    library.PyThread_allocate_lock.restype = ctypes.c_void_p
+    library.PyThread_acquire_lock_timed.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_longlong,
+        ctypes.c_int,
+    ]
+    lock = library.PyThread_allocate_lock()
+    library.PyThread_acquire_lock_timed(lock, -1, 0)
+    library.PyThread_acquire_lock_timed(lock, int(seconds * 1e6), 0)
+
+
+def test_a_stop_python_swallowed_is_sent_again_and_unanswered_for_the_watcher(
+    leaving: Leaving, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The handler wrote its ACK, then its exception was swallowed: it answered nothing. The
+    # signal sent again (stop._again) puts its byte back unanswered, so that a stop asked again
+    # while the main thread is held in C ends the process from the watcher, as for any stop at
+    # once unanswered. The sending is held back until the main thread is in its call.
+    in_the_call = threading.Event()
+    send_again = stop_module._again  # pyright: ignore[reportPrivateUsage]
+
+    def again_once_held(number: int, error: BaseException) -> None:
+        in_the_call.wait(10)
+        time.sleep(0.3)
+        send_again(number, error)
+
+    monkeypatch.setattr(stop_module, "_again", again_once_held)
+    with Watch(leaving.finish, leave=leaving.leave) as watch, Stop(), stop_module.never_lost():
+
+        def asked_again() -> None:
+            until(lambda: watch._pending == [signal.SIGTERM])  # pyright: ignore[reportPrivateUsage]
+            watch.put(bytes([signal.SIGTERM]))
+
+        helper = threading.Thread(target=asked_again, daemon=True)
+        helper.start()
+        with pytest.raises(Terminated):
+            swallowed()
+            lost = stop_module._lost  # pyright: ignore[reportPrivateUsage]
+            assert lost is not None and lost[0] == signal.SIGTERM
+            in_the_call.set()
+            hold_in_c(5)
+            # The signal sent again, handled once the call returned.
+            time.sleep(5)
+        helper.join(10)
+    assert leaving.statuses == [143]
+
+
+def test_a_stop_handled_inside_the_hook_is_lost_there_and_sent_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A signal handled while the hook runs (here, inside the hook before it, which takes the
+    # other unraisable exceptions): its exception would be swallowed there with nothing to see
+    # it, so it is not raised but lost at once, and sent again once the hook has returned.
+    seen: list[object] = []
+
+    def before(unraisable: Any) -> None:
+        seen.append(unraisable.exc_value)
+        frame = sys._getframe()  # pyright: ignore[reportPrivateUsage]
+        stop_module._at_once(signal.SIGTERM, Terminated("SIGTERM"), frame)  # pyright: ignore[reportPrivateUsage]
+        seen.append(stop_module._lost)  # pyright: ignore[reportPrivateUsage]
+
+    other = ValueError("another finalizer's")
+    with Stop(), stop_module.never_lost():
+        monkeypatch.setattr(stop_module, "_hook_before", before)
+        with pytest.raises(Terminated):
+            sys.unraisablehook(SimpleNamespace(exc_value=other, object=None))  # pyright: ignore[reportArgumentType]
+            time.sleep(5)
+    assert seen[0] is other
+    lost = seen[1]
+    assert isinstance(lost, tuple) and lost[0] == signal.SIGTERM  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_main_s_end_raises_a_stop_still_lost_in_place_of_how_the_run_ended(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nothing raised the lost stop anew (its signal not sent again here): main's end (_unlost)
+    # raises it in place of the run's status or error, the error said at debug.
+    monkeypatch.setattr(stop_module, "_again", lambda number, error: None)
+
+    def finished() -> int:
+        swallowed()
+        return 0
+
+    def failed() -> int:
+        swallowed()
+        raise ValueError("the run's own error")
+
+    caplog.set_level(logging.DEBUG, logger="cli.stop")
+    with stop_module.never_lost(), terminable():
+        with pytest.raises(Terminated):
+            cli._unlost(finished)  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(Terminated) as raised:
+            cli._unlost(failed)  # pyright: ignore[reportPrivateUsage]
+        assert isinstance(raised.value.__context__, ValueError)
+        assert "the run's error after a stop at once was lost" in caplog.text
+        assert "was swallowed by Python" in caplog.text
+        # None lost: the status as it was.
+        assert cli._unlost(lambda: 7) == 7  # pyright: ignore[reportPrivateUsage]
+    assert sys.unraisablehook is not stop_module._swallowed  # pyright: ignore[reportPrivateUsage]
+
+
+class CleanupRaising:
+    """A finalizer whose cleanup raises as the stop unwinds it: Python swallows the cleanup's
+    error, the stop its context."""
+
+    def __del__(self) -> None:
+        try:
+            signal.raise_signal(signal.SIGTERM)
+            time.sleep(5)
+        finally:
+            raise OSError("cleanup failed")
+
+
+def test_a_stop_swallowed_as_the_context_of_a_finalizer_s_own_error_is_still_sent_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The review of 72d4457 (2026-12-25): the hook knew the stop only as the error swallowed
+    # itself, and this one went to Python's hook as an ordinary error, the stop lost. The
+    # cleanup's error is still said, by the hook before.
+    said: list[BaseException] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda unraisable: said.append(unraisable.exc_value))
+    with Stop(), stop_module.never_lost():
+        with pytest.raises(Terminated):
+            held = CleanupRaising()
+            del held
+            time.sleep(5)
+    assert [type(error) for error in said] == [OSError]
+    assert isinstance(said[0].__context__, Terminated)
+
+
+@pytest.fixture
+def held_back(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    """The signal of a lost stop sent again only once the Event given is set."""
+    go = threading.Event()
+    send_again = stop_module._again  # pyright: ignore[reportPrivateUsage]
+
+    def again_later(number: int, error: BaseException) -> None:
+        go.wait(10)
+        send_again(number, error)
+
+    monkeypatch.setattr(stop_module, "_again", again_later)
+    return go
+
+
+def test_a_lost_second_ctrl_c_is_no_first_one_for_a_stop_entered_since(
+    held_back: threading.Event,
+) -> None:
+    # Ctrl-C lost under Python's own handler (Watch's `interrupted`), then a Stop entered before
+    # its signal came again: the Stop took it for a first Ctrl-C, "stopping after", and the unit
+    # ran to its end (the review of 72d4457). The lost stop is raised as the Stop is entered.
+    previous = signal.signal(signal.SIGINT, stop_module.interrupted)
+    stop = Stop()
+    try:
+        with stop_module.never_lost():
+            swallowed(signal.SIGINT)
+            with pytest.raises(KeyboardInterrupt), stop:
+                held_back.set()
+                time.sleep(5)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    assert not stop.asked
+
+
+def test_a_lost_ctrl_c_is_raised_as_asked_by_whichever_handler_takes_a_signal(
+    held_back: threading.Event,
+) -> None:
+    # A lost KeyboardInterrupt and a Stop in force not asked: the next Ctrl-C is the stop lost,
+    # not a first one.
+    with stop_module.never_lost(), Stop() as stop:
+        lost = KeyboardInterrupt()
+        stop_module._lost = (signal.SIGINT, lost)  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(KeyboardInterrupt) as raised:
+            stop._handle(signal.SIGINT, None)  # pyright: ignore[reportPrivateUsage]
+        assert raised.value is lost and not stop.asked
+
+
+def test_a_lost_sigterm_is_raised_as_terminable_gives_its_handler_back(
+    held_back: threading.Event,
+) -> None:
+    # SIGTERM lost inside terminable (the download), its handler then given back, Python's
+    # default: the signal can't be sent again, and the stop waited for main's end (the review of
+    # 72d4457). It is raised as terminable ends.
+    with stop_module.never_lost():
+        with pytest.raises(Terminated), terminable():
+            swallowed(signal.SIGTERM)
+        held_back.set()
+        time.sleep(0.3)
+
+
+@SIGNALS
+def test_a_signal_sent_again_lands_before_main_s_end_raises_the_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The sending held between its checks and its pthread_kill (the review of 72d4457's window,
+    # made wide): main's end (again) waits for it, and the stop is raised once, by its handler,
+    # never again after the run.
+    inside, go = threading.Event(), threading.Event()
+    kill = posix_signal.pthread_kill
+
+    def held_kill(thread: int, number: int) -> None:
+        inside.set()
+        go.wait(10)
+        kill(thread, number)
+
+    monkeypatch.setattr(posix_signal, "pthread_kill", held_kill)
+    with terminable():
+        with stop_module.never_lost():
+            swallowed(signal.SIGTERM)
+            assert inside.wait(10)
+            threading.Timer(0.3, go.set).start()
+            with pytest.raises(Terminated):
+                stop_module.again()
+        # A signal sent after the stop was raised would raise it again here.
+        time.sleep(1)
+
+
+def test_a_signal_sent_again_after_its_stop_was_raised_is_answered_and_raises_nothing() -> None:
+    # Windows' sending gives up after RESEND_WAIT, the main thread's acquire not known to run
+    # handlers there: a boundary that raised the stop meanwhile leaves its signal to be absorbed.
+    with stop_module.never_lost(), terminable():
+        stop_module._sent = threading.Event()  # pyright: ignore[reportPrivateUsage]
+        stop_module._lost = (signal.SIGTERM, Terminated())  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(Terminated):
+            stop_module.again()
+        stop_module._terminated(signal.SIGTERM, None)  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(Terminated):
+            stop_module._terminated(signal.SIGTERM, None)  # pyright: ignore[reportPrivateUsage]
+
+
+# A stop lost where the handler in force is not seedvr2x's (Python's default_int_handler, or a
+# caller's), as in an in-process main(argv), which has no Watch, or with Watch inactive
+# (WATCHED off): its signal is not sent again, so that nothing waits for a handler that would never
+# take it (the review of d340a55: never_lost's exit waited on the sending for ever), and main's
+# end raises it. In a process of its own, so that a hang fails the test and not the suite.
+NOT_OURS = r"""
+import signal, sys, time
+sys.path.insert(0, sys.argv[1])
+import stop
+
+stop.WATCHED = False
+if sys.argv[2] == "caller":
+    signal.signal(signal.SIGINT, lambda number, frame: print("the caller's handler", flush=True))
+else:
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+class Swallowing:
+    def __del__(self):
+        if sys.argv[2] == "caller":
+            # A KeyboardInterrupt of Python's own, raised before the caller's handler came.
+            raise KeyboardInterrupt
+        signal.raise_signal(signal.SIGINT)
+
+with stop.Watch(lambda: None), stop.never_lost():
+    try:
+        swallowing = Swallowing()
+        del swallowing
+        time.sleep(1)
+        print("not sent again", flush=True)
+        stop.again()
+    except KeyboardInterrupt:
+        print("KeyboardInterrupt", flush=True)
+print("left", flush=True)
+"""
+
+
+@pytest.mark.parametrize("handler", ["default", "caller"])
+def test_a_stop_lost_under_a_handler_not_seedvr2x_s_is_raised_at_main_s_end_and_never_hangs(
+    tmp_path: Path, handler: str
+) -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", NOT_OURS, str(TESTS.parent), handler],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=tmp_path,
+    )
+    # The KeyboardInterrupt swallowed is the stop, raised at main's end; the caller's handler
+    # never given the signal.
+    assert done.stdout.splitlines() == ["not sent again", "KeyboardInterrupt", "left"], done
+    assert done.returncode == 0, done
+
+
+class Failing:
+    """A finalizer unrelated to the stop that fails."""
+
+    def __del__(self) -> None:
+        raise ValueError("unrelated")
+
+
+def test_a_finalizer_that_fails_as_a_stop_unwinds_leaves_the_stop_to_propagate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Its error has the propagating stop as context: taken for lost and sent again, the stop was
+    # raised anew inside the finally, its cleanup cut short (the review of d340a55).
+    said: list[BaseException] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda unraisable: said.append(unraisable.exc_value))
+    steps: list[int] = []
+    with stop_module.never_lost():
+        with pytest.raises(Terminated), Stop():
+            try:
+                signal.raise_signal(signal.SIGTERM)
+                time.sleep(5)
+            finally:
+                failing = Failing()
+                del failing
+                for step in range(5):
+                    steps.append(step)
+                    time.sleep(0.05)
+        time.sleep(0.3)
+    assert steps == [0, 1, 2, 3, 4]
+    assert [type(error) for error in said] == [ValueError]
+
+
+@SIGNALS
+def test_a_stop_s_handlers_are_given_back_when_its_end_raises_the_lost_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The sending held between its checks and its pthread_kill while the Stop ends: the stop is
+    # raised in the Stop's end's acquire, and the handlers are put back all the same (the review
+    # of d340a55).
+    inside, go = threading.Event(), threading.Event()
+    kill = posix_signal.pthread_kill
+
+    def held_kill(thread: int, number: int) -> None:
+        inside.set()
+        go.wait(10)
+        kill(thread, number)
+
+    monkeypatch.setattr(posix_signal, "pthread_kill", held_kill)
+    before = signal.getsignal(signal.SIGTERM)
+    with stop_module.never_lost():
+        with pytest.raises(Terminated), Stop():
+            swallowed(signal.SIGTERM)
+            assert inside.wait(10)
+            threading.Timer(0.3, go.set).start()
+    assert signal.getsignal(signal.SIGTERM) is before
+
+
+def test_a_signal_sent_again_still_pending_as_never_lost_ends_raises_nothing() -> None:
+    # Sent, not yet taken, its stop lost as never_lost ends (main's end said it): its handler,
+    # when it runs, answers and raises nothing a second time.
+    with terminable():
+        with stop_module.never_lost():
+            stop_module._sent = threading.Event()  # pyright: ignore[reportPrivateUsage]
+            stop_module._lost = (signal.SIGTERM, Terminated())  # pyright: ignore[reportPrivateUsage]
+        stop_module._terminated(signal.SIGTERM, None)  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(Terminated):
+            stop_module._terminated(signal.SIGTERM, None)  # pyright: ignore[reportPrivateUsage]
 
 
 def test_no_watcher_where_the_platform_has_none(
