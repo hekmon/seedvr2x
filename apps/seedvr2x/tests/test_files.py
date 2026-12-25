@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import main
+import seedvr2x
 from media import files
 from media.ffmpeg import MediaError
 from seedvr2x.errors import JobError
@@ -280,13 +281,17 @@ time.sleep(60)
 
 def holding(code: str, path: Path, said: str) -> "subprocess.Popen[str]":
     # The interpreter itself: a venv's python.exe on Windows is a launcher whose Python is its
-    # child, still holding the path a moment after the launcher is killed.
+    # child, still holding the path a moment after the launcher is killed. It has none of the
+    # venv's packages, so the library's folder is put on its path, which media/files.py imports
+    # (seedvr2x.files).
     interpreter = getattr(sys, "_base_executable", sys.executable)
+    paths = [str(Path(seedvr2x.__file__).parent.parent), os.environ.get("PYTHONPATH", "")]
     holder = subprocess.Popen(
         [interpreter, "-c", code, str(path)],
         stdout=subprocess.PIPE,
         text=True,
         cwd=Path(main.__file__).parent,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))},
     )
     assert holder.stdout is not None and holder.stdout.readline() == f"{said}\n"
     return holder

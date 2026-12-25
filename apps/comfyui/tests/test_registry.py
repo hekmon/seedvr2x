@@ -47,7 +47,7 @@ def load(*name: str) -> subprocess.CompletedProcess[str]:
     environment = {
         **os.environ,
         "PYTHONPATH": str(HERE / "comfy_stand_in"),
-        "CUDA_VISIBLE_DEVICES": "",
+        "CUDA_VISIBLE_DEVICES": "-1",
     }
     return subprocess.run(
         [sys.executable, "-c", LOAD, str(ROOT), *name],

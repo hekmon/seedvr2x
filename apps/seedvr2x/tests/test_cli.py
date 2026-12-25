@@ -34,6 +34,7 @@ import main as cli
 from media import ffmpeg, rate
 from media.checksums import write_checksums
 from media.writer import FFV1Writer, Tags
+from seedvr2x.errors import shell_word
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -693,7 +694,8 @@ def test_a_png_segments_directory_is_refused_as_a_videos_frames_alone(tmp_path: 
         f" file: {FRAMES_WAY}"
     ) in stderr
     assert "Still pictures" not in stderr and "once per picture" not in stderr
-    pattern = shlex.quote(f"{segment}/%06d.png")
+    # One word for the platform's shell, as the command quotes it: POSIX's, cmd's on Windows.
+    pattern = shell_word(str(segment / "%06d.png"))
     assert f"-start_number 0 -i {pattern} -c:v ffv1 " in stderr
     video = _joined(stderr, tmp_path)
     assert video.name == "seg_000000.mkv"
@@ -709,7 +711,7 @@ def test_a_directory_of_numbered_frames_is_given_their_sequence(tmp_path: Path) 
     _made(frames, "frame_%04d.png", 4, 1)
     stderr = _frames_refused(frames)
     assert "Still pictures: run it once per picture, each to an -o of its own." in stderr
-    pattern = shlex.quote(f"{frames}/frame_%04d.png")
+    pattern = shell_word(str(frames / "frame_%04d.png"))
     assert f"-start_number 1 -i {pattern} -c:v ffv1 " in stderr
     video = _joined(stderr, tmp_path)
     assert video.name == "my frames.mkv"
@@ -1078,7 +1080,7 @@ def test_the_help_needs_no_module_of_posix_alone(tmp_path: Path) -> None:
         text=True,
         check=False,
         cwd=tmp_path,
-        env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},
+        env={**os.environ, "CUDA_VISIBLE_DEVICES": "-1"},
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("usage: seedvr2x ")

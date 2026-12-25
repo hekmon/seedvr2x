@@ -25,6 +25,12 @@ from seedvr2x.memory import GIB, OUT_OF_MEMORY, OVER, SUCCESS, Driver
 NO_CUDA_DEVICE = memory.no_cuda_device
 CUDA_CARD = memory.cuda_card
 
+# CUDA_VISIBLE_DEVICES hiding every card from a process of the test's own, on every platform: an
+# index CUDA can't take ends the list before any card; an empty value hides them under Linux's
+# driver (libcuda.so.1, WSL2's too) but natively on Windows showed the RTX 5090 as an unset one
+# does (impl-nat-1225, 2026-12-25).
+HIDDEN = "-1"
+
 TOTAL = 32 * GIB
 # The allocator's setting a held run takes by default (memory.EXPANDABLE), spelt out: what torch
 # reads, held here to the letter.
@@ -526,7 +532,7 @@ def test_no_cuda_device_on_a_hidden_card_in_a_process_of_its_own() -> None:
         "import sys; from seedvr2x import memory; why = memory.no_cuda_device();"
         " assert 'torch' not in sys.modules; print(why)"
     )
-    env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": HIDDEN}
     done = subprocess.run(
         [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
     )
@@ -626,7 +632,7 @@ def test_the_card_s_capability_on_a_hidden_card_in_a_process_of_its_own() -> Non
         "import sys; from seedvr2x import memory; card = memory.cuda_card();"
         " assert 'torch' not in sys.modules; print(card)"
     )
-    env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": HIDDEN}
     done = subprocess.run(
         [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
     )
@@ -1511,7 +1517,7 @@ def test_torch_takes_the_first_variable_set_even_empty() -> None:
     names = "import torch; print(torch.cuda.get_allocator_backend())"
     kept = {name: value for name, value in os.environ.items() if name not in memory.VARIABLES}
     for variables, backend in TORCH_READS:
-        environment = {**kept, **variables, "CUDA_VISIBLE_DEVICES": ""}
+        environment = {**kept, **variables, "CUDA_VISIBLE_DEVICES": HIDDEN}
         read = subprocess.run(
             [sys.executable, "-c", names],
             capture_output=True,

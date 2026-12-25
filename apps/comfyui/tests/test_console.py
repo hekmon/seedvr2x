@@ -260,7 +260,7 @@ def test_comfyuis_console_shows_the_nodes_import_line_prefixed(tmp_path: Path) -
     )
     paths = [str(HERE.parent.parent), str(HERE.parent.parent.parent / "core" / "tests")]
     paths.append(str(HERE / "comfy_stand_in"))
-    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(paths), "CUDA_VISIBLE_DEVICES": ""}
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(paths), "CUDA_VISIBLE_DEVICES": "-1"}
     done = subprocess.run(
         [sys.executable, "-c", code],
         capture_output=True,

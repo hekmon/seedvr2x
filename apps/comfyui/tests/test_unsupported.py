@@ -469,8 +469,10 @@ def test_the_reading_of_a_card_is_its_properties_on_the_device_comfyui_runs_on(
     monkeypatch.setattr(torch.cuda, "get_device_capability", capability)
     monkeypatch.setattr(torch.cuda, "get_arch_list", lambda: ["sm_80", "sm_89", "compute_89"])
     found = REAL_HARDWARE()
+    # The machine's own platform, as the CPU build's reading holds it: SUPPORTED's is Linux's.
     assert found == replace(
         SUPPORTED,
+        platform=sys.platform,
         torch=str(torch.__version__),
         index=1,
         integrated=integrated,

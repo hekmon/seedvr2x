@@ -561,9 +561,11 @@ From `apps/imgserver/`, in its own environment, the same four as the CLI's, its 
 before each (ruff.toml and pyrightconfig.json there are the CLI's settings).
 
 Every default suite, the four projects' and the floors', runs with the card hidden,
-`CUDA_VISIBLE_DEVICES=` (empty) before its pytest: its references are computed on the CPU, and a
-pass given a visible card computes on it, one 16-bit code or one float32 ulp from them (13 of the
-nodes' tests, 2026-11-15, which also hold torch to no CUDA device, `standins.on_the_cpu`).
+`CUDA_VISIBLE_DEVICES=` (empty) before its pytest, `-1` natively on Windows, where an empty value
+shows the card as an unset one does (impl-nat-1225, 2026-12-25; `-1` hides it under Linux's driver
+too, which the tests' own processes on a hidden card take): its references are computed on the CPU,
+and a pass given a visible card computes on it, one 16-bit code or one float32 ulp from them (13 of
+the nodes' tests, 2026-11-15, which also hold torch to no CUDA device, `standins.on_the_cpu`).
 
 The library, the CLI and the nodes are also checked by pyright for the Windows platform
 (`--pythonplatform Windows`, a second command line, run from WSL or Linux): a POSIX-only name used
@@ -1894,7 +1896,8 @@ marker. The image server, Linux's alone by its lock, has no such line.
   and by a picture's, asks `memory.no_cuda_device`: the driver's library loaded and asked through
   ctypes, no torch and no context (cuInit, cuDeviceGetCount; `libcuda.so.1`, `nvcuda.dll` on
   Windows), so that `memory.startup` still comes before torch's import; no library, cuInit's
-  CUDA_ERROR_NO_DEVICE (`memory.NO_DEVICE`, what CUDA_VISIBLE_DEVICES empty gives) or a count of 0
+  CUDA_ERROR_NO_DEVICE (`memory.NO_DEVICE`, what CUDA_VISIBLE_DEVICES `-1` gives, and an empty
+  value under Linux's driver; natively on Windows an empty value shows the card) or a count of 0
   refused ("no CUDA device (...): seedvr2x runs on an NVIDIA card with CUDA"), any other answer
   left to torch's check after the model files, which stays. `library_fixtures.no_driver_asked`
   and `test_cli_run.stand_in_model` stand the driver in (a device shown); `core/tests/
