@@ -432,7 +432,7 @@ def test_the_child_is_this_interpreter_with_the_card_hidden_and_ends_with_us(
     assert torch_build._child(KEY) == SHIPPED  # pyright: ignore[reportPrivateUsage]
     (call,) = calls
     assert call["command"] == [sys.executable, "-P", "-c", torch_build.CHILD]
-    assert call["env"]["CUDA_VISIBLE_DEVICES"] == ""
+    assert call["env"]["CUDA_VISIBLE_DEVICES"] == "-1"
     assert os.environ["CUDA_VISIBLE_DEVICES"] == "0", "this process's environment as it was"
     assert call["timeout"] == torch_build.TIMEOUT and call["check"] is False
     assert call["preexec_fn"] is not None or sys.platform == "win32"

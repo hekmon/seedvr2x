@@ -160,7 +160,10 @@ def _child(key: dict[str, str] | None = None) -> Build | None:
     (-P: no script directory before it), the card hidden from it; started with ends_with_us, as
     every ffmpeg is, so that a killed seedvr2x leaves none. None where it fails, times out, or
     answers of a torch other than `key`'s, said at debug."""
-    environment = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
+    # CUDA_VISIBLE_DEVICES=-1, an index CUDA can't take, hides every card under Linux's driver and
+    # natively on Windows; an empty value hides them under Linux's alone, and natively showed the
+    # RTX 5090 as an unset one does (impl-nat-1225, 2026-12-25).
+    environment = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1"}
     try:
         done = subprocess.run(
             [sys.executable, "-P", "-c", CHILD],

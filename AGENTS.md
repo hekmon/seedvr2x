@@ -1918,11 +1918,13 @@ marker. The image server, Linux's alone by its lock, has no such line.
   only where it is asked (never by a job that takes no GPU), before `pull.resolve`; torch is not
   imported into seedvr2x's process before `memory.startup`, so its build list is a child's
   (`torch_build.read`: `sys.executable -P -c`, the card hidden from it, `CUDA_VISIBLE_DEVICES`
-  empty, started with `ends_with_us` and `NEW_GROUP` as ffmpeg is, a bound of 300 s), which
-  gives torch's version, its CUDA, its build list and its file; its answer kept only where that
-  torch is the distribution's (its version, and its package directory the distribution's
-  `torch/`, both resolved: a torch whose files are links, uv's `UV_LINK_MODE=symlink`, is
-  checked, another on `sys.path` refused), and cached in `torch-build.json` beside the probe's cache
+  `-1`, which hides it natively on Windows too, where an empty value showed the RTX 5090
+  (impl-nat-1225, 2026-12-25), started with `ends_with_us` and `NEW_GROUP` as ffmpeg is, a
+  bound of 300 s), which gives torch's version, its CUDA, its build list and its file; its
+  answer kept only where that torch is the distribution's (its version, and its package
+  directory the distribution's `torch/`, both resolved: a torch whose files are links, uv's
+  `UV_LINK_MODE=symlink`, is checked, another on `sys.path` refused), and cached in
+  `torch-build.json` beside the probe's cache
   (`probe.cache_directory`), keyed by torch's distribution read through importlib.metadata
   without importing it (its version, the SHA-256 of its RECORD's text, its location; none
   without RECORD, never cached then), at most `KEPT` (8) torches. Measured on 2026-12-24 (WSL2,
