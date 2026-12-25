@@ -1786,6 +1786,9 @@ from a cut list.
   saying that it needs torch built for an earlier CUDA, which their locked environments and
   the server's image don't install: no run is promised on such a card (decided with the user
   and built on 2026-12-24).
+  The child is given `CUDA_VISIBLE_DEVICES=-1`, which hides the card natively on Windows and
+  under WSL2 alike: an empty value hides it under WSL2 but natively showed the RTX 5090, as an
+  unset one does (impl-nat-1225; decided on 2026-12-25).
 - A directory of segments is no input (the user's decision, 2026-10-05). The source is the only
   gateway, so every cut and every output segment comes from seedvr2x's own detection and
   rules, never from an outside splitter's joins: of an earlier split's 411 joins, 63 scored
@@ -5826,6 +5829,19 @@ run in one line, before the models load as after.
     line on), though since 2026-11-22 its frees on the way out wait on no card whose wait was
     abandoned (below); the frame named is the innermost Python one; its NVML reading is
     card 0's until GPU selection.
+- **A stop Python swallowed** (decided on 2026-12-25): a stop at once asked of the command
+  (SIGTERM, Ctrl-C twice, Windows' Ctrl-Break and the console's close) is never lost. A
+  handler's exception raised inside a finalizer is swallowed by Python ("Exception ignored in
+  ..."): natively the console's close, raised in a subprocess handle's close, let the run go
+  on and fail with 1, its segment's ffmpeg ended by the same close, and under Linux a SIGTERM
+  in a finalizer ended a run with 0 (2026-12-25, on 28b19b0's code). Such a stop, alone or
+  carried by another error's context, is taken back from Python's hook for unraisable
+  exceptions; the run stops at once with the stop's line and status (130 or 143), never after
+  its unit: its signal is sent again to seedvr2x's own handler, which raises it. Where another
+  handler is in force (Python's own Ctrl-C handler, where the stop watcher could not start),
+  the stop is raised at the next change of the run's stop handlers, at the latest by the
+  command's end, which raises any stop still lost. The run's own error after a lost stop is
+  said at debug, the stop's line being the user's answer.
 - **A stall at `deghost`, and the stop's cleaning** (impl-wsl2-8, 2026-11-22, the RTX 5090
   under WSL2, the episode on 2c22b10's code, whose waits and frees are main's): about 50
   minutes into the night's run, a wait in the DiT's poll never ended, the card at P8, 5% busy,
